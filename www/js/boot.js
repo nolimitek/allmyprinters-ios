@@ -35,6 +35,8 @@
     document.querySelectorAll('[data-t]').forEach(el => { el.textContent = S[el.dataset.t] || el.dataset.t; });
     document.querySelectorAll('[data-tl]').forEach(el => { el.setAttribute('aria-label', S[el.dataset.tl] || ''); el.title = S[el.dataset.tl] || ''; });
     document.querySelectorAll('a[data-amp-site]').forEach(a => { a.href = 'https://allmyprinters.com/' + lang + '/' + a.dataset.ampSite + '/'; });   // Community (15.11.2026)
+    // Unterstützen ☕ (28.11.2026): nur im Browser (Agent, allmyprinters.com/web) — in der Android-/iPhone-App nie (Store-Regeln: kein Spendenlink nach außen)
+    if (!window.AMPNative) document.querySelectorAll('.amp-coffee-lnk').forEach(a => { a.hidden = false; });
     document.title = S.app_title;
   });
 })();

@@ -1486,6 +1486,8 @@ body.cm-fm .amp-pacts .btn.amp-pa.amp-papr { background: var(--accent); border-c
 .amp-tube.inuse { border-color: var(--accent); background: var(--accent-sub); }
 .amp-tube.inuse .amp-tube-g { outline: 0; }
 .amp-tube.amp-te { border-style: dashed; }
+.slot.empty { opacity: 1; }
+.slot.empty .slot-top { opacity: .6; }
 @media (min-width: 641px) {
   .amp-tubes { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
   .amp-tube { display: grid; grid-template-columns: 52px minmax(0, 1fr); grid-template-areas: "g v" "g s" "b b" "r r"; column-gap: 10px; row-gap: 2px; align-items: center; justify-items: start;
@@ -1611,7 +1613,11 @@ html[data-theme="dark"] .amp-hrow > .amp-hdot { border-color: rgba(255, 255, 255
    Vollbild-Teile halten Abstand. Ohne Überlappung (Android, Browser, ältere iOS-Builds, Agent-Seiten ohne diese Zeilen) ist env() 0. */
 :root { --amp-edge: 1; }
 .fmx-top { padding-top: env(safe-area-inset-top, 0px); }
-.sheet { top: env(safe-area-inset-top, 0px); }
+/* Spulenblatt (28.11.2026, U1-Nutzer: „x button is hidden“): „top“ schob es seit dem 24.11. auch am Handy ganz nach oben — die Kopfleiste (z 120)
+   lag über dem ×. Am Handy wieder von unten, nie höher als bis unter die Kopfleiste; ab 861 px unter der Kopfleiste samt Island-Abstand. */
+@media (max-width: 860px) { .sheet { top: auto; height: min(92dvh, calc(100dvh - 64px - env(safe-area-inset-top, 0px))); } }
+@media (min-width: 861px) and (max-width: 1000px) { body.cm-fm .sheet { top: calc(60px + env(safe-area-inset-top, 0px)); } }
+@media (min-width: 1001px) { body.cm-fm .sheet { top: calc(68px + env(safe-area-inset-top, 0px)); } }
 dialog.dlg { top: env(safe-area-inset-top, 0px); max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px)); }
 .pcam.amp-full { padding-top: env(safe-area-inset-top, 0px); }
 #bmDrop { top: calc(8px + env(safe-area-inset-top, 0px)); }
@@ -1731,3 +1737,5 @@ html:not(.fm-ha) body.cm-fm .fmx-bn .amp-on { background: #ffffff; color: #17201
 .amp-pf-t small.amp-unl-st.warn-t { color: var(--warn, #b45309); }
 .amp-pf-t small.amp-unl-st.bad { color: var(--err, #b42318); }
 .amp-unl-st .amp-spin { width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
+/* Unterstützen ☕ (28.11.2026): nur im Browser, boot.js nimmt hidden weg — die Raster-/Listenregeln (display:flex) dürfen es nicht einblenden */
+.amp-coffee-lnk[hidden] { display: none !important; }

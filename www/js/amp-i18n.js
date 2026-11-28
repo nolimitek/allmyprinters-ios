@@ -95,7 +95,7 @@ window.AMP_I18N_X = {
     amp_tube_empty: "leer",
     amp_area_switch: "Bereich wechseln", amp_ob_h: "Einrichtung", amp_ob_n: "{n} von {m}", amp_ob_next: "Nächster Schritt: {s}", amp_pa_cam: "Kamera", amp_pa_ctl: "Steuern", amp_tubes_h: "Fächer", amp_tube_run: "läuft", amp_tube_low: "knapp · {g}", amp_tube_assign: "zuweisen", amp_spool_add_s: "Spule", amp_sp_all_h: "Alle Spulen", amp_sp_sum: "{n} Spulen · {kg}", amp_lib_up: "Hochladen", amp_pr_recent_h: "Zuletzt gedruckt",   // Neue Anordnung (20.11.2026)
     amp_tube_open: "Fach {s} öffnen",
-    amp_guide_link: "Was braucht mein Drucker?",
+    amp_guide_link: "Was braucht mein Drucker?", amp_coffee: "Unterstützen ☕",
     amp_guide_h: "Was braucht mein Drucker?",
     amp_guide_all_h: "Für alle Drucker gilt",
     amp_guide_all_p: "Handy und Drucker müssen im selben WLAN sein (kein Gäste-WLAN, kein mobiles Netz). Die IP-Adresse steht am Druckerdisplay unter Netzwerk oder in deinem Router. Findet die Suche nichts, tipp Adresse und Port von Hand ein, zum Beispiel 192.168.1.42:7125.",
@@ -358,7 +358,7 @@ window.AMP_I18N_X = {
     amp_tube_empty: "empty",
     amp_area_switch: "Switch section", amp_ob_h: "Setup", amp_ob_n: "{n} of {m}", amp_ob_next: "Next step: {s}", amp_pa_cam: "Camera", amp_pa_ctl: "Controls", amp_tubes_h: "Slots", amp_tube_run: "printing", amp_tube_low: "low · {g}", amp_tube_assign: "assign", amp_spool_add_s: "Spool", amp_sp_all_h: "All spools", amp_sp_sum: "{n} spools · {kg}", amp_lib_up: "Upload", amp_pr_recent_h: "Recently printed",   // Neue Anordnung (20.11.2026)
     amp_tube_open: "Open slot {s}",
-    amp_guide_link: "What does my printer need?",
+    amp_guide_link: "What does my printer need?", amp_coffee: "Support ☕",
     amp_guide_h: "What does my printer need?",
     amp_guide_all_h: "For every printer",
     amp_guide_all_p: "Your phone and printer must be on the same Wi-Fi (no guest network, no mobile data). The IP address is shown on the printer screen under Network, or in your router. If the search finds nothing, type the address and port by hand, for example 192.168.1.42:7125.",
@@ -621,7 +621,7 @@ window.AMP_I18N_X = {
     amp_tube_empty: "vide",
     amp_area_switch: "Changer de section", amp_ob_h: "Configuration", amp_ob_n: "{n} sur {m}", amp_ob_next: "Étape suivante : {s}", amp_pa_cam: "Caméra", amp_pa_ctl: "Commandes", amp_tubes_h: "Emplacements", amp_tube_run: "en cours", amp_tube_low: "bas · {g}", amp_tube_assign: "attribuer", amp_spool_add_s: "Bobine", amp_sp_all_h: "Toutes les bobines", amp_sp_sum: "{n} bobines · {kg}", amp_lib_up: "Importer", amp_pr_recent_h: "Imprimé récemment",   // Neue Anordnung (20.11.2026)
     amp_tube_open: "Ouvrir l’emplacement {s}",
-    amp_guide_link: "De quoi mon imprimante a-t-elle besoin ?",
+    amp_guide_link: "De quoi mon imprimante a-t-elle besoin ?", amp_coffee: "Soutenir ☕",
     amp_guide_h: "De quoi mon imprimante a-t-elle besoin ?",
     amp_guide_all_h: "Pour toutes les imprimantes",
     amp_guide_all_p: "Le téléphone et l’imprimante doivent être sur le même Wi-Fi (pas de réseau invité, pas de données mobiles). L’adresse IP s’affiche sur l’écran de l’imprimante sous Réseau, ou dans ta box. Si la recherche ne trouve rien, saisis l’adresse et le port à la main, par exemple 192.168.1.42:7125.",
@@ -884,7 +884,7 @@ window.AMP_I18N_X = {
     amp_tube_empty: "vacía",
     amp_area_switch: "Cambiar de sección", amp_ob_h: "Configuración", amp_ob_n: "{n} de {m}", amp_ob_next: "Siguiente paso: {s}", amp_pa_cam: "Cámara", amp_pa_ctl: "Controles", amp_tubes_h: "Ranuras", amp_tube_run: "en uso", amp_tube_low: "poco · {g}", amp_tube_assign: "asignar", amp_spool_add_s: "Bobina", amp_sp_all_h: "Todas las bobinas", amp_sp_sum: "{n} bobinas · {kg}", amp_lib_up: "Subir", amp_pr_recent_h: "Impreso recientemente",   // Neue Anordnung (20.11.2026)
     amp_tube_open: "Abrir ranura {s}",
-    amp_guide_link: "¿Qué necesita mi impresora?",
+    amp_guide_link: "¿Qué necesita mi impresora?", amp_coffee: "Apoyar ☕",
     amp_guide_h: "¿Qué necesita mi impresora?",
     amp_guide_all_h: "Para todas las impresoras",
     amp_guide_all_p: "El móvil y la impresora deben estar en el mismo wifi (sin red de invitados, sin datos móviles). La dirección IP aparece en la pantalla de la impresora en Red, o en tu router. Si la búsqueda no encuentra nada, escribe la dirección y el puerto a mano, por ejemplo 192.168.1.42:7125.",
@@ -1147,7 +1147,7 @@ window.AMP_I18N_X = {
     amp_tube_empty: "vuoto",
     amp_area_switch: "Cambia sezione", amp_ob_h: "Configurazione", amp_ob_n: "{n} di {m}", amp_ob_next: "Prossimo passo: {s}", amp_pa_cam: "Fotocamera", amp_pa_ctl: "Comandi", amp_tubes_h: "Slot", amp_tube_run: "in uso", amp_tube_low: "scarso · {g}", amp_tube_assign: "assegna", amp_spool_add_s: "Bobina", amp_sp_all_h: "Tutte le bobine", amp_sp_sum: "{n} bobine · {kg}", amp_lib_up: "Carica", amp_pr_recent_h: "Stampato di recente",   // Neue Anordnung (20.11.2026)
     amp_tube_open: "Apri slot {s}",
-    amp_guide_link: "Di cosa ha bisogno la mia stampante?",
+    amp_guide_link: "Di cosa ha bisogno la mia stampante?", amp_coffee: "Sostieni ☕",
     amp_guide_h: "Di cosa ha bisogno la mia stampante?",
     amp_guide_all_h: "Per tutte le stampanti",
     amp_guide_all_p: "Telefono e stampante devono essere sulla stessa rete Wi-Fi (niente rete ospiti, niente dati mobili). L’indirizzo IP è sul display della stampante sotto Rete, oppure nel router. Se la ricerca non trova nulla, inserisci a mano indirizzo e porta, per esempio 192.168.1.42:7125.",
@@ -1410,7 +1410,7 @@ window.AMP_I18N_X = {
     amp_tube_empty: "leeg",
     amp_area_switch: "Ander onderdeel", amp_ob_h: "Instellen", amp_ob_n: "{n} van {m}", amp_ob_next: "Volgende stap: {s}", amp_pa_cam: "Camera", amp_pa_ctl: "Bediening", amp_tubes_h: "Sleuven", amp_tube_run: "loopt", amp_tube_low: "bijna op · {g}", amp_tube_assign: "toewijzen", amp_spool_add_s: "Spoel", amp_sp_all_h: "Alle spoelen", amp_sp_sum: "{n} spoelen · {kg}", amp_lib_up: "Uploaden", amp_pr_recent_h: "Recent geprint",   // Neue Anordnung (20.11.2026)
     amp_tube_open: "Sleuf {s} openen",
-    amp_guide_link: "Wat heeft mijn printer nodig?",
+    amp_guide_link: "Wat heeft mijn printer nodig?", amp_coffee: "Steunen ☕",
     amp_guide_h: "Wat heeft mijn printer nodig?",
     amp_guide_all_h: "Voor alle printers",
     amp_guide_all_p: "Telefoon en printer moeten op hetzelfde wifi zitten (geen gastnetwerk, geen mobiele data). Het IP-adres staat op het printerscherm onder Netwerk of in je router. Vindt het zoeken niets, typ dan adres en poort met de hand, bijvoorbeeld 192.168.1.42:7125.",

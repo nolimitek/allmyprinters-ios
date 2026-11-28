@@ -1250,7 +1250,7 @@ function orphGroups(p) {
   return [...m.values()];
 }
 const slotAttrs = (p, sl) => { const label = sl.label ?? String(sl.index + 1);
-  return `data-slot="${sl.slot_id}" data-pid="${esc(p.id)}" data-pname="${esc(p.name)}" data-label="${esc(label)}" data-index="${sl.index}" data-mat="${esc(sl.material || '')}" data-color="${esc(sl.color || '')}" data-pending="${sl.pending_g}" data-remain="${sl.remain_pct ?? ''}" data-busy="${p.online && (p.busy || p.job) ? 1 : ''}"`; };
+  return `data-slot="${sl.slot_id}" data-pid="${esc(p.id)}" data-pname="${esc(p.name)}" data-label="${esc(label)}" data-index="${sl.index}" data-mat="${esc(sl.material || '')}" data-color="${esc(sl.color || '')}" data-pending="${sl.pending_g}" data-unk="${sl.unknown && !sl.material ? 1 : ''}" data-remain="${sl.remain_pct ?? ''}" data-busy="${p.online && (p.busy || p.job) ? 1 : ''}"`; };
 const slotName = sl => sl.single ? t('active_spool') : t('slot_n', { s: (sl.label ?? String(sl.index + 1)) === 'Ext' ? t('slot_ext') : (sl.label ?? String(sl.index + 1)) });
 // Druck pausiert, und die Spule im druckenden Fach ist (fast) leer, lief laut Buchung schon über 0 oder das Fach meldet kein
 // Material mehr → nachfragen, ob eine neue Spule rein soll (03.11.2026). Ohne Treffer bleibt der Weg über ⋯ › „Leer – neue Spule“.
@@ -1613,7 +1613,7 @@ function slotCard(prov, p, sl) {
     <div><b>${empty ? t(sl.single ? 'slot_unreported' : 'slot_empty') : unk ? t('slot_unreported') : esc(sl.material)}</b><span class="hint">${sl.single ? t('active_spool') : t('slot_n', { s: esc(label === 'Ext' ? t('slot_ext') : label) })}${sl.inuse ? ` · <b class="inuse">${t('slot_printing')}</b>` : ''}</span></div></div>`;
   const attrs = slotAttrs(p, sl);
   if (sl.locked) return `<div class="slot locked">${head}<span class="hint">${I_LOCK} ${t('pr_locked_slot')}</span></div>`;
-  if (empty && !sp && !sl.single) return `<div class="slot empty">${head}</div>`;
+  if (empty && !sp && !sl.single) return `<div class="slot empty">${head}<button class="btn sm ghost" data-act="assign" ${attrs}>${t('slot_assign')}</button></div>`;
   const macro = sl.single && prov === 'moonraker' && !p.ro && !(p.agent && ['octoprint', 'prusalink'].includes(p.agent.backend)) ? `<details class="macro"><summary>${t('macro_h')}</summary><p class="hint">${t('macro_p')}</p>
     <div class="cmd"><code>${esc(MACRO_CFG)}</code></div><p class="hint">${t('macro_use')}</p></details>` : '';
   if (sp) {
@@ -1802,7 +1802,7 @@ function assignDialog(ds) {
   const oldSp = empty ? st.spools.find(s => s.slots.some(sl => sl.pid === ds.pid && String(sl.index) === ds.index)) : null;
   dlg.innerHTML = `<form method="dialog" id="fa"><div class="dlg-h"><b>${empty ? esc(t('assign_empty_h', { p: ds.pname, s: ds.label === 'Ext' ? t('slot_ext') : ds.label })) : t('assign_h', { p: esc(ds.pname), s: esc(ds.label) })}</b><button type="button" class="x-btn" data-x>×</button></div>
     <div class="dlg-b">${oldSp ? `<p class="note warn-note" style="margin:0">${esc(t(mid ? 'assign_empty_mid' : 'assign_empty_p', { s: title(oldSp) }))}</p>` : ''}
-      <div class="picked"><span class="sw" style="background:${esc(ds.color || '#888')};width:22px;height:22px"></span><span class="t"><b>${esc(ds.mat || t('slot_empty'))}</b><span>${t('assign_slot_says')}</span></span></div>
+      <div class="picked"><span class="sw" style="background:${esc(ds.color || '#888')};width:22px;height:22px"></span><span class="t"><b>${esc(ds.mat || t(ds.unk ? 'slot_unreported' : 'slot_empty'))}</b><span>${t('assign_slot_says')}</span></span></div>
       ${pending > 0 ? `<p class="hint" style="margin:0">${t('assign_pending', { n: pending })}</p>` : ''}
       <button type="button" class="btn pri" id="fanew">+ ${t('assign_new')}</button>${window.ampAsgScanBtn ? ampAsgScanBtn() : ''}
       ${pickSearchHtml(match.length + other.length)}
@@ -6879,7 +6879,7 @@ function ampTubes(prov, p) {
     const pct = sp ? Math.max(0, Math.min(100, +sp.pct || 0)) : sl.remain_pct != null ? Math.max(0, Math.min(100, +sl.remain_pct)) : empty ? 0 : 100;
     const low = sp && !sp.archived && isLow(sp), crit = low && isCrit(sp);
     const val = empty ? t('amp_tube_empty') : sp ? g(sp.left) : sl.material || '';
-    const face = empty ? '+' : spoolFace(sp || { color: sl.color || '#888888', pct });
+    const face = empty ? (sl.locked ? '' : '+') : spoolFace(sp || { color: sl.color || '#888888', pct });
     const mat = empty ? t('amp_tube_empty') : sl.material || (sp && sp.material) || '?';
     const stx = empty ? '' : sl.inuse && going ? t('amp_tube_run') : sp ? (low ? t('amp_tube_low', { g: g(sp.left) }) : g(sp.left)) : sl.locked ? '' : t('amp_tube_assign');
     const scls = sl.inuse && going ? ' run' : !empty && !sp && !sl.locked ? ' asg' : '';
@@ -6916,10 +6916,11 @@ document.addEventListener('click', e => {
   if (tb) {
     const card = tb.closest('.pcard'), d = card && card.querySelector('details.amp-slots');
     if (d) { d.open = true; ampSlotsOpen.add(d.dataset.pid); }
-    const at = card && card.querySelector(`[data-slot="${CSS.escape(tb.dataset.tube)}"]`);
+    const at = card && card.querySelector(`.slot [data-slot="${CSS.escape(tb.dataset.tube)}"]`);
     const slot = at && at.closest('.slot');
     // Neue Anordnung (20.11.2026, „Tippen = zuweisen“): Fach ohne Spule → gleich der Zuordnen-Dialog
-    const asg = tb.querySelector('.amp-tube-s.asg') && slot && slot.querySelector('[data-act="assign"]');
+    // Auch das „+“ eines leeren Fachs (28.11.2026, U1-Nutzer: „plus button did not work“) — vorher ohne Knopf in der Fachkarte, also ohne Wirkung
+    const asg = (tb.classList.contains('amp-te') || tb.querySelector('.amp-tube-s.asg')) && slot && slot.querySelector('[data-act="assign"]');
     if (asg) { asg.click(); return; }
     if (slot) { slot.scrollIntoView({ behavior: 'smooth', block: 'center' }); slot.classList.add('amp-flash'); setTimeout(() => slot.classList.remove('amp-flash'), 1400); }
     return;

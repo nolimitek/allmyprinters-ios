@@ -1284,7 +1284,7 @@ async function mrSync(p, force) {
       const ace = /anycubic/i.test(String((units[u] || {}).vendor || ''));
       await smMark(p, L, sl, filled ? (mmu.gate_spool_id || [])[gI] : 0, gcol);   // Happy Hare + Spoolman
       entry.slots.push({ slot_id: sl.id, index: gI, label: units.length > 1 ? (u + 1) + '-' + (i + 1) : String(gI + 1),
-        material: filled ? (matr.slice(0, 30) || null) : null, color: gcol, sku: null, remain_pct: null, filled,
+        material: filled ? (matr.slice(0, 30) || null) : null, color: gcol, sku: null, remain_pct: null, filled, unknown: filled && !matr,
         spool_id: sl.spool_id, pending_g: Math.round(sl.pending_g || 0), locked: false,
         // Rinkhals meldet das Fach, aus dem gerade gedruckt wird, mit −1 (Material bleibt gesetzt). Bei echtem Happy Hare heißt −1
         // „unbekannt“ (GATE_UNKNOWN) — dort zählt nur mmu.gate (Prüfung 11.11.2026)
@@ -1326,7 +1326,8 @@ async function mrSync(p, force) {
       // Spur nennt ihre Spoolman-Spule (U1 Extended: RFID-Tag → Spoolman) → selbst einsetzen
       await smMark(p, L, sl, filled ? lv.spool_id : 0, filled ? mrColor(lv.color) : null);
       entry.slots.push({ slot_id: sl.id, index: i, label: String(i + 1), material: filled && known ? mat.slice(0, 30) : null, color: filled ? mrColor(lv.color) : null, sku: null, remain_pct: null,
-                         spool_id: sl.spool_id, pending_g: Math.round(sl.pending_g || 0), locked: false, inuse: false, filled });
+                         spool_id: sl.spool_id, pending_g: Math.round(sl.pending_g || 0), locked: false, inuse: false, filled,
+                         unknown: filled && !known });   // belegt, Material nicht gemeldet (U1 ohne Chip: „NONE“) → „nicht gemeldet“ + Zuordnen statt „leer“ (28.11.2026)
     }
     const heads = new Set(Object.values(ext)).size > 1;
     const act = heads ? [ext[(st.toolhead || {}).extruder]] : lanes.map((lv, i) => lv.tool_loaded ? i : null);
