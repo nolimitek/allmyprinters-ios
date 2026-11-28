@@ -13,7 +13,8 @@ for rt, devs in d['devices'].items():
             m = re.match(r'iPhone (\d+)(e)?\b', x['name'])
             num = int(m.group(1)) if m else 0
             island = bool(m) and num >= 15 and not m.group(2)
-            key = (ver, island, num, 'Pro' not in x['name'] and 'Plus' not in x['name'], x['name'])
+            key = (ver[0], island, ver, num,   # 28.11.2026: erst Hauptversion + Modell mit Insel (in iOS 27.2 lag nur das iPhone Duo, dort liefert simctl kein Bild)
+                   'Pro' not in x['name'] and 'Plus' not in x['name'], x['name'])
             if best is None or key > best[0]:
                 best = (key, x['udid'], x['name'], rt)
 if not best:

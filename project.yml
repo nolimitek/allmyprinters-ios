@@ -44,6 +44,13 @@ targets:
         # nur Standard-Verschlüsselung des Systems (TLS, CommonCrypto) → keine Exportdokumente
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
+        # UIScene ist mit dem iOS-27-SDK Pflicht (App/AppDelegate.swift SceneDelegate) — ein Fenster
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
         UIRequiresFullScreen: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

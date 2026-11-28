@@ -18,10 +18,16 @@ nohup node ci/mocks.js /tmp/amp-cam.jpg > "$OUT/mocks.log" 2>&1 &
 for k in 1 2 3 4 5 6 7 8 9 10; do curl -s -m 1 -o /dev/null http://127.0.0.1:8765/snap && break; sleep 1; done
 echo "Test-Kamera: Bild $(wc -c < /tmp/amp-cam.jpg) B, /snap $(curl -s -m 3 http://127.0.0.1:8765/snap | wc -c) B, /stream $(curl -s -m 2 http://127.0.0.1:8765/stream | wc -c) B"
 lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | grep -E "node|python" | awk '{print $1, $9}' | sort -u | head -20
+# Läuft die App noch? (28.11.2026: Builds 16/17 stürzten beim Start ab, der Lauf meldete trotzdem „success“)
+FAIL=0
+alive() {   # $1 Simulator, $2 Name
+  xcrun simctl spawn "$1" launchctl list 2>/dev/null | grep -q "UIKitApplication:$BID" && echo "läuft: $2" || { echo "ABGESTÜRZT: $2"; FAIL=1; }
+}
 shot() {   # $1 Ansicht (leer = Start, dort alle Prüfungen gegen die Nachbauten), $2 Dateiname
   xcrun simctl terminate "$U" "$BID" 2>/dev/null || true
   xcrun simctl launch "$U" "$BID" -ampHash "$1" -ampDiag 1 >/dev/null || echo "Start fehlgeschlagen: $1"
   if [ -z "$1" ]; then sleep 170; else sleep 20; fi   # 170 s: + 3 WebRTC-Prüfungen à ~12 s (26.11.2026)
+  alive "$U" "$2"
   xcrun simctl io "$U" screenshot "$OUT/$2.png" >/dev/null 2>&1 || echo "kein Bild: $2"
 }
 shot "" 01-start
@@ -59,6 +65,7 @@ if [ -n "$P" ]; then
     xcrun simctl terminate "$P" "$BID" 2>/dev/null || true
     xcrun simctl launch "$P" "$BID" -ampHash "$v" >/dev/null || echo "iPad-Start fehlgeschlagen: $v"
     sleep 20
+    alive "$P" "iPad $v"
     xcrun simctl io "$P" screenshot "$OUT/08-ipad-$v.png" >/dev/null 2>&1 || echo "kein Bild: iPad $v"
   done
   xcrun simctl spawn "$P" log show --last 5m --style compact --predicate 'process == "AllMyPrinters"' 2>/dev/null | grep -i -E "terminat|crash|exception" | head -20 > "$OUT/ipad-fehler.txt" || true
@@ -68,3 +75,20 @@ D=$(xcrun simctl get_app_container "$U" "$BID" data 2>/dev/null)
 [ -n "$D" ] && cp "$D"/Documents/*.json "$D"/Documents/*.log "$OUT/" 2>/dev/null
 xcrun simctl spawn "$U" log show --last 20m --style compact --predicate 'subsystem == "com.allmyprinters.app" OR process == "AllMyPrinters"' > "$OUT/system.log" 2>/dev/null || true
 ls -la "$OUT"
+# iPhone Duo (faltbar, Meldung #36): nur prüfen, ob die App läuft — Bild, falls simctl eines liefert
+F=$(xcrun simctl list devices available -j | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+print(next((x['udid'] for rt in sorted(d['devices'],reverse=True) if '.iOS-' in rt for x in d['devices'][rt] if x['name']=='iPhone Duo'),''))")
+if [ -n "$F" ]; then
+  xcrun simctl boot "$F" 2>/dev/null || true
+  xcrun simctl bootstatus "$F" -b >/dev/null
+  xcrun simctl install "$F" "$APP"
+  xcrun simctl launch "$F" "$BID" -ampHash printers >/dev/null || echo "Duo-Start fehlgeschlagen"
+  sleep 25
+  alive "$F" "iPhone Duo"
+  xcrun simctl io "$F" screenshot "$OUT/09-duo.png" 2>&1 | tail -2
+fi
+grep -q "^.*start " "$OUT/amp.log" 2>/dev/null || { echo "kein Startprotokoll (amp.log)"; FAIL=1; }
+[ -s "$OUT/diag-start.json" ] || { echo "keine Diagnose (diag-start.json)"; FAIL=1; }
+[ "$FAIL" = 0 ] && echo "SMOKE OK" || { echo "SMOKE FEHLER"; exit 1; }
