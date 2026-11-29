@@ -21,7 +21,13 @@ lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | grep -E "node|python" | awk '{print $1
 # Läuft die App noch? (28.11.2026: Builds 16/17 stürzten beim Start ab, der Lauf meldete trotzdem „success“)
 FAIL=0
 alive() {   # $1 Simulator, $2 Name
-  xcrun simctl spawn "$1" launchctl list 2>/dev/null | grep -q "UIKitApplication:$BID" && echo "läuft: $2" || { echo "ABGESTÜRZT: $2"; FAIL=1; }
+  # mehrmals fragen: direkt nach dem Kaltstart antwortet launchctl im Simulator teils nicht (Fehlalarm 29.11.2026, App lief nachweislich)
+  for k in 1 2 3 4 5 6; do
+    xcrun simctl spawn "$1" launchctl list > /tmp/amp-ll.txt 2>&1
+    grep -q "UIKitApplication:$BID" /tmp/amp-ll.txt && { echo "läuft: $2"; return 0; }
+    sleep 5
+  done
+  echo "ABGESTÜRZT: $2 ($(wc -l < /tmp/amp-ll.txt) Zeilen launchctl: $(head -1 /tmp/amp-ll.txt))"; FAIL=1
 }
 shot() {   # $1 Ansicht (leer = Start, dort alle Prüfungen gegen die Nachbauten), $2 Dateiname
   xcrun simctl terminate "$U" "$BID" 2>/dev/null || true
