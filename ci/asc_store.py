@@ -108,7 +108,7 @@ def inspect():
             a = dict(x['attributes']); a['description'] = (a.get('description') or '')[:80]
             d['localizations'].append({'id': x['id'], **a, 'screenshotSets': ss})
         st, a = req('GET', f"/appStoreVersions/{v['id']}/appStoreReviewDetail")
-        d['reviewDetail'] = ({'id': a['data']['id'], **{k: (w[:80] if isinstance(w, str) else w) for k, w in a['data']['attributes'].items()}}
+        d['reviewDetail'] = ({'id': a['data']['id'], **{k: (bool(w) if k.startswith(('contact', 'demoAccountName', 'demoAccountPassword')) else w[:80] if isinstance(w, str) else w) for k, w in a['data']['attributes'].items()}}
                              if st == 200 and a.get('data') else [st, etext(a) if st != 200 else 'keine'])
         st, a = req('GET', f"/appStoreVersions/{v['id']}/build")
         d['build'] = (a.get('data') or {}).get('attributes', {}).get('version') if st == 200 else None
