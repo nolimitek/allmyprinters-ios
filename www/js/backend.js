@@ -1236,6 +1236,9 @@ async function mrSync(p, force) {
     // Lüfter und Licht (12.11.2026): Bauteillüfter, frei schaltbare Lüfter, Licht-Ausgänge und LEDs (Abfrage getrennt, mrCtl)
     L.ctlObj = lst.filter(o => o === 'fan' || /^fan_generic [\w-]+$/.test(o) || /^(led|neopixel|dotstar|pca9533|pca9632) [\w-]+$/.test(o)
                             || (/^output_pin [\w-]+$/.test(o) && LIGHT_RE.test(o.slice(11))));
+    // Makros und Schaltausgänge (29.11.2026, #66 Burnie): was es gibt — gezeigt wird nur, was im Dialog „Makros und Schalter“ gewählt ist (p.mac)
+    L.macAll = lst.filter(o => /^gcode_macro [A-Za-z0-9_]+$/.test(o)).map(o => o.slice(12)).filter(n => !n.startsWith('_') && !MAC_SKIP.test(n));
+    L.outAll = lst.filter(o => /^output_pin [\w-]+$/.test(o) && !LIGHT_RE.test(o.slice(11))).map(o => o.slice(11));
     // U1 (Original-Firmware): Material/Farbe je Kopf in print_task_config → Modell „Snapmaker U1“
     if (!p.model && lst.includes('print_task_config') && (lst.includes('extruder1') || lst.includes('toolhead'))) { p.model = 'Snapmaker U1'; entry.model = p.model; persist(); }
     // Bis 25.11.2026 übernahm die Suche beim U1 den Rechnernamen „lava“ (hat jeder U1) als Druckernamen → einmal auf den Modellnamen.
@@ -1265,6 +1268,7 @@ async function mrSync(p, force) {
   L.kobra = /^kobra[-_]/i.test(pinfo.hostname || '');   // Rinkhals (GoKlipper) → Lüfter über M106 P2/P3
   entry.ctl = await mrCtl(p, L, entry.busy, st.gcode_move);
   entry.pwr = pwrEntry(p, L);   // Strom-Geräte (#64), Liste kommt aus mrCtl → mrPwrList
+  entry.mac = macEntry(p, L);   // Makros (#66)
   await pwrAuto(p, L, entry, L.lastState, pstate, st);   // „Nach dem Druck ausschalten“ — L.lastState ist hier noch der vorige Stand
   if (entry.pwr) entry.pwr.arm = !!(L.pwrArm && entry.pwr.main && L.pwrArm.dev === entry.pwr.main);
 
@@ -1333,6 +1337,7 @@ async function mrSync(p, force) {
     const act = heads ? [ext[(st.toolhead || {}).extruder]] : lanes.map((lv, i) => lv.tool_loaded ? i : null);
     if (entry.busy) for (const x of act) if (x != null && entry.slots[x]) entry.slots[x].inuse = true;
     entry.ttg_map = Array.from({ length: Math.max(tool.length, lanes.length) }, (_, i) => tool[i] ?? i);
+    entry.smap = isU1(p) && lanes.length === 4 && Array.isArray((st.print_task_config || {}).extruder_map_table);   // Kopf je Werkzeug wählbar (u1Map)
   } else {
     // Ein Kopf, keine Mehrfarbeinheit: „aktive Spule“ — mit Spoolman in Moonraker die dort gesetzte (SET_ACTIVE_SPOOL)
     const sl = slotRow(p.id, 0);
@@ -1353,7 +1358,14 @@ async function mrSync(p, force) {
     const md = await meta(p, L, fn);
     let est = +(md.estimated_time || 0); if (est <= 0) est = +(vs.total_time || 0);
     const rt = +(vs.remain_time || 0);
-    const remain = rt > 0 ? rt : (est > dur ? est - dur : (prog > 0.01 ? dur / prog * (1 - prog) : 0));
+    // Anteil nur über den Druckteil der Datei: Vorschaubilder vorn und Einstellungen hinten gehören nicht dazu
+    const g0 = +(md.gcode_start_byte || 0), g1 = +(md.gcode_end_byte || 0), fp = +(vs.file_position || 0);
+    const part = g1 > g0 && fp > 0 ? Math.max(0, Math.min(1, (fp - g0) / (g1 - g0))) : +(vs.progress ?? prog);
+    const sf = +((st.gcode_move || {}).speed_factor) || 1;
+    if (!L.spd || L.spd.fn !== fn || dur + 60 < L.spd.dur) L.spd = { fn, changed: false };   // neuer Druck
+    if (Math.abs(sf - 1) > 0.02) L.spd.changed = true;
+    L.spd.dur = dur;
+    const remain = rt > 0 ? rt : mrRemain(dur, part, est, sf, L.spd.changed);
     entry.job = { name: fn.split('/').pop(), title: jobTitle(fn), progress: Math.floor(prog * 100), remain_min: Math.round(remain / 60),
                   layer: ps.info && ps.info.current_layer != null ? ps.info.current_layer | 0 : null, layers: ps.info && ps.info.total_layer != null ? ps.info.total_layer | 0 : null,
                   img: L.thumbs[fn] || null, speed: null, paused: pstate === 'paused' };
@@ -1377,6 +1389,24 @@ async function mrSync(p, force) {
   if (changed || force || Date.now() - L.histAt > 20000) { await mrHistory(p, L, entry); L.histAt = Date.now(); }
   finish(p, entry, L);
   return entry;
+}
+
+/**
+ * Restzeit (s) an Klipper-Druckern, die selbst keine melden. Bis 0.24.15 „Slicer-Zeit − Druckzeit“: ein 20-h-Druck mit 125 % zeigte bei
+ * 99 % noch 5 h 20 min (U1, 29.11.2026). Jetzt: Slicer-Zeit, solange nichts an der Geschwindigkeit gedreht wurde (sonst Slicer-Zeit des
+ * restlichen Anteils geteilt durch die Geschwindigkeit), und je weiter der Druck ist, desto mehr zählt das wirkliche Tempo (Druckzeit je
+ * Anteil, Gewicht Anteil²: bei 50 % ein Viertel, bei 90 % vier Fünftel, am Ende alles).
+ */
+function mrRemain(dur, part, est, sf, changed) {
+  const pace = part > 0.01 ? dur / part * (1 - part) : 0;
+  if (!(est > 0)) return pace;
+  if (part <= 0.01) return Math.max(0, changed ? (est - dur) / sf : est - dur);
+  const base = changed ? est * (1 - part) / sf : est - dur;
+  if (base <= 0) return pace;   // länger als geplant
+  // Weicht das Tempo deutlich vom Plan ab (über 15 %, z. B. Geschwindigkeit in der Hersteller-App gestellt), zählt es früher mit
+  const dev = Math.abs(dur / part - est) / est, k = part * part;
+  const w = k + (1 - k) * Math.max(0, Math.min(1, (dev - 0.15) / 0.2)) * Math.min(1, part * 2);
+  return base * (1 - w) + pace * w;
 }
 
 async function modelFromFile(p, fn) {
@@ -1780,6 +1810,28 @@ const isU1 = p => kindOf(p) === 'moonraker' && p.model === 'Snapmaker U1';
  * bett-nivellieren-druckstart). Immer alle vier Werte, damit nichts von einem früheren Druck (Snapmaker-App) stehen bleibt.
  * Scheitert der Befehl (andere Firmware), startet der Druck trotzdem — Eintrag im Protokoll.
  */
+/**
+ * Snapmaker U1: Kopf je Werkzeug der Datei wählen (29.11.2026, FB „fertiger G-Code, vorher mit Slot 4 gedruckt, startet mit Slot 1“) — dieselbe
+ * Tabelle wie am Display: SET_PRINT_EXTRUDER_MAP CONFIG_EXTRUDER=<Werkzeug> MAP_EXTRUDER=<Kopf> (u1-klipper print_task_config.py). Die Firmware
+ * setzt damit T-Wechsel und M104/M109 T um, nimmt sie nur VOR dem Start und stellt sie nach dem Druck selbst zurück. Danach nachlesen: stimmt die
+ * Tabelle nicht, lieber abbrechen („u1_map“) als mit dem falschen Kopf drucken. pairs [[Werkzeug, Kopf], …]; → Funktion zum Zurückstellen oder null.
+ * Nur für fertige Dateien: eigene Slices schreibt der Slicer selbst auf den Kopf um.
+ */
+async function u1Map(p, pairs) {
+  const want = (pairs || []).map(x => [+x[0], +x[1]]).filter(([t, h]) => Number.isInteger(t) && t >= 0 && t < 32 && Number.isInteger(h) && h >= 0 && h < 4);
+  if (!want.length) return null;
+  const get = async () => { try { return (((await mrGet(p, '/printer/objects/query?print_task_config=extruder_map_table', 5000)).status || {}).print_task_config || {}).extruder_map_table; } catch (e) { return null; } };
+  const set = l => mrPost(p, '/printer/gcode/script', { script: l.map(([t, h]) => `SET_PRINT_EXTRUDER_MAP CONFIG_EXTRUDER=${t} MAP_EXTRUDER=${h}`).join('\n') }, 10000);
+  const cur = await get(), bad = e => { diag({ a: 'u1_map', p: 'moonraker', m: p.model || '', err: 'u1_map', d: String(e || '').slice(0, 120) }); fail('u1_map'); };
+  if (!Array.isArray(cur)) { if (want.every(([t, h]) => t === h)) return null; bad('no table'); }
+  const need = want.filter(([t, h]) => +cur[t] !== h);
+  if (!need.length) return null;
+  try { await set(need); } catch (e) { bad(e.msg || e.message); }
+  const now_ = await get();
+  if (!Array.isArray(now_) || want.some(([t, h]) => +now_[t] !== h)) bad('table ' + JSON.stringify(now_).slice(0, 60));
+  diag({ a: 'u1_map', p: 'moonraker', m: p.model || '', err: '', d: want.map(([t, h]) => 'T' + t + '>' + h).join(' ') });
+  return () => set(need.map(([t]) => [t, t < 4 ? t : 0])).catch(() => {});
+}
 async function u1Prefs(p, o) {
   const script = 'SET_PRINT_PREFERENCES BED_LEVEL=' + (o.level === false ? 0 : 1) + ' FLOW_CALIBRATE=' + (o.flow ? 1 : 0)
     + ' SHAPER_CALIBRATE=' + (o.vib ? 1 : 0) + ' TIME_LAPSE_CAMERA=' + (o.tl ? 1 : 0);
@@ -1897,7 +1949,7 @@ const calOf = p => { const k = kindOf(p); return k === 'acl' || k === 'bambu' ? 
 const ffBeta = p => kindOf(p) === 'flashforge' && !/creator\s*5/i.test(p.model || '');
 const lvlOf = p => ['acl', 'cc2', 'flashforge'].includes(kindOf(p)) || isU1(p);   // U1 seit 25.11.2026 (BED_LEVEL in u1Prefs)   // Flashforge seit 0.19.4 (22.11.2026): levelingBeforePrint stand fest auf an, der Creator 5 Pro nivellierte vor jedem Druck
 function baseEntry(p, backend) {
-  return { id: p.id, name: p.name, model: p.model || null, online: false, busy: false, locked: false, img: p.img || null, img_own: !!p.img, cal: calOf(p), lvl: lvlOf(p),
+  return { id: p.id, name: p.name, model: p.model || null, online: false, busy: false, locked: false, img: p.img || null, img_own: !!p.img, cal: calOf(p), lvl: lvlOf(p), smap: ['bambu', 'sdcp', 'cc2', 'creality', 'acl'].includes(kindOf(p)),   // smap: Fach kommt über den Startbefehl → bei fertigem G-Code wählbar
            temps: null, stats: null, slots: [], boxes: [], orphans: [], job: null, last: null, cam: true, cam_ok: true,
            agent: { backend, klippy: null, klippy_msg: '', silent: false }, host: p.host + (p.port ? ':' + p.port : '') };
 }
@@ -2173,6 +2225,10 @@ async function c5Meta(file) {
   return o;
 }
 
+/** Speichermedium (USB-Stick/SD-Karte) fehlt? Nur wenn der Drucker es selbst meldet (print.sdcard) — Schweigen heißt nicht „fehlt“, und
+ *  home_flag Bit 8/9 sind in Zwischenmeldungen gelöscht (Bambuddy). true = fehlt, false = steckt, null = nicht gemeldet (29.11.2026, Druckstart 200: P2S) */
+const bbNoSd = pr => { const v = pr ? pr.sdcard : undefined; if (v === undefined || v === null || v === '') return null;
+  return typeof v === 'string' ? !/^(true|1|normal)$|HAS_SDCARD_NORMAL/i.test(v) : !v; };
 /** Entwicklermodus? print.fun Bit 29 gesetzt = Drucker verlangt signierte Befehle (kein Entwicklermodus). */
 const bbDevMode = pr => { try { return pr.fun === undefined ? null : !(BigInt('0x' + String(pr.fun)) & 0x20000000n); } catch (e) { return null; } };
 async function bbSync(p, force) {
@@ -2196,6 +2252,7 @@ async function bbSync(p, force) {
   entry.busy = ['RUNNING', 'PAUSE', 'PREPARE', 'SLICING'].includes(gs);
   entry.temps = { nozzle: Math.round(+pr.nozzle_temper || 0), bed: Math.round(+pr.bed_temper || 0) };
   entry.ctl = bbCtl(p, L, pr, entry.busy);
+  entry.amp_nosd = bbNoSd(pr) === true;
   const dev = bbDevMode(pr);
   // Hinweis „Entwicklermodus ist aus“: nach einer echten Ablehnung immer; nach dem Merkmal (fun-Bit) nur, solange ein Druck trotz „aus“
   // nicht schon geklappt hat (H2C 25.11.2026: 2× abgewiesen, ob das Bit dort stimmt, ist unbelegt — bb_bitbad lernt es)
@@ -2685,8 +2742,9 @@ function ctlOverlay(L, ctl) {
   const want = L.ctlWant || {}, t0 = Date.now();
   for (const f of ctl.fans) { const w = want['f:' + f.id]; if (w && t0 - w.at < 8000) f.pct = w.v; }
   for (const l of ctl.lights) { const w = want['l:' + l.id]; if (w && t0 - w.at < 8000) l.on = w.v; }
+  for (const l of ctl.outs || []) { const w = want['o:' + l.id]; if (w && t0 - w.at < 8000) l.on = w.v; }
   const ws = want.s; if (ctl.speed && ws && t0 - ws.at < 8000) { ctl.speed.cur = ws.v; if (ctl.speed.pct != null) ctl.speed.pct = SPD_PCT[ws.v]; }
-  return ctl.fans.length || ctl.lights.length || ctl.speed ? ctl : null;
+  return ctl.fans.length || ctl.lights.length || ctl.speed || (ctl.outs || []).length ? ctl : null;
 }
 
 // ── Moonraker-Stromschalter (27.11.2026, Community #64 Burnie: Drucker an einer Steckdose, die Moonraker als [power …] schaltet) ──
@@ -2803,9 +2861,74 @@ async function mrPwrSet(p, inp) {
   return { ok: true };
 }
 
+// ── Klipper-Makros und Schaltausgänge (29.11.2026, Community #66 Burnie) ────────────────────────────────────────
+// p.mac = { m: [{ n, l }], o: [{ n, l, pr }] } — im Dialog gewählt, Vorgabe nichts. n Name in Klipper, l eigener Name der Kachel, pr = auch im Druck
+// schaltbar. Nie angeboten: Makros mit „_“, Druckablauf (PAUSE, PRINT_START …), G-/M-/T-Befehle; PWM-Ausgänge (nur an/aus).
+// Makros laufen nur, wenn nicht gedruckt wird, und nur, was gewählt ist UND es am Drucker gibt. Parameter gibt die App keine mit (Vorgaben des Makros).
+const MAC_SKIP = /^(PAUSE|RESUME|CANCEL_PRINT|(START|END)_PRINT|PRINT_(START|END)|SDCARD_\w+|[GMT]\d+([_.]\d+)?|\w+_BASE)$/i, MAC_MAX = 30;
+const macOf = p => ({ m: ((p.mac || {}).m || []), o: ((p.mac || {}).o || []) });
+function macEntry(p, L) {
+  const c = macOf(p), R = L.macRun, t0 = Date.now();
+  if (!(L.macAll || []).length && !(L.outAll || []).length) return null;
+  return { can: true, m: c.m.filter(x => (L.macAll || []).includes(x.n)).map(x => ({ n: x.n, l: x.l || '' })),
+           run: R && (R.st === 'run' ? t0 - R.at < 1800000 : t0 - R.end < 60000) ? { n: R.n, st: R.st, msg: R.msg } : null };
+}
+/** Alles, was wählbar ist, mit Beschreibung; prm = das Makro liest Parameter; pwm = nicht an/aus schaltbar */
+async function macList(p) {
+  const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 }), c = macOf(p);
+  let lst, set = {};
+  try { lst = (await mrGet(p, '/printer/objects/list', 5000)).objects || []; } catch (e) { fail(e.message === 'unauthorized' ? 'unauthorized' : 'offline'); }
+  L.macAll = lst.filter(o => /^gcode_macro [A-Za-z0-9_]+$/.test(o)).map(o => o.slice(12)).filter(n => !n.startsWith('_') && !MAC_SKIP.test(n));
+  L.outAll = lst.filter(o => /^output_pin [\w-]+$/.test(o) && !LIGHT_RE.test(o.slice(11))).map(o => o.slice(11));
+  try { set = (((await mrGet(p, '/printer/objects/query?configfile=settings', 8000)).status || {}).configfile || {}).settings || {}; } catch (e) { /* dann ohne Beschreibung */ }
+  const sec = (k, n) => set[k + ' ' + n] || set[k + ' ' + n.toLowerCase()] || {};
+  return {
+    macros: L.macAll.slice().sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).slice(0, 300).map(n => { const s = sec('gcode_macro', n), x = c.m.find(y => y.n === n), d = String(s.description || '');
+      return { n, d: d === 'G-Code macro' ? '' : d.slice(0, 120), prm: /\bparams\b|\brawparams\b/.test(String(s.gcode || '')), on: !!x, l: (x && x.l) || '' }; }),
+    outs: L.outAll.slice().sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).slice(0, 60).map(n => { const s = sec('output_pin', n), x = c.o.find(y => y.n === n);
+      return { n, pwm: s.pwm === true || String(s.pwm).toLowerCase() === 'true', on: !!x, l: (x && x.l) || '', pr: !!(x && x.pr) }; }) };
+}
+async function macSave(p, inp) {
+  const all = await macList(p), lab = v => String(v || '').replace(/[\x00-\x1f<>]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
+  const m = (Array.isArray(inp.m) ? inp.m : []).filter(x => x && all.macros.some(y => y.n === x.n)).slice(0, MAC_MAX).map(x => ({ n: x.n, ...(lab(x.l) ? { l: lab(x.l) } : {}) }));
+  const o = (Array.isArray(inp.o) ? inp.o : []).filter(x => x && all.outs.some(y => y.n === x.n && !y.pwm)).slice(0, MAC_MAX).map(x => ({ n: x.n, ...(lab(x.l) ? { l: lab(x.l) } : {}), ...(x.pr ? { pr: true } : {}) }));
+  if (m.length || o.length) p.mac = { m, o }; else delete p.mac;
+  persist();
+  return { ok: true, m: m.length, o: o.length };
+}
+/** Druckt gerade? Ohne Antwort lieber abbrechen als blind schalten. */
+async function mrPrinting(p) {
+  let st; try { st = await mrGet(p, '/printer/objects/query?print_stats', 4000); } catch (e) { fail(e.message === 'unauthorized' ? 'unauthorized' : 'offline'); }
+  return ['printing', 'paused'].includes((((st || {}).status || {}).print_stats || {}).state);
+}
+/** printer_cmd macro {name}: läuft oft Minuten (Aufheizen) → nach 4 s „läuft“ zurückmelden, Klipper arbeitet weiter; Ergebnis steht in entry.mac.run */
+async function mrMacro(p, inp) {
+  const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 }), n = String(inp.name || '');
+  if (!/^[A-Za-z0-9_]+$/.test(n) || !macOf(p).m.some(x => x.n === n) || (L.macAll && !L.macAll.includes(n))) fail('cmd');
+  if (L.macRun && L.macRun.st === 'run' && Date.now() - L.macRun.at < 1800000) fail('mac_running');
+  if (await mrPrinting(p)) fail('printer_busy');
+  const R = L.macRun = { n, at: Date.now(), end: 0, st: 'run', msg: '' };
+  const run = mrPost(p, '/printer/gcode/script', { script: n }, 900000).then(() => { R.st = 'done'; }, e => {
+    // Nur eine Antwort von Klipper ist ein Fehler; Zeitlimit/abgerissene Verbindung heißt: unbekannt, Klipper arbeitet weiter
+    if (/^http_/.test(e.message)) { R.st = 'err'; R.msg = String(e.msg || e.message).slice(0, 160); } else R.st = 'lost';
+  }).then(() => { R.end = Date.now(); diag({ a: 'macro', p: 'moonraker', m: p.model || '', err: R.st === 'err' ? 'macro' : '', d: R.st + ' ' + R.msg.slice(0, 80) }); });
+  await Promise.race([run, new Promise(z => setTimeout(z, 4000))]);
+  return { ok: R.st !== 'err', running: R.st === 'run', msg: R.msg };
+}
+/** printer_cmd out {id, on}: gewählter Schaltausgang; im Druck nur, wenn dafür freigegeben */
+async function mrOut(p, inp) {
+  const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 }), n = String(inp.id || ''), x = macOf(p).o.find(y => y.n === n), on = !!inp.on;
+  if (!x || !/^[\w-]+$/.test(n) || (L.outAll && !L.outAll.includes(n))) fail('cmd');
+  if (!x.pr && await mrPrinting(p)) fail('printer_busy');
+  await mrPost(p, '/printer/gcode/script', { script: `SET_PIN PIN=${n} VALUE=${on ? 1 : 0}` }, 10000);
+  (L.ctlWant = L.ctlWant || {})['o:' + n] = { v: on, at: Date.now() };
+  return { ok: true };
+}
+
 /** Klipper: eigene Abfrage, damit ein Fehler hier nie den ganzen Druckerstand kostet. Licht auch als Moonraker-Schaltgerät (Rinkhals: chamber_light). */
 async function mrCtl(p, L, busy, gm) {
-  const ctl = ctlEmpty(), objs = L.ctlObj || [];
+  const outs = macOf(p).o.filter(x => (L.outAll || []).includes(x.n));   // gewählte Schaltausgänge (#66)
+  const ctl = ctlEmpty(), objs = (L.ctlObj || []).concat(outs.map(x => 'output_pin ' + x.n));
   // Geschwindigkeit: gcode_move.speed_factor (1 = 100 %) aus der Hauptabfrage, gesetzt mit M220
   if (busy && gm && Number.isFinite(+gm.speed_factor)) { const pc = +gm.speed_factor * 100; ctl.speed = spdMk(SPD, spdOfPct(pc), pc); }
   if (objs.length) {
@@ -2817,6 +2940,7 @@ async function mrCtl(p, L, busy, gm) {
         const sp = o.indexOf(' '), type = sp < 0 ? o : o.slice(0, sp), name = sp < 0 ? '' : o.slice(sp + 1);
         if (type === 'fan') ctl.fans.unshift({ id: 'fan', k: 'part', name: '', pct: pctOf(v.speed, 1), set: true });
         else if (type === 'fan_generic') ctl.fans.push({ id: o, k: fanK(name), name, pct: pctOf(v.speed, 1), set: true });
+        else if (type === 'output_pin' && outs.some(x => x.n === name)) { const x = outs.find(y => y.n === name); (ctl.outs = ctl.outs || []).push({ id: name, l: x.l || '', pr: !!x.pr, on: v.value == null ? null : +v.value > 0 }); }
         else if (type === 'output_pin') ctl.lights.push({ id: o, k: lightK(name), name, on: v.value == null ? null : +v.value > 0 });
         else ctl.lights.push({ id: o, k: lightK(name), name, on: Array.isArray(v.color_data) ? v.color_data.some(c => Array.isArray(c) && c.some(x => +x > 0)) : null });
       }
@@ -3708,6 +3832,7 @@ const SEND = {
     try { const r = JSON.parse(up.text); fname = (r.result || r).item ? (r.result || r).item.path : name; } catch (e) {}
     if (!start) return fname;
     if (wake) { await mrWakeWait(p, wake); await busyChk(); }
+    const unmap = isU1(p) && opts && opts.map ? await u1Map(p, opts.map) : null;
     if (isU1(p)) await u1Prefs(p, opts || {});
     try { await mrPost(p, '/printer/print/start?' + qs({ filename: fname }), {}, 20000); }
     catch (e) {
@@ -3725,8 +3850,9 @@ const SEND = {
           if (ps && (ps.state === 'printing' || ps.state === 'paused') && String(ps.filename || '').endsWith(fname)) { diag({ a: 'mr_start_late', p: p.id, d: e.message + ' ' + Math.round((Date.now() - until + 30000) / 1000) + ' s' }); return fname; }
         }
         diag({ a: 'mr_start_timeout', p: p.id, err: e.message });
+        if (unmap) await unmap();
         fail('start_timeout');
-      } else throw e;
+      } else { if (unmap) await unmap(); throw e; }
     }
     return fname;
   },
@@ -3767,7 +3893,12 @@ const SEND = {
     const pk = /\.3mf$/i.test(name) ? file : await native('make3mf', { token: file.token, name: remote, extra: bbExtra(p, used, slots, plan && plan.time_s, file.plate_png) });
     // Port 990 schreibt nur auf USB-Stick/SD-Karte; ohne Medium antwortet der Drucker 553 (Bambuddy print_storage.py, Prüfung 11.11.2026)
     await native('ftps', { token: pk.token, host: p.host, code: p.code || '', remote: '/' + remote, port: bbPort(p, 'ftps', 990) })
-      .catch(e => { if (/\b553\b/.test(`${e && e.message} ${e && e.msg} ${e && e.data && e.data.msg}`)) fail('no_medium'); throw e; });
+      .catch(e => {
+        // 552/452 = Medium voll (29.11.2026). det: Antwort des Druckers + ob er ein Medium meldet (sd=0 fehlt, 1 steckt, - nicht gemeldet)
+        const tx = `${(e && e.message) || ''} ${(e && e.msg) || ''} ${(e && e.data && e.data.msg) || ''}`, m = /\b553\b[^\r\n]{0,50}|\bSTOR: (?:452|552)\b[^\r\n]{0,50}/.exec(tx);
+        if (!m) throw e;
+        const sd = bbNoSd(pr), x = new Error('no_medium'); x.code = 'no_medium'; x.detail = `ftp=${m[0].replace(/^STOR: /, '').trim()} sd=${sd === null ? '-' : sd ? 0 : 1}`; throw x;
+      });
     // MD5 der ganzen hochgeladenen Datei in Großbuchstaben, wie der SimplyPrint Client (beobachtet 16.11.2026) und BambuStudio
     const md5 = start ? String((await native('md5', { token: pk.token }).catch(() => ({}))).md5 || '').toUpperCase() : '';
     if (pk !== file) native('fileDrop', { token: pk.token }).catch(() => {});
@@ -3829,9 +3960,14 @@ const SEND = {
       if ((g2 === 'FAILED' && (g0 !== 'FAILED' || other)) || (err && err !== e0 && i > 3)) { const e = new Error('start_failed'); e.code = 'start_failed'; e.detail = `state=${g2} err=${err}`; throw e; }
       dt.err = err;
     }
-    const e = new Error('start_timeout'); e.code = 'start_timeout';
-    e.detail = `seen=${seen.join('>') || '-'} ack=${dt.ack} conn=${dt.conn} age=${dt.age}s push=${dt.push} err=${dt.err || 0} was=${g0 || '-'}`;
-    diag({ a: 'bb_start_timeout', p: 'bambu', m: p.model || '', err: 'start_timeout', d: e.detail });
+    // 29.11.2026 (Druckstart 192: A1 mini, Upload ok, auf den Startbefehl kam nichts): manche Modelle lehnen ohne Entwicklermodus nicht ab,
+    // sondern schweigen (forum.bambulab.com 153140). Meldet der Drucker ihn als aus → „devmode“; weiß er es nicht → Text mit Hinweis darauf
+    // (message …_dev, gemeldet wird weiter start_timeout). bb_bitbad = Merkmal „aus“ war hier schon einmal falsch.
+    const mute = dt.ack === 'none' && dt.conn === 1 && seen.every(x => x === g0);
+    const code = mute && devBit === false && !p.bb_bitbad ? 'devmode' : 'start_timeout';
+    const e = new Error(code === 'start_timeout' && mute && devBit === null ? 'start_timeout_dev' : code); e.code = code;
+    e.detail = `seen=${seen.join('>') || '-'} ack=${dt.ack} conn=${dt.conn} age=${dt.age}s push=${dt.push} err=${dt.err || 0} was=${g0 || '-'} dev=${devBit === null ? '-' : devBit ? 1 : 0}`;
+    diag({ a: 'bb_start_timeout', p: 'bambu', m: p.model || '', err: code, d: e.detail });
     throw e;
   },
   async sdcp(p, file, name, start, plan) {
@@ -4245,8 +4381,9 @@ async function printSend(inp, onProgress) {
   const keep = lv ? setInterval(() => { native('live_state', { key: lv.key }).catch(() => {}); }, 20000) : null;
   const t0 = Date.now();
   let fname;
-  try { fname = await (SEND[kindOf(p)] || SEND.moonraker)(p, file, name, !!inp.start, inp.plan || (inp.meta && inp.meta.weights ? inp.meta.weights.map((g, t) => ({ slot: t, tool: t, g })) : []),
-                                                        { level: typeof inp.level === 'boolean' ? inp.level : null, vib: inp.vib === true, flow: inp.flow === true, tl: inp.tl === true }); }
+  try { fname = await (SEND[kindOf(p)] || SEND.moonraker)(p, file, name, !!inp.start, inp.plan || (inp.meta && inp.meta.weights ? inp.meta.weights.map((g, t) => ({ slot: inp.map && inp.map[t] != null ? +inp.map[t] : t, tool: t, g })) : []),
+                                                        { level: typeof inp.level === 'boolean' ? inp.level : null, vib: inp.vib === true, flow: inp.flow === true, tl: inp.tl === true,
+                                                          map: inp.map && !inp.plan && inp.meta && inp.meta.weights ? inp.meta.weights.map((g, t) => [t, inp.map[t] != null ? +inp.map[t] : t]).filter(x => inp.meta.weights[x[0]] > 0) : null }); }
   catch (e) { diag({ a: 'send', p: kindOf(p), m: p.model || '', err: e.code || e.message || 'error', d: String(e.detail || e.msg || (e.data && e.data.msg) || '').slice(0, 160) }); throw e; }   // #84: Sendefehler standen nicht im Protokoll; #25: Text des Android-Teils mit
   finally { if (keep) clearInterval(keep); }
   if (img) await jtPut(p.id, fname || name, img).catch(() => {});
@@ -4263,7 +4400,8 @@ async function printSend(inp, onProgress) {
     const slot = single || pl.slot < 0 ? 0 : +pl.slot;
     const sl = slotRow(p.id, slot);
     const sp = sl.spool_id ? db.spools.find(s => s.id === sl.spool_id) : null;
-    plan.push({ tool: slot, slot, raw: +pl.g, g: +pl.g * fa, f: fa, spool_id: sp ? sp.id : null, color: sp ? sp.color_hex : pl.color || null, material: sp ? sp.material : pl.material || null });
+    const es = entry && entry.slots.find(x => x.index === slot);
+    plan.push({ tool: slot, slot, raw: +pl.g, g: +pl.g * fa, f: fa, spool_id: sp ? sp.id : null, color: sp ? sp.color_hex : pl.color || null, material: sp ? sp.material : pl.material || (es && es.material) || null });
   }
   if (!inp.plan) (md.weights || []).forEach((w, tI) => {
     if (!(w > 0)) return;
@@ -4429,7 +4567,7 @@ async function slicePrinters() {
     const via = { sdcp: 'elegoo', cc2: 'elegoo', acl: 'acl' }[kindOf(p)] || kindOf(p);
     out.push({ key: 'moonraker:' + p.id, provider: 'moonraker', id: p.id, via, name: p.name, model: p.model || '', online: !!e.online, busy: !!e.busy,
                // beta: Hinweis „noch in der Testphase“ in der Druckansicht — Flashforge (22.11.2026, User), ffBeta: ohne Creator 5 / 5 Pro
-               img: p.img || '', can_print: true, testers_only: false, beta: ffBeta(p), devmode_off: kindOf(p) === 'bambu' && e.amp_devmode === false, box: hasBox, slots, slot_mode: any ? 'slots' : 'material', tool0, ttg: tool0 === null ? ttg : null,
+               img: p.img || '', can_print: true, testers_only: false, beta: ffBeta(p), devmode_off: kindOf(p) === 'bambu' && e.amp_devmode === false, no_sd: !!e.amp_nosd, box: hasBox, slots, slot_mode: any ? 'slots' : 'material', tool0, ttg: tool0 === null ? ttg : null,
                machine: prof ? prof.machine : null, vendor: prof ? prof.vendor : null, exact: prof ? prof.exact : false, chosen: !!(prof && prof.chosen),
                // Häkchen „Bett vor dem Druck nivellieren“ (17.11.2026, Wunsch YvonneOliver Community #39): Anycubic LAN schickt die Wahl als
                // task_settings.auto_leveling im Startbefehl (vorher fest 1). Modus wie die Anycubic-Cloud auf 3DSEARCH (ps_level_info 'cloud'), Vorgabe an
@@ -4703,13 +4841,24 @@ function libLinkPending() {
 // neue Nummern, lib_adopt findet die Teile über Name + Größe wieder. Bild Nr. 1 = Collage der Teilbilder (Oberfläche), Druckbuch wie
 // bei Dateien (jobs). Fehlt ein Teil (gelöscht, nicht mehr im Ordner), druckt die Platte ohne es und zeigt das an.
 const LIB_PLATE_MAX = 20;   // wie PS_STL_MAX der Druckansicht
+/** Datei am Drucker: Köpfe vom letzten Druck derselben Datei (auch am Display gestartet) → [{ t, s, m }]; nur eindeutig: ein Werkzeug, ein Kopf */
+function pfLast(p, path, w) {
+  const bn = f => String(f || '').split('/').pop(), tl = w.map((x, i) => x > 0 ? i : -1).filter(i => i >= 0);
+  const js = db.jobs.filter(j => j.printer_id === p.id && bn(j.file) === bn(path)); if (!js.length || tl.length !== 1) return [];
+  const j = js.reduce((a, b) => ts(b.end || b.start) >= ts(a.end || a.start) ? b : a);
+  const s = [...new Set((j.paint || []).filter(x => x && (x.g == null || x.g > 0)).map(x => +x.index))];
+  return s.length === 1 ? [{ t: tl[0], s: s[0], m: (j.paint.find(x => +x.index === s[0]) || {}).material || '' }] : [];
+}
 /** Letzter Druck eines Bibliothekseintrags (Bibliothek-Redesign 18.11.2026: Status, Farbpunkte, „Weiter drucken“, „wie zuletzt“) */
 function libLast(f) {
   const js = (f.jobs || []).map(id => db.jobs.find(j => j.id === id)).filter(Boolean);
   if (!js.length) return null;
   const j = js.reduce((a, b) => ts(b.end || b.start) > ts(a.end || a.start) ? b : a);
   const cols = [...new Set((j.paint || []).filter(x => x && x.color && (x.g == null || x.g > 0)).map(x => String(x.color).toLowerCase()))].slice(0, 4);
-  return { at: j.end || j.start, pid: j.printer_id, printer: printerName(j.printer_id), g: Math.round(j.grams_real ?? j.grams ?? 0), s: j.print_s || 0, st: j.status, cols };
+  // Fächer vom letzten Druck (29.11.2026, „mit Slot 4 gedruckt → startet mit Slot 1“): [{ t, s, m }] = Werkzeug der Datei, Fach, Material
+  const sl = (j.plan && j.plan.length ? j.plan : (j.paint || []).map(x => ({ tool: x.index, slot: x.index, g: x.g, material: x.material })))
+    .filter(x => x && Number.isInteger(+x.slot) && x.slot !== null && (x.g == null || x.g > 0)).slice(0, 16).map(x => ({ t: +(x.tool ?? x.slot), s: +x.slot, m: x.material || '' }));
+  return { at: j.end || j.start, pid: j.printer_id, printer: printerName(j.printer_id), g: Math.round(j.grams_real ?? j.grams ?? 0), s: j.print_s || 0, st: j.status, cols, sl };
 }
 function libPlateOut(f) {
   const all = libItems();
@@ -5636,6 +5785,7 @@ const A = {
     }
     if (inp.cmd === 'fan' || inp.cmd === 'light' || inp.cmd === 'speed') return ctlSet(p, inp);   // Lüfter und Licht (12.11.2026), Geschwindigkeit (21.11.2026)
     if (inp.cmd === 'unload') { if (kindOf(p) !== 'moonraker') fail('cmd'); return u1Unload(p, inp); }   // Snapmaker U1: Filament je Kopf entladen (27.11.2026)
+    if (inp.cmd === 'macro' || inp.cmd === 'out') { if (kindOf(p) !== 'moonraker') fail('cmd'); return inp.cmd === 'macro' ? mrMacro(p, inp) : mrOut(p, inp); }   // Klipper-Makros und Schaltausgänge (29.11.2026, #66)
     if (inp.cmd === 'power') { if (kindOf(p) !== 'moonraker') fail('cmd'); return mrPwrSet(p, inp); }   // Moonraker-Stromschalter (27.11.2026, #64)
     if (!['pause', 'resume', 'stop'].includes(inp.cmd)) fail('cmd');
     if (kindOf(p) === 'sdcp') await sdSend(p, { pause: 129, stop: 130, resume: 131 }[inp.cmd]);
@@ -5658,6 +5808,12 @@ const A = {
     } else await mrPost(p, { pause: '/printer/print/pause', resume: '/printer/print/resume', stop: '/printer/print/cancel' }[inp.cmd], {}, 15000);
     if (live[p.id]) live[p.id].histAt = 0;
     return { ok: true };
+  },
+  /** Makros und Schalter (#66): Auswahl lesen bzw. speichern (save) */
+  async printer_mac(inp) {
+    const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
+    if (kindOf(p) !== 'moonraker' || p.kind === 'cloud') fail('cmd');
+    return inp.save ? macSave(p, inp) : macList(p);
   },
   /** Stromschalter (#64): welches Moonraker-Gerät den Drucker versorgt (dev: Name, '' = keins, null = automatisch) + „Nach dem Druck ausschalten“ */
   async printer_pwr(inp) {
@@ -5730,7 +5886,8 @@ const A = {
              files: files.map(f => { const md = L.meta[f.path] || null, w = md ? pfWeights(md) : null;
                return { path: f.path, name: f.path.split('/').pop(), size: +f.size || 0, modified: Math.round(+f.modified || 0),
                         time: md && +md.estimated_time > 0 ? Math.round(+md.estimated_time) : null, g: w ? Math.round(w.reduce((a, b) => a + b, 0) * 10) / 10 : null,
-                        colors: w ? w.filter(x => x > 0).length : null, img: L.thumbs[f.path] || null }; }) };
+                        colors: w ? w.filter(x => x > 0).length : null, img: L.thumbs[f.path] || null,
+                        ...(isU1(p) && w ? { tools: w.map((x, i) => x > 0 ? i : -1).filter(i => i >= 0), last: pfLast(p, f.path, w) } : {}) }; }) };
   },
   /** G-Code am Drucker löschen (27.11.2026) — nicht die Datei, die gerade gedruckt wird */
   async print_pfile_del(inp) {
@@ -5742,7 +5899,7 @@ const A = {
     return { ok: true, disk: await mrDisk(p, 'gcodes') };
   },
   async print_pfile_start(inp) {
-    const p = pfPrinter(inp.printer), path = String(inp.path || '');
+    const p = pfPrinter(inp.printer), path = String(inp.path || ''), pmap = isU1(p) && inp.map && typeof inp.map === 'object' ? inp.map : null;
     if (!path || path.length > 500 || /(^|\/)\.\.(\/|$)/.test(path)) fail('not_found');
     const busyChk = async () => {
       const st = await mrGet(p, '/printer/objects/query?print_stats', 5000).catch(() => fail('offline'));
@@ -5755,18 +5912,20 @@ const A = {
     if (!inp.force) {
       const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
       const w = pfWeights(await meta(p, L, path));
-      const short = w ? shortList(p.id, gcodeItems(p.id, w, null)) : [];
+      const short = w ? shortList(p.id, gcodeItems(p.id, w, pmap)) : [];
       if (short.length) return { short };
     }
     if (!ready) { const wk = await mrWake(p).catch(e => { if (e.message === 'unauthorized') throw e; return null; }); if (wk) await mrWakeWait(p, wk); await busyChk(); }
+    const unmap = pmap ? await u1Map(p, Object.entries(pmap)) : null;
     try { await mrPost(p, '/printer/print/start?' + qs({ filename: path }), {}, 20000); }
     catch (e) {
+      if (unmap && /^http_/.test(e.message)) await unmap();
       if (/^http_404/.test(e.message)) fail('file_missing');
       if (/^http_/.test(e.message)) throw e;
       // spät antwortender Moonraker (große Datei) — wie SEND.moonraker kurz nachsehen
       let ok = false;
       for (let i = 0; i < 6 && !ok; i++) { await new Promise(z => setTimeout(z, 3000)); try { const q = await mrGet(p, '/printer/objects/query?print_stats', 4000); ok = (((q.status || {}).print_stats || {}).state) === 'printing'; } catch (e2) {} }
-      if (!ok) fail('start_timeout');
+      if (!ok) { if (unmap) await unmap(); fail('start_timeout'); }
     }
     diag({ a: 'pfile_start', p: 'moonraker', m: p.model || '', err: '', d: path.split('/').pop().slice(0, 60) });
     return { ok: true };

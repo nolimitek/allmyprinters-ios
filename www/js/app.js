@@ -3058,7 +3058,7 @@ async function viewPrint() {
       <span class="pstate ${!p.online ? 'off' : p.busy ? 'busy' : 'idle'}"><span class="dot ${!p.online ? '' : p.busy ? 'busy' : 'idle'}"></span>${!p.online ? t('st_offline') : p.busy ? t('st_printing') : t('st_ready')}</span>
       ${p.testers_only ? `<span class="hint tnote">${tf('psd_cr_testers', fbLink)}</span>` : !p.can_print ? `<span class="hint">${S.psd_bambu_note}</span>` : !p.machine ? `<span class="hint err-t">${S.psd_err_no_profile}</span>`
         : !p.exact ? `<span class="hint">${tf('psd_similar', esc(p.machine.replace(' 0.4 nozzle', '')))}</span>` : ''}
-      ${p.beta ? `<span class="hint">${esc(t('psd_beta'))}</span>` : ''}${p.devmode_off ? `<span class="hint err-t">${esc(t('amp_bb_devmode'))}</span>` : ''}</span></label>`).join('')}
+      ${p.beta ? `<span class="hint">${esc(t('psd_beta'))}</span>` : ''}${p.devmode_off ? `<span class="hint err-t">${esc(t('amp_bb_devmode'))}</span>` : ''}${p.no_sd ? `<span class="hint err-t">${esc(t('amp_bb_nosd'))}</span>` : ''}</span></label>`).join('')}
   </div><div class="prof" id="pprof"></div></section>
   <section class="step"><div class="step-h"><b>2</b>${S.psd_model}</div>
     <p class="hint" id="phand" hidden></p><input type="hidden" name="model_id" id="pmodel">
@@ -3690,6 +3690,7 @@ async function viewPrint() {
     if (ok) {
       $('#pfile').dispatchEvent(new Event('change'));
       // Platte bearbeiten (19.11.2026): 3MF aus dem Editor — ein Fach → vorwählen, mehrere → Zuordnung (renderMap) nimmt h.edMap
+      if (window.ampHandSlotPick) ampHandSlotPick(h, printer());   // Fach vom letzten Druck (29.11.2026)
       if (h.ed && h.edSlot != null) { const r1 = view.querySelector(`input[name="slot"][value="${h.edSlot}"]`); if (r1 && !r1.disabled && !r1.checked) { r1.checked = true; r1.dispatchEvent(new Event('change', { bubbles: true })); } }
       if (ps.stls) {   // Nummer aus der Bibliothek je Datei (Druckbuch), bei Platten auch Anzahl und Fach
         ps.stls.forEach((x, i) => { const pt = h.parts ? h.parts[i] : i === 0 ? { id: h.id } : null; if (!pt) return;
@@ -5612,6 +5613,35 @@ async function ampCloudPick(id, devices) {
   };
   if (!dlg.open) dlg.showModal();
 }
+// iPhone/iPad: Dateiauswahl (29.11.2026, Meldung #39, an Chris' iPhone mit iOS 27 nachgestellt). iOS macht aus jeder Endung in accept einen
+// Dateityp und lässt NUR diese zu; Endungen ohne bekannten Typ fallen weg. STL/3MF/G-Code haben meist keinen, ZIP schon → in der Bibliothek
+// war alles außer ZIP ausgegraut. Darum dort zusätzlich „jede Datei“; was nicht passt, meldet die App nach dem Wählen (lib_e_type/psd_err_type).
+const ampIDev = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || !!(window.AMPNative && AMPNative.platform === 'ios');
+if (ampIDev) {
+  document.addEventListener('click', e => {
+    const i = e.target;
+    if (!i || i.tagName !== 'INPUT' || i.type !== 'file' || !/(^|,)\s*\./.test(i.accept) || /octet-stream/.test(i.accept)) return;
+    i.accept += ',application/octet-stream';
+  }, true);
+  document.addEventListener('change', e => {
+    const i = e.target;
+    if (!i || i.id !== 'pfile' || !i.files || ![...i.files].some(f => !/\.(stl|3mf|gcode|gco|g)$/i.test(f.name || ''))) return;
+    e.stopImmediatePropagation();
+    i.value = ''; i.dispatchEvent(new Event('change', { bubbles: true }));
+    toast(t('psd_err_type'));
+  }, true);
+}
+// ⋯-Menüs nie aus dem Bild (29.11.2026, Burnie #69): nach dem Aufklappen messen und bei Bedarf zur anderen Seite ausrichten
+document.addEventListener('toggle', e => {
+  const d = e.target;
+  if (!d || !d.classList || !d.classList.contains('smenu') || !d.open) return;
+  const l = d.querySelector(':scope > .smenu-l'); if (!l) return;
+  l.style.right = l.style.left = '';
+  const w = document.documentElement.clientWidth, r = l.getBoundingClientRect();
+  if (!r.width || (r.left >= 8 && r.right <= w - 8)) return;
+  const x = d.getBoundingClientRect(), left = Math.max(8, Math.min(r.left, w - 8 - r.width));
+  l.style.right = 'auto'; l.style.left = Math.round(left - x.left) + 'px';
+}, true);
 /** Eigene iOS-App (nicht Agent-Modus: dort beantwortet der Agent native('info') und sucht selbst im Netz). */
 let ampIosP = null;
 const ampIsIOS = () => ampIosP || (ampIosP = AMP.native('info', {}).then(i => !!i && i.platform === 'ios').catch(() => false));
@@ -5743,6 +5773,22 @@ function ampSlcCheck() {
   }).catch(() => {});
 }
 
+/** Fach je Werkzeug für fertigen G-Code (29.11.2026, „mit Slot 4 gedruckt → startet mit Slot 1“): je Datei + Drucker einmal vorbelegt — wie beim
+ *  letzten Druck aus der Bibliothek, wenn dort noch dasselbe Material steckt, sonst wie bisher Fach = Werkzeug. pr.map = { Werkzeug: Fach } */
+function ampGcMapInit(p, md, ws) {
+  const key = pr.file.token + '|' + p.id;
+  if (pr.mapFor === key && pr.map) return;
+  pr.mapFor = key; pr.map = {};
+  const L = pr.lib && pr.last && String(pr.last.pid) === String(p.id) ? pr.last.sl || [] : [];
+  const mat = s => { const x = s.spool_id ? st.spools.find(q => q.id === s.spool_id) : null; return (x && x.material) || s.material || ''; };
+  for (const { i } of ws) {
+    const l = ampLastSlot(L, i, ws.length), s = l ? p.slots.find(x => x.index === l.s && !x.single) : null;
+    if (s && mat(s) && ampSameMat(l.m, mat(s)) && ampSameMat(md.types[i], mat(s))) pr.map[i] = s.index;
+  }
+}
+const ampSameMat = (a, b) => { const n = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return !n(a) || !n(b) || n(a) === n(b); };
+/** Fach eines Werkzeugs beim letzten Druck; einfarbige Datei: das eine benutzte Fach */
+const ampLastSlot = (sl, tool, n) => n === 1 && sl.length === 1 ? sl[0] : sl.find(x => x.t === tool) || null;
 async function viewGcode() {
   const g_ = navGen;
   const head = `<h1>${esc(t('amp_print_h'))}</h1><p class="lead">${esc(t('amp_print_lead'))}</p>`;
@@ -5764,6 +5810,8 @@ async function viewGcode() {
   }
   if (g_ !== navGen) return;
   const ps = ((pv.data && pv.data.connections) || []).flatMap(c => c.printers);
+  if (pr.wantPrn) { const w = ps.find(x => String(x.id) === String(pr.wantPrn)); if (w && w.online && !w.busy) pr.printer = w.id; pr.wantPrn = null; }
+  if (pr.mapFor && !pr.mapFor.startsWith(pr.file.token + '|')) pr.map = pr.mapFor = null;   // andere Datei
   if (!pr.printer || !ps.some(p => p.id === pr.printer)) {
     const want = pv.printKey ? pv.printKey.split(':').pop() : null;
     pr.printer = (ps.find(p => p.id === want) || ps.find(p => p.online && !p.busy) || ps[0] || {}).id || null;
@@ -5788,8 +5836,10 @@ async function viewGcode() {
     if (p && ws.length) {
       const single = !p.slots.length || p.slots.every(s => s.single);
       const ttg = p.ttg_map || [];
+      const mapOn = !!p.smap && !single && p.slots.filter(s => !s.single).length > 1;
+      if (mapOn) ampGcMapInit(p, md, ws); else pr.map = null;
       h += `<div class="fld" style="margin-top:12px"><span>${esc(t('amp_tools_h'))}</span></div><div class="amp-tools">` + ws.map(({ w, i }) => {
-        const sl = single ? p.slots[0] : p.slots.find(s => s.index === (ttg[i] ?? i));
+        const sl = single ? p.slots[0] : p.slots.find(s => s.index === (mapOn && pr.map[i] != null ? pr.map[i] : ttg[i] ?? i));
         const sp = sl && sl.spool_id ? st.spools.find(s => s.id === sl.spool_id) : null;
         const fmat = md.types[i] || '', fcol = /^#[0-9a-f]{6}/i.test(md.colors[i] || '') ? md.colors[i].slice(0, 7) : '#888';
         const smat = sp ? sp.material : sl && sl.material;
@@ -5798,13 +5848,15 @@ async function viewGcode() {
         return `<div class="amp-tool"><span class="sw" style="background:${esc(fcol)}"></span>
           <span><b>${esc(ws.length > 1 ? t('amp_tool', { n: i + 1 }) + ' · ' : '')}${esc(fmat || '?')} · ${esc(gUse(w))}</b>
             <small>${sp ? esc(t('amp_charge')) + ' ' + esc(title(sp) + ' · ' + sub(sp)) + ' (' + esc(where) + ')' : esc(where) + ' – ' + esc(t('amp_no_spool'))}</small>
-            ${bad ? `<small class="warn-t">${esc(t('amp_mismatch', { m: smat, f: fmat }))}</small>` : ''}</span>
+            ${bad ? `<small class="warn-t">${esc(t('amp_mismatch', { m: smat, f: fmat }))}</small>` : ''}
+            ${mapOn ? `<select class="in amp-gcslot" data-gct="${i}" aria-label="${esc(t('amp_gc_slot'))}">${sl ? '' : '<option value="" selected>–</option>'}${p.slots.filter(s => !s.single).map(s => { const x = s.spool_id ? st.spools.find(q => q.id === s.spool_id) : null, m = (x && x.material) || s.material;
+              return `<option value="${s.index}"${sl && s.index === sl.index ? ' selected' : ''}>${esc(slotName(s) + (m ? ' · ' + m : ' · ' + t('slot_empty')))}</option>`; }).join('')}</select>` : ''}</span>
           ${sl ? `<button type="button" class="btn sm ghost" data-act="assign" ${slotAttrs(p, sl)}>${esc(sp ? t('slot_change') : t('slot_assign'))}</button>` : '<span></span>'}</div>`;
       }).join('') + `</div>`;
     } else if (p && !pr.err) h += `<p class="hint">${esc(t('amp_no_grams'))}</p>`;
     // Reicht die Spule? (16.11.2026) Bedarf je Fach gegen den Rest der Spule darin — Hinweis direkt über dem Startknopf, Drucken bleibt möglich
     if (p && ws.length) {
-      const sh = await api('print_short', { printer: p.id, weights: md.weights }).then(r => r.short || []).catch(() => []);
+      const sh = await api('print_short', { printer: p.id, weights: md.weights, ...(pr.map ? { map: pr.map } : {}) }).then(r => r.short || []).catch(() => []);
       if (g_ !== navGen) return;
       if (sh.length) h += `<div class="note warn-note amp-short">${sh.map(x => esc(t('pf_short', { slot: tf('pc_slot_n', x.slot), need: nf.format(x.need), left: nf.format(x.left), spool: x.spool }))).join('<br>')}</div>`;
     }
@@ -5819,12 +5871,16 @@ async function viewGcode() {
     // Flashforge noch in der Testphase (22.11.2026, User: „Hinweis …, dass es eben noch in Testung ist und dass Fehler passieren können“);
     // Creator 5 / 5 Pro seit 0.19.5 ohne (am echten C5 Pro bestätigt, #30/#31) — wie backend ffBeta
     if (p && p.agent && p.agent.backend === 'flashforge' && !/creator\s*5/i.test(p.model || '')) h += `<div class="note amp-beta">${esc(t('amp_ff_beta'))}</div>`;
+    // Bambu: Entwicklermodus aus / kein USB-Stick schon vor dem Senden sagen (29.11.2026) — nur Hinweis, gesperrt wird nicht
+    if (p && p.amp_devmode === false && p.agent && p.agent.backend === 'bambu') h += `<div class="note warn-note amp-bbn">${esc(t('amp_bb_devmode'))}</div>`;
+    if (p && p.amp_nosd) h += `<div class="note warn-note amp-bbn">${esc(t('amp_bb_nosd'))}</div>`;
     h += `<div id="pprog"></div><div class="amp-acts"><button type="button" class="btn pri" id="pgo"${can ? '' : ' disabled'}>${esc(t('amp_start_btn'))}</button>
         <button type="button" class="btn" id="pup"${can ? '' : ' disabled'}>${esc(t('amp_upload_only'))}</button></div></section>`;
   }
   view.innerHTML = h + models;
   $('#pother').onclick = pickFile;
   const sel = $('#pprn'); if (sel) sel.onchange = () => { pr.printer = sel.value; viewGcode(); };
+  view.querySelectorAll('[data-gct]').forEach(s => { s.onchange = () => { if (s.value !== '') { pr.map[+s.dataset.gct] = +s.value; viewGcode(); } }; });
   const lvl = $('#plvl'); if (lvl) lvl.onchange = () => { try { localStorage.setItem('psd_level_moonraker:' + pr.printer, lvl.checked ? '1' : '0'); } catch (e) { /* privates Fenster */ } };
   ampCalWire(view, 'moonraker:' + pr.printer);
   view.querySelectorAll('[data-act="assign"]').forEach(b => b.onclick = e => { e.stopPropagation(); assignDialog(b.dataset); });
@@ -5840,7 +5896,7 @@ async function viewGcode() {
     });
     try {
       const lv = $('#plvl'), cv = $('#pcal_vib'), cf = $('#pcal_flow'), ctl = $('#pcal_tl');
-      const r = await api('amp_print', { printer: pr.printer, file: pr.file, meta: pr.meta, start, lib: pr.lib, ...(lv ? { level: !!lv.checked } : {}),
+      const r = await api('amp_print', { printer: pr.printer, file: pr.file, meta: pr.meta, start, lib: pr.lib, ...(pr.map ? { map: pr.map } : {}), ...(lv ? { level: !!lv.checked } : {}),
         ...(cv && cv.checked ? { vib: true } : {}), ...(cf && cf.checked ? { flow: true } : {}), ...(ctl && ctl.checked ? { tl: true } : {}), ...(plateOk ? { plate_ok: true } : {}) });
       toast(t(r.started ? 'amp_started' : 'amp_uploaded'));
       pr.file = null; pr.meta = null; pr.lib = null; pv.data = null;
@@ -7063,7 +7119,7 @@ const ampSpdBlock = (p, pid) => {
 };
 window.ampCtlBlock = (prov, p) => {
   const c = p.ctl || { fans: [], lights: [] }, pw = (p.pwr && p.pwr.devs) || [];
-  if (!p.online || p.locked || (!(c.fans || []).length && !(c.lights || []).length && !c.speed && !pw.length)) return '';
+  if (!p.online || p.locked || (!(c.fans || []).length && !(c.lights || []).length && !c.speed && !pw.length && !(c.outs || []).length && !((p.mac && p.mac.m) || []).length)) return '';
   const pid = esc(p.id);
   const fans = (c.fans || []).map(f => {
     const run = f.pct > 0;
@@ -7073,7 +7129,7 @@ window.ampCtlBlock = (prov, p) => {
   const lights = (c.lights || []).map(l => `<button type="button" class="amp-ct lt${l.on ? ' on' : ''}" role="switch" aria-checked="${l.on ? 'true' : 'false'}" data-amplight="${esc(l.id)}" data-on="${l.on ? 1 : 0}" data-pid="${pid}" aria-label="${esc(ampCtlName(l, true))}">
       <span class="amp-ct-t"><b>${esc(ampCtlName(l, true))}</b><small>${esc(l.on == null ? '–' : t(l.on ? 'amp_ctl_on' : 'amp_ctl_off'))}</small></span><span class="amp-ct-i amp-bulb">${I_BULB}</span></button>`);
   const tiles = fans.concat(lights);
-  return `<div class="amp-ctl">${ampSpdBlock(p, pid)}${tiles.length ? `<div class="amp-ctl-h">${esc(t('amp_ctl_h'))}</div><div class="amp-ct-g">${tiles.join('')}</div>` : ''}${ampPwrTiles(p, pid)}</div>`;
+  return `<div class="amp-ctl">${ampSpdBlock(p, pid)}${tiles.length ? `<div class="amp-ctl-h">${esc(t('amp_ctl_h'))}</div><div class="amp-ct-g">${tiles.join('')}</div>` : ''}${ampMacTiles(p, pid)}${ampPwrTiles(p, pid)}</div>`;
 };
 const ampCtlOf = (pid, kind, id) => { for (const cn of (pv.data && pv.data.connections) || []) for (const p of cn.printers || []) if (String(p.id) === String(pid)) return (((p.ctl || {})[kind]) || []).find(x => String(x.id) === String(id)) || null; return null; };
 const ampCtlErr = (e, cmd) => toast(String((e && e.message) || '').split('\n')[0] === 'print_only' ? t(cmd === 'speed' ? 'amp_spd_print_only' : 'amp_ctl_print_only') : t('amp_ctl_err'));
@@ -7125,6 +7181,83 @@ document.addEventListener('click', e => {
     ampCtlSend({ printer: lb.dataset.pid, cmd: 'light', id: lb.dataset.amplight, on });
   }
 });
+
+// ── Klipper-Makros und Schaltausgänge (29.11.2026, Community #66 Burnie) ─────────────────────────────────────────
+// backend entry.mac { can, m [{n, l}], run {n, st, msg} }, ctl.outs [{id, l, pr, on}]. Kacheln unter „Steuern“, Auswahl im ⋯ → „Makros und Schalter“.
+const I_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
+const I_SWITCH = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="16" cy="12" r="2.4"/></svg>';
+const ampMacName = x => x.l || String(x.n || x.id || '').replace(/_+/g, ' ').trim();
+function ampMacTiles(p, pid) {
+  const ms = (p.mac && p.mac.m) || [], os = (p.ctl && p.ctl.outs) || [], R = p.mac && p.mac.run;
+  if (!ms.length && !os.length) return '';
+  const o = os.map(x => { const ro = p.busy && !x.pr;
+    return `<button type="button" class="amp-ct osw${x.on ? ' on' : ''}${ro ? ' ro' : ''}" role="switch" aria-checked="${x.on ? 'true' : 'false'}" data-ampout="${esc(x.id)}" data-on="${x.on ? 1 : 0}" data-pid="${pid}" aria-label="${esc(ampMacName(x))}">
+      <span class="amp-ct-t"><b>${esc(ampMacName(x))}</b><small>${esc(x.on == null ? '–' : t(x.on ? 'amp_ctl_on' : 'amp_ctl_off'))}</small></span><span class="amp-ct-i">${I_SWITCH}</span></button>`; });
+  const m = ms.map(x => { const run = R && R.n === x.n, ro = p.busy || (R && R.st === 'run');
+    const sub = run && R.st === 'run' ? t('amp_mac_run') : run && R.st === 'err' ? R.msg || t('amp_ctl_err') : run && R.st === 'done' ? t('amp_mac_done') : t('amp_mac_tap');
+    return `<button type="button" class="amp-ct mac${run && R.st === 'run' ? ' on' : ''}${ro ? ' ro' : ''}${run && R.st === 'err' ? ' bad' : ''}" data-ampmac="${esc(x.n)}" data-pid="${pid}" title="${esc(x.n)}" aria-label="${esc(ampMacName(x))}">
+      <span class="amp-ct-t"><b>${esc(ampMacName(x))}</b><small>${esc(sub)}</small></span><span class="amp-ct-i">${I_PLAY}</span></button>`; });
+  return `<div class="amp-ctl-h">${esc(t('amp_mac_h'))}</div><div class="amp-ct-g">${o.concat(m).join('')}</div>`;
+}
+const ampMacRe = ms => setTimeout(async () => { try { await loadPrinters(false); if (!dlg.open && view.querySelector('.pcard')) drawPrinters(); } catch (e) {} }, ms);
+document.addEventListener('click', async e => {
+  const cl = s => e.target.closest && e.target.closest(s);
+  const dg = cl('[data-ampmacdlg]');
+  if (dg) { const d = dg.closest('details'); if (d) d.open = false; ampMacDlg(dg.dataset.ampmacdlg); return; }
+  const b = cl('[data-ampmac]'), o = cl('[data-ampout]');
+  if (!b && !o) return;
+  e.preventDefault(); e.stopPropagation();
+  const p = ampPrOf((b || o).dataset.pid); if (!p) return;
+  const err = er => { const c = String((er && er.message) || '').split('\n')[0]; toast(c === 'printer_busy' ? t('amp_mac_busy') : c === 'mac_running' ? t('amp_mac_wait') : t('amp_ctl_err')); };
+  if (o) {
+    const x = ((p.ctl || {}).outs || []).find(y => y.id === o.dataset.ampout); if (!x) return;
+    if (p.busy && !x.pr) { toast(t('amp_mac_busy')); return; }
+    const on = o.dataset.on !== '1';
+    o.dataset.on = on ? '1' : '0'; o.classList.toggle('on', on); o.setAttribute('aria-checked', on ? 'true' : 'false');
+    const sm = o.querySelector('small'); if (sm) sm.textContent = t(on ? 'amp_ctl_on' : 'amp_ctl_off');
+    pv.busy = true;
+    try { await api('printer_cmd', { printer: p.id, cmd: 'out', id: x.id, on }); } catch (er) { err(er); } finally { pv.busy = false; }
+    ampMacRe(700);
+    return;
+  }
+  const x = ((p.mac || {}).m || []).find(y => y.n === b.dataset.ampmac); if (!x) return;
+  if (p.busy) { toast(t('amp_mac_busy')); return; }
+  if (p.mac.run && p.mac.run.st === 'run') { toast(t('amp_mac_wait')); return; }
+  if (!confirm(t('amp_mac_ask', { n: ampMacName(x), p: p.name }))) return;
+  pv.busy = true; b.classList.add('on'); { const sm = b.querySelector('small'); if (sm) sm.textContent = t('amp_mac_run'); }
+  try { const r = await api('printer_cmd', { printer: p.id, cmd: 'macro', name: x.n }); toast(r.ok === false ? ampMacName(x) + ': ' + (r.msg || t('amp_ctl_err')) : r.running ? t('amp_mac_started', { n: ampMacName(x) }) : t('amp_mac_fin', { n: ampMacName(x) })); }
+  catch (er) { err(er); } finally { pv.busy = false; }
+  ampMacRe(300);
+}, true);
+/** ⋯ → Makros und Schalter: Auswahl je Drucker. Nichts ist vorgewählt (manche Drucker haben Dutzende interne Makros). */
+async function ampMacDlg(pid) {
+  const p = ampPrOf(pid); if (!p) return;
+  const head = `<div class="dlg-h"><b>${esc(t('amp_mac_menu'))}<small class="amp-pf-sub">${esc(p.name)}</small></b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>`;
+  const shut = () => dlg.querySelectorAll('[data-x]').forEach(b => { b.onclick = () => dlg.close(); });
+  dlg.innerHTML = `<form method="dialog" class="amp-pf amp-macd">${head}<div class="dlg-b">${spin(t('amp_dpf_load'))}</div></form>`; shut();
+  if (!dlg.open) dlg.showModal();
+  let r; try { r = await api('printer_mac', { printer: p.id }); }
+  catch (e) { const bx = dlg.querySelector('.amp-macd .dlg-b'); if (bx) bx.innerHTML = `<p class="hint bad">${esc(e.message === 'offline' ? t('amp_dpf_offline') : t('err_generic'))}</p>`; return; }
+  if (!dlg.open || !dlg.querySelector('.amp-macd')) return;
+  const row = (k, x) => `<li class="amp-mac-r" data-k="${k}" data-n="${esc(x.n)}"><label class="chk row"><input type="checkbox" data-c${x.on ? ' checked' : ''}${x.pwm ? ' disabled' : ''}> <span><b>${esc(x.n)}</b>${[x.d, x.prm ? t('amp_mac_prm') : '', x.pwm ? t('amp_mac_pwm') : ''].filter(Boolean).map(y => `<small>${esc(y)}</small>`).join('')}</span></label>
+      <div class="amp-mac-x"${x.on ? '' : ' hidden'}><input class="in" data-l maxlength="30" value="${esc(x.l)}" placeholder="${esc(t('amp_mac_label'))}" aria-label="${esc(t('amp_mac_label'))}">${k === 'o' ? `<label class="chk row"><input type="checkbox" data-pr${x.pr ? ' checked' : ''}> ${esc(t('amp_mac_inprint'))}</label>` : ''}</div></li>`;
+  const ord = l => l.slice().sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0) || (a.pwm ? 1 : 0) - (b.pwm ? 1 : 0));   // Gewähltes zuerst, nicht Wählbares zuletzt
+  dlg.querySelector('.amp-macd').innerHTML = `${head}<div class="dlg-b"><p class="hint">${esc(t('amp_mac_p'))}</p>
+      ${r.outs.length ? `<h4>${esc(t('amp_mac_outs'))}</h4><ul class="amp-mac-l">${ord(r.outs).map(x => row('o', x)).join('')}</ul>` : ''}
+      ${r.macros.length ? `<h4>${esc(t('amp_mac_macros'))}</h4>${r.macros.length > 12 ? `<input class="in" id="ampmacq" type="search" placeholder="${esc(t('amp_mac_find'))}" aria-label="${esc(t('amp_mac_find'))}">` : ''}<ul class="amp-mac-l" id="ampmacl">${ord(r.macros).map(x => row('m', x)).join('')}</ul>` : ''}
+      ${!r.outs.length && !r.macros.length ? `<p class="hint">${esc(t('amp_mac_none'))}</p>` : ''}</div>
+    <div class="dlg-f"><button type="button" class="btn" data-x>${esc(t('cancel'))}</button><button type="button" class="btn pri" id="ampmacs">${esc(t('save'))}</button></div>`;
+  shut();
+  dlg.querySelectorAll('.amp-mac-r [data-c]').forEach(c => { c.onchange = () => { c.closest('.amp-mac-r').querySelector('.amp-mac-x').hidden = !c.checked; }; });
+  const q = dlg.querySelector('#ampmacq');
+  if (q) q.oninput = () => { const s = q.value.trim().toLowerCase(); dlg.querySelectorAll('#ampmacl .amp-mac-r').forEach(x => { x.hidden = !!s && !x.innerText.toLowerCase().includes(s) && !x.dataset.n.toLowerCase().includes(s.replace(/\s+/g, '_')); }); };
+  dlg.querySelector('#ampmacs').onclick = async () => {
+    const get = k => [...dlg.querySelectorAll(`.amp-mac-r[data-k="${k}"]`)].filter(x => x.querySelector('[data-c]').checked).map(x => ({ n: x.dataset.n, l: x.querySelector('[data-l]').value, ...(k === 'o' ? { pr: x.querySelector('[data-pr]').checked } : {}) }));
+    const sb = dlg.querySelector('#ampmacs'); sb.disabled = true;
+    try { await api('printer_mac', { printer: p.id, save: true, m: get('m'), o: get('o') }); dlg.close(); toast(t('saved')); ampMacRe(50); }
+    catch (e) { sb.disabled = false; toast(e.message === 'offline' ? t('amp_dpf_offline') : t('err_generic')); }
+  };
+}
 
 // ── Moonraker-Stromschalter (27.11.2026, Community #64 Burnie: Drucker an einer Steckdose, die Moonraker schaltet) ─────────────
 // backend.js entry.pwr {devs [{id, on, locked}], main, chosen, off_after, cool, wait_s, wake, off, arm}. Kacheln unter „Steuern“ (online),
@@ -8154,6 +8287,15 @@ function lbCard(f) {
 }
 /** Drucken aus der Bibliothek (Dialog, Karte, „Weiter drucken“): Platte → alle Teile, G-Code → direkt senden, sonst Druckansicht.
  *  Wie zuletzt: der letzte Drucker ist in der Druckansicht vorgewählt (lb.hand.printer, build_web.py-Patch). o: { btn, lbl, plate, err } */
+/** Letztes Fach für die Druckansicht: nur wenn der letzte Druck genau eines benutzt hat → { key, s, m } (29.11.2026) */
+const ampHandSlot = l => l && l.pid && l.sl && l.sl.length === 1 ? { key: 'moonraker:' + l.pid, s: l.sl[0].s, m: l.sl[0].m } : null;
+/** Aus renderSlots-Nachlauf (build_web.py): Fach vom letzten Druck vorwählen, wenn derselbe Drucker gewählt ist und das Material noch passt */
+window.ampHandSlotPick = function (h, p) {
+  const l = h && h.lastSlot; if (!l || !p || p.key !== l.key || h.ed) return;
+  const s = (p.slots || []).find(x => x.index === l.s), r = view.querySelector(`input[name="slot"][value="${l.s}"]`);
+  if (!s || !r || r.disabled || r.checked || !ampSameMat(l.m, s.material)) return;
+  r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true }));
+};
 async function ampLibPrint(f, o = {}) {
   const b = o.btn || null, lbl = o.lbl || null, base = lbl ? lbl.textContent : '', t0 = Date.now();
   const setL = x => { if (lbl) lbl.textContent = x; };
@@ -8169,13 +8311,14 @@ async function ampLibPrint(f, o = {}) {
       const laid = f.parts.some(p => p.ok && Array.isArray(p.inst) && p.inst.length) && await ampFeat('editor');
       const items = await ampPlateFetch(f.parts.filter(p => p.ok).map(p => ({ id: p.id, name: p.name, n: p.n, slot: p.slot, inst: laid ? p.inst : null, sup: laid ? p.sup || '' : '' })), (i, n) => setL(t('amp_plate_loading', { i, n })));
       if (laid) { setL(t('amp_ed_building')); await ampEdPrintPlate(f, items, printer); return true; }   // Anordnung aus dem Editor (19.11.2026)
-      ampPlateGo(items, f, printer);
+      ampPlateGo(items, f, printer, ampHandSlot(f.last));
       return true;
     }
     if (lbIsGc(f) || ampLibIsG3(f)) {   // + fertig geslicte 3MF (24.11.2026)
       const r = await api('amp_lib_token', { id: f.id });
       if (r.error || !r.token) throw davFail(r.error || 'lib_upload', r.status);
-      pr.file = { token: r.token, name: r.name, size: r.size }; pr.meta = null; pr.err = ''; pr.lib = f.id;
+      pr.file = { token: r.token, name: r.name, size: r.size }; pr.meta = null; pr.err = ''; pr.lib = f.id; pr.map = pr.mapFor = null; pr.last = f.last || null;
+      pr.wantPrn = printer ? f.last.pid : null;   // wie zuletzt: auch der Drucker (viewGcode nimmt ihn nur, wenn er frei ist)
       if (dlg.open) dlg.close();
       if (location.hash === '#gcode') viewGcode(); else location.hash = 'gcode';
       return true;
@@ -8183,7 +8326,7 @@ async function ampLibPrint(f, o = {}) {
     const r = await fetch('api.php?a=lib_get&id=' + f.id, { credentials: 'same-origin', headers: AUTH });
     if (!r.ok) { let j = {}; try { j = await r.json(); } catch (x) {} throw davFail(j.error || 'http_' + r.status, j.status); }
     const blob = await r.blob();
-    lb.hand = { id: f.id, name: f.name, plate: o.plate || 1, printer, file: new File([blob], `${f.name}.${f.ext}`, { type: 'application/octet-stream', lastModified: Date.now() }) };
+    lb.hand = { id: f.id, name: f.name, plate: o.plate || 1, printer, lastSlot: ampHandSlot(f.last), file: new File([blob], `${f.name}.${f.ext}`, { type: 'application/octet-stream', lastModified: Date.now() }) };
     if (dlg.open) dlg.close();
     location.hash = 'print';
     return true;
@@ -8372,9 +8515,9 @@ async function ampPlateFetch(parts, prog) {
 }
 const ampPlateErr = e => /^lib_dav_/.test(String(e && e.message)) ? t('amp_dav_err_' + e.message.slice(8), { s: e.status || '' }) : t('amp_plate_load_fail', { name: (e && e.part) || '?' });
 /** Geholte Teile an die Druckansicht übergeben (/filament viewPrint, build_web.py-Patch liest h.files/h.parts/plateId) */
-function ampPlateGo(items, plate, printer) {
+function ampPlateGo(items, plate, printer, lastSlot) {
   const first = items[0];
-  lb.hand = { printer: printer || null, id: plate ? plate.id : first.id, name: plate ? plate.name : items.length > 1 ? t('amp_plate_n_models', { n: items.length }) : first.name, plate: 1,
+  lb.hand = { printer: printer || null, lastSlot: lastSlot || null, id: plate ? plate.id : first.id, name: plate ? plate.name : items.length > 1 ? t('amp_plate_n_models', { n: items.length }) : first.name, plate: 1,
               file: first.file, files: items.map(x => x.file), parts: items.map(x => ({ id: x.id, n: x.n || 1, slot: x.slot ?? '' })), plateId: plate ? plate.id : null };
   if (dlg.open) dlg.close();
   location.hash = 'print';
@@ -9893,6 +10036,11 @@ function ampPrMenu(card, pid) {
     const u = document.createElement('button'); u.type = 'button'; u.dataset.ampunl = pid; u.textContent = t('amp_unl_menu');
     const rm = l.querySelector('.bad'); if (rm) rm.before(u); else l.append(u);
   }
+  // Makros und Schalter (Klipper, 29.11.2026, #66) — vor „Entfernen“
+  if (pr && pr.mac && pr.mac.can) {
+    const q = document.createElement('button'); q.type = 'button'; q.dataset.ampmacdlg = pid; q.textContent = t('amp_mac_menu');
+    const rm = l.querySelector('.bad'); if (rm) rm.before(q); else l.append(q);
+  }
   // Stromschalter (Moonraker [power …], 27.11.2026, #64) — vor „Entfernen“
   if (pr && pr.pwr && (pr.pwr.devs || []).length) {
     const w = document.createElement('button'); w.type = 'button'; w.dataset.amppwrdlg = pid; w.textContent = t('amp_pwr_menu');
@@ -10164,10 +10312,19 @@ async function ampPfDlg(pid) {
     }
     const b = e.target.closest('[data-pfgo]'); if (!b) return;
     const f = r.files[+b.dataset.pfgo], row = b.closest('.amp-pf-r'), msg = row.querySelector('.amp-pf-msg');
+    // Snapmaker U1 (29.11.2026): erster Tipp zeigt den Kopf je Werkzeug (wie zuletzt vorbelegt), zweiter startet
+    if (f.tools && f.tools.length && pr.smap && !b.dataset.map) {
+      const sl = (pr.slots || []).filter(s => !s.single), mat = s => { const x = s.spool_id ? st.spools.find(q => q.id === s.spool_id) : null; return (x && x.material) || s.material || ''; };
+      msg.hidden = false; b.dataset.map = '1';
+      msg.innerHTML = f.tools.map(i => { const l = ampLastSlot(f.last || [], i, f.tools.length), s0 = l && sl.find(s => s.index === l.s), d = s0 && mat(s0) && ampSameMat(l.m, mat(s0)) ? s0.index : i;
+        return `<label class="fld amp-pf-map"><span>${esc(f.tools.length > 1 ? t('amp_tool', { n: i + 1 }) : t('amp_gc_slot'))}</span><select class="in" data-pft="${i}">${sl.map(s => `<option value="${s.index}"${s.index === d ? ' selected' : ''}>${esc(slotName(s) + ' · ' + (mat(s) || t('slot_empty')))}</option>`).join('')}</select></label>`; }).join('');
+      return;
+    }
+    const ms = [...msg.querySelectorAll('[data-pft]')]; if (ms.length) f.map = Object.fromEntries(ms.map(x => [x.dataset.pft, +x.value]));
     box.querySelectorAll('[data-pfgo]').forEach(x => { x.disabled = true; });
     msg.hidden = false; msg.innerHTML = spin(t('amp_dpf_starting'));
     try {
-      const x = await api('print_pfile_start', { printer: pid, path: f.path, force: b.dataset.force === '1' });
+      const x = await api('print_pfile_start', { printer: pid, path: f.path, force: b.dataset.force === '1', ...(f.map ? { map: f.map } : {}) });
       if (x.short && x.short.length) {
         msg.innerHTML = `<ul class="amp-pf-short">${x.short.map(s => `<li class="warn-t">${esc(t('pf_short', { slot: tf('pc_slot_n', s.slot), need: nf.format(s.need), left: nf.format(s.left), spool: s.spool }))}</li>`).join('')}</ul>`;
         box.querySelectorAll('[data-pfgo]').forEach(y => { y.disabled = false; });
@@ -10178,7 +10335,7 @@ async function ampPfDlg(pid) {
       if (location.hash === '#printers' || location.hash === '') viewPrinters(); else location.hash = 'printers';
     } catch (er) {
       const m = er.message || '';
-      msg.innerHTML = `<span class="bad">${esc(m === 'printer_busy' ? t('amp_dpf_busy') : m === 'offline' ? t('amp_dpf_offline') : m === 'power_timeout' ? t('amp_send_power_timeout') : t('amp_dpf_start_err', { e: m }))}</span>`;
+      msg.innerHTML = `<span class="bad">${esc(m === 'printer_busy' ? t('amp_dpf_busy') : m === 'offline' ? t('amp_dpf_offline') : m === 'power_timeout' ? t('amp_send_power_timeout') : m === 'u1_map' ? t('amp_send_u1_map') : t('amp_dpf_start_err', { e: m }))}</span>`;
       box.querySelectorAll('[data-pfgo]').forEach(y => { y.disabled = !!r.busy; });
     }
   };

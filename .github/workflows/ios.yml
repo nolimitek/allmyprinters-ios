@@ -11,7 +11,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       # Xcode 27.1 (iOS-27.1-SDK): erst damit nutzt die App den ganzen Bildschirm des iPhone Duo (iPhone19,4, faltbar) — mit dem

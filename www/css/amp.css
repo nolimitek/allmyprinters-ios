@@ -37,6 +37,8 @@ button, .btn, .fmx-bn a { -webkit-user-select: none; user-select: none; -webkit-
 .amp-tool .sw { width: 18px; height: 18px; border-radius: 50%; display: inline-block; }
 .amp-tool small { display: block; color: var(--muted); }
 .amp-tool .warn-t { color: var(--warn, #b45309); }
+.amp-pf-map { margin-top: 8px; }
+.amp-tool .amp-gcslot { margin-top: 6px; width: auto; max-width: 100%; }
 .amp-prog { height: 8px; border-radius: 4px; background: var(--track, #e3e5e8); overflow: hidden; margin: 12px 0 6px; }
 .amp-prog i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
 .amp-acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
@@ -201,6 +203,20 @@ details.amp-slots[open] > summary::after { transform: rotate(-135deg) translateY
 .amp-ct:active { transform: scale(.98); }
 .amp-ct.on { background: var(--accent-sub); }
 .amp-ct.ro { cursor: default; }
+.amp-ct.bad .amp-ct-t small { color: var(--bad, #b3261e); }
+.amp-ct.mac .amp-ct-t b, .amp-ct.osw .amp-ct-t b { white-space: normal; overflow-wrap: anywhere; }
+.amp-ct.osw.on .amp-ct-i { color: var(--accent); }
+.amp-mac-l { list-style: none; margin: 6px 0 14px; padding: 0; }
+.amp-mac-r { padding: 8px 0; border-bottom: 1px solid var(--line, rgba(0, 0, 0, .08)); }
+.amp-mac-r[hidden] { display: none; }
+.amp-mac-r > .chk.row { flex-wrap: nowrap; align-items: flex-start; }
+.amp-mac-r > .chk.row > input { flex: none; margin-top: 3px; }
+.amp-mac-r > .chk.row > span { min-width: 0; }
+.amp-mac-r b { overflow-wrap: anywhere; }
+.amp-mac-r small { display: block; color: var(--muted); }
+.amp-mac-x { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px 30px; }
+.amp-mac-x[hidden] { display: none; }
+.amp-macd h4 { margin: 12px 0 2px; }
 .amp-ct-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .amp-ct-t b { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .amp-ct-t small { font-size: 13px; color: var(--muted); }
@@ -1468,6 +1484,13 @@ body.cm-fm .amp-stand > .icon-btn.amp-sync { flex: none; width: 40px; height: 40
   #view:has(> .pcard) > .amp-ph .ph-acts:has(> .amp-phgo) { display: none; }
 }
 .pc-top > .amp-pmenu { margin-left: 4px; align-self: center; }
+/* Handy, ab zwei Druckern (29.11.2026, Burnie #69): Pfeil zum Zuklappen belegte die Spalte rechts, das ⋯ rutschte links in eine eigene Zeile
+   und sein Menü klappte nach links aus dem Bild → ⋯ fest oben rechts neben dem Namen, Pfeil darunter */
+@media (max-width: 860px) {
+  .pcard:not(.is-busy) > .pc-top:has(> .amp-pmenu) > .pc-name { grid-column: 2; }
+  .pcard:not(.is-busy) > .pc-top > .amp-pmenu { grid-column: 3; grid-row: 1; align-self: start; margin-left: 0; }
+  .pcard:not(.is-busy) > .pc-top:has(> .amp-pmenu) > .pc-fold { justify-self: center; }
+}
 body.cm-fm .pc-top > .amp-pmenu > summary.icon-btn { width: 40px; height: 40px; border: 1px solid var(--line-2); border-radius: 12px; }
 .amp-pmenu .smenu-l button.bad { color: var(--bad); }
 body.cm-fm .pc-live > .tchip.amp-ctlchip { border: 0; font: inherit; font-size: 13px; cursor: pointer; }
