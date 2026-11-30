@@ -406,7 +406,7 @@ function sdHistLi(h) {
   const meta = [dtime(h.created_at), h.printer || ''].filter(Boolean).join(' · ');   // Art zeigt das Symbol
   return `<li><span class="sd-hi k-${esc(h.kind)}">${sdIco(h.kind === 'weigh' ? 'weigh' : h.kind, 16)}</span>
     <span class="sd-hw"><b>${esc(what)}</b><small>${esc(meta)}</small></span>
-    <span class="sd-hg${back ? ' pos' : ''}">${+h.grams === 0 ? '–' : (back ? '+' : '−') + gUse(h.grams)}</span></li>`;
+    <span class="sd-hg${back ? ' pos' : ''}">${+h.grams === 0 ? '–' : (back ? '+' : '−') + gUse(h.grams)}</span>${typeof ampHistDel === 'function' ? ampHistDel(h) : ''}</li>`;
 }
 
 /** Vermerk einer Buchung lesbar machen: interne Kennungen übersetzen, Druckname kürzen. */
@@ -5498,7 +5498,7 @@ function addDialog(d) {
         ${d.serial ? '' : `<label class="fld"><span>${esc(t('amp_bb_serial'))}</span><input class="in" name="serial" maxlength="40" autocomplete="off" autocapitalize="characters" required></label>`}
         ${d.lan_only === false ? `<div class="note warn-note">${esc(t('amp_cc_lan'))}</div>` : ''}<p class="hint" style="margin:0">${esc(t('amp_cc_p'))}</p>` : ''}
       ${kind === 'acl' ? `${d.lan === false ? `<div class="note warn-note">${esc(t('amp_ac_lan'))}</div>` : ''}<p class="hint" style="margin:0">${esc(t('amp_ac_p'))}</p>` : ''}
-      ${kind === 'flashforge' ? `<label class="fld"><span>${esc(t('amp_ff_code'))}</span><input class="in" name="code" maxlength="20" autocomplete="off" autocapitalize="off" inputmode="numeric" required></label>
+      ${kind === 'flashforge' ? `<label class="fld"><span>${esc(t('amp_ff_code'))}</span><input class="in" name="code" maxlength="20" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>
         ${d.serial ? '' : `<label class="fld"><span>${esc(t('amp_bb_serial'))}</span><input class="in" name="serial" maxlength="60" autocomplete="off" autocapitalize="characters" placeholder="SN…" required></label>`}
         <p class="hint" style="margin:0">${esc(t('amp_ff_p'))}</p>${/creator\s*5/i.test(d.model || d.name || '') ? '' : `<div class="note amp-beta">${esc(t('amp_ff_beta'))}</div>`}` : ''}
       ${kind === 'octoprint' ? `<p class="hint" style="margin:0">${esc(t('amp_op_p'))}</p><details><summary class="hint">${esc(t('amp_op_manual'))}</summary><label class="fld"><span>${esc(t('amp_key_lbl'))}</span><input class="in" name="key" maxlength="100" autocomplete="off" autocapitalize="off"></label></details>` : ''}
@@ -5971,7 +5971,7 @@ async function viewSettings(group) {
       <label class="fld"><span>${esc(t('amp_currency'))}</span><select class="in" id="scur">${AMP_CUR.map(c => `<option${c === FM.cur ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
     </section>
     <section class="card amp-card amp-about"><h2>${esc(t('amp_about_h'))}</h2>${verLines}
-      <p class="hint">${esc(t('amp_credits'))}</p><p class="hint"><a href="https://allmyprinters.com/${LANG === 'de' ? 'de' : 'en'}/app-privacy/" target="_blank" rel="noopener">${esc(t('amp_privacy'))}</a> · allmyprinters.com</p></section>`],
+      <p class="hint">${esc(t('amp_credits'))}</p><p class="hint"><a href="https://allmyprinters.com/${LANG === 'de' ? 'de' : 'en'}/app-privacy/" target="_blank" rel="noopener">${esc(t('amp_privacy'))}</a> · <a href="https://allmyprinters.com/${LANG}/licenses/" target="_blank" rel="noopener">${esc(t('amp_lic'))}</a> · allmyprinters.com</p></section>`],
     ['print', `
     <section class="card amp-card amp-slc"><h2>${esc(t('amp_slc_h'))}</h2><p class="hint">${esc(t('amp_slc_p'))}</p>
       <span class="seg" id="sslc"><button type="button" data-sm="default" class="${slc.mode !== 'own' ? 'on' : ''}">${esc(t('amp_slc_default'))}</button><button type="button" data-sm="own" class="${slc.mode === 'own' ? 'on' : ''}">${esc(t('amp_slc_own'))}</button></span>
@@ -6532,13 +6532,36 @@ AMP.on('resume', () => { if (AMP_THEME.mode === 'system') AMP_THEME.apply(); });
 Object.assign(cam, { el: {}, src: {}, idx: {}, player: {}, starting: new Set(), full: null, live: {}, lastT: {} });
 const camLive = u => (window.AMP_BASE || '') + '/cam/live?u=' + encodeURIComponent(u);   // AMP_BASE: Agent in der HA-Seitenleiste (Ingress)
 let camN = 0;
+// Kameraauswahl (29.11.2026, Stephen Massman: U1 mit paxx12 + USB-Kamera): meldet der Drucker mehrere Kameras mit Namen (Moonraker), steht unter
+// dem Bild eine Auswahl; gemerkt je Drucker auf diesem Gerät. Ohne Auswahl wie bisher die erste laufende. Überwachung und Home Assistant nehmen
+// amp_cam direkt und bleiben auf der bisherigen Kamera. Je gewählte Kamera ein eigener Strom (fk): Cam (Agent cam.js, Cam.kt, Cam.swift) liest die
+// laufende Quelle unter demselben Schlüssel weiter, auch nach cam_stop + cam mit anderer Adresse.
+const ampCamStore = () => { try { return JSON.parse(localStorage.getItem('amp_camsel') || '{}') || {}; } catch (e) { return {}; } };
+const ampCamNames = all => [...new Set((all || []).map(s => s.name).filter(Boolean))];
+function ampCamList(pid, all) {
+  const names = ampCamNames(all), sel = ampCamStore()[pid];
+  return names.length > 1 && names.includes(sel) ? all.filter(s => s.name === sel).map(s => ({ ...s, fk: pid + '#' + sel })) : all;
+}
+function ampCamPick(p) {
+  const names = ampCamNames((cam.all || {})[p.id]);
+  if (names.length < 2) return '';
+  const st = ampCamStore()[p.id], cur = (cam.src[p.id] && cam.src[p.id].name) || (names.includes(st) ? st : names[0]);
+  return `<div class="amp-campick" role="group" aria-label="${esc(t('amp_cam_pick'))}">${names.map(n => `<button type="button" class="chip${n === cur ? ' on' : ''}" data-campick="${esc(n)}" data-pid="${esc(p.id)}" aria-pressed="${n === cur}">${I_CAM}<span>${esc(n)}</span></button>`).join('')}</div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-campick]'); if (!b) return;
+  const pid = b.dataset.pid, all = (cam.all || {})[pid];
+  if (!all || !cam.open.has(pid) || b.classList.contains('on')) return;
+  try { localStorage.setItem('amp_camsel', JSON.stringify({ ...ampCamStore(), [pid]: b.dataset.campick })); } catch (er) {}
+  camDrop(pid); cam.idx[pid] = 0; camPlay(pid, ampCamList(pid, all));
+});
 function camBlock(p) {
   const pid = esc(p.id);
   // 18.11.2026 (User: „Button Live-Bild dominanter, dass man das besser sieht zum Einschalten“): großer Knopf statt „btn sm“
   if (!cam.open.has(p.id)) return `<div class="pcam-bar"><button type="button" class="btn amp-camon" data-act="cam" data-pid="${pid}"><span class="amp-camdot" aria-hidden="true"></span>${I_CAM}<span>${esc(t('amp_cam_on'))}</span></button></div>`;
   const s = cam.src[p.id], on = cam.live[p.id];
   return `<div class="pcam${cam.full === p.id ? ' amp-full' : ''}" data-cam="${pid}"><div class="pcam-img" data-camslot="${pid}" title="${esc(t('amp_cam_full'))}">
-      ${on ? '' : `<span class="pcam-wait">${esc(cam.msg[p.id] || t('cam_wait'))}</span>`}${on ? '<span class="pcam-live">LIVE</span>' : ''}</div>
+      ${on ? '' : `<span class="pcam-wait">${esc(cam.msg[p.id] || t('cam_wait'))}</span>`}${on ? '<span class="pcam-live">LIVE</span>' : ''}</div>${ampCamPick(p)}
     <div class="pcam-f"><span class="hint pcam-st">${esc(on ? t('amp_cam_note') + (s ? ' · ' + (s.kind === 'flv' ? 'H.264' : s.kind === 'mjpeg' ? 'MJPEG' : t('amp_cam_frames')) : '') : '')}</span>
       <button type="button" class="btn sm ghost" data-act="cam" data-pid="${pid}">${esc(t('cam_hide'))}</button></div></div>`;
 }
@@ -6556,7 +6579,7 @@ function camDrop(pid) {
   if (pl) { try { pl.pause(); pl.unload(); pl.detachMediaElement(); pl.destroy(); } catch (e) {} }
   const el = cam.el[pid];
   if (el) { if (el.tagName === 'IMG') el.src = ''; el.remove(); }
-  if (cam.src[pid] && cam.src[pid].kind !== 'flv') AMP.native('cam_stop', { key: pid }).catch(() => {});
+  if (cam.src[pid] && cam.src[pid].kind !== 'flv') AMP.native('cam_stop', { key: cam.src[pid].fk || pid }).catch(() => {});
   if (cam.src[pid] && /:\d+\/video$/.test(cam.src[pid].url || '')) AMP.api('amp_cam_off', { printer: pid }).catch(() => {});   // Elegoo: Kamera am Drucker aus
   if (cam.reconnect) delete cam.reconnect[pid];
   delete cam.player[pid]; delete cam.el[pid]; delete cam.src[pid]; delete cam.msg[pid]; delete cam.live[pid]; delete cam.lastT[pid];
@@ -6568,7 +6591,7 @@ function camSetLive(pid) { if (!cam.live[pid]) { cam.live[pid] = true; delete ca
 function camNext(pid) {
   // Grund fürs Protokoll merken (Cam.kt liest MJPEG/Einzelbilder; z. B. „not in home network“, HTTP 404, Zeitüberschreitung)
   const cur = cam.src[pid];
-  if (cur && (cur.kind === 'mjpeg' || cur.kind === 'snap') && !cur.why) AMP.native('cam_status', { key: pid }).then(st => { cur.why = String((st && st.err) || 'no_frame'); }).catch(() => {});
+  if (cur && (cur.kind === 'mjpeg' || cur.kind === 'snap') && !cur.why) AMP.native('cam_status', { key: cur.fk || pid }).then(st => { cur.why = String((st && st.err) || 'no_frame'); }).catch(() => {});
   else if (cur && !cur.why) cur.why = cur.rtcWhy ? cur.rtcWhy() : 'no_frame';
   const keep = cam.src[pid] ? cam.idx[pid] : -1;
   const list = cam.srcs && cam.srcs[pid] || [];
@@ -6665,7 +6688,7 @@ function camPlay(pid, list) {
         // Snapmaker U1 (Originalfirmware): Kamera alle 10 s wecken, solange das Bild offen ist — sonst schläft sie ein (backend u1CamWake, 25.11.2026)
         if (s.wake && Date.now() - wakeAt > 10000) { wakeAt = Date.now(); api('amp_cam_wake', { printer: pid }).catch(() => {}); }
         try {
-          const r = await fetch((window.AMP_BASE || '') + '/cam/frame?k=' + encodeURIComponent(pid) + '&n=' + (++camN), { cache: 'no-store' });
+          const r = await fetch((window.AMP_BASE || '') + '/cam/frame?k=' + encodeURIComponent(s.fk || pid) + '&n=' + (++camN), { cache: 'no-store' });
           if (r.status !== 200) {
             // 204 = 2,5 s kein neues Bild: Strom weg, Cam.kt verbindet neu — Hinweis zeigen, nach ~30 s ohne Bild aufgeben
             if (++miss === 1 && ever) camStatus(pid, t('amp_cam_reconnect'));
@@ -6682,7 +6705,7 @@ function camPlay(pid, list) {
       }
       if (prev) URL.revokeObjectURL(prev);
     };
-    AMP.native('cam', { key: pid, urls: [s.url] }).then(loop).catch(() => camNext(pid));
+    AMP.native('cam', { key: s.fk || pid, urls: [s.url] }).then(loop).catch(() => camNext(pid));
   } else { if (s.kind === 'webrtc') s.why = 'no_rtc'; clearTimeout(giveUp); camNext(pid); return; }
   camRedraw();
 }
@@ -6693,7 +6716,8 @@ async function camStart(pid) {
     const d = await api('amp_cam', { printer: pid });
     if (!cam.open.has(pid)) return;
     cam.idx[pid] = 0;
-    camPlay(pid, d.sources || []);
+    (cam.all = cam.all || {})[pid] = d.sources || [];
+    camPlay(pid, ampCamList(pid, d.sources || []));
   } catch (e) { cam.msg[pid] = t('cam_none'); camRedraw(); }
   finally { cam.starting.delete(pid); }
 }
@@ -10482,6 +10506,26 @@ document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-ampunl]'); if (!b) return;
   const d = b.closest('details'); if (d) d.open = false;
   ampUnlDlg(b.dataset.ampunl);
+});
+// Verlauf einer Spule (30.11.2026, Meldung #42): eigene Einträge (von Hand, nachgewogen) löschen, der Bestand wird zurückgerechnet
+// (backend.js spool_use_del). Waage statt des Gewichts mit Griff — das sah wie ein Papierkorb aus, der nicht reagiert.
+SD_ICO.weigh = '<path d="M12 4v16M8 20h8M4 7h16"/><path d="M5 7l-3 7a3 3 0 0 0 6 0L5 7zM19 7l-3 7a3 3 0 0 0 6 0l-3-7z"/>';
+const ampHistDel = h => h.kind !== 'manual' && h.kind !== 'weigh' ? ''
+  : `<button type="button" class="btn sm ghost amp-fdel amp-hdel" data-hdel="${+h.id}" data-hsp="${+h.spool_id}" aria-label="${esc(t('amp_fdel'))}" title="${esc(t('amp_fdel'))}">${I_TRASH}</button>`;
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('[data-hdel]');
+  if (!b) return;
+  const li = b.closest('li');
+  if (!b.dataset.sure) {
+    b.dataset.sure = '1'; b.classList.add('danger'); b.textContent = t('amp_fdel_sure'); if (li) li.classList.add('amp-hask');
+    setTimeout(() => { if (!b.isConnected || b.disabled) return; delete b.dataset.sure; b.classList.remove('danger'); b.innerHTML = I_TRASH; if (li) li.classList.remove('amp-hask'); }, 6000);
+    return;
+  }
+  b.disabled = true;
+  try {
+    const d = await api('spool_use_del', { id: +b.dataset.hdel });
+    replaceSpool(d.spool); toast(`${t('amp_fdel_done')} · ${t('f_left')} ${g(d.spool.left)}`); showSpool(+b.dataset.hsp);
+  } catch (er) { b.disabled = false; toast(t('amp_fdel_err', { e: er.message || '' })); }
 });
 // Zweite Farbe beim manuellen Anlegen einer Spule (Community #56): Feld im Formular (build_web.py, Spulen-Dialog), Häkchen schaltet die Farbe frei
 window.ampColor2 = s => {

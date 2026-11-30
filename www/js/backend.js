@@ -265,8 +265,10 @@ function book(spool, g, kind, note = '', ref = '', printer = null, setLeft = tru
   if (setLeft && isPrintUse(u) && smLive(spool)) { setLeft = false; u.sm = 1; }
   db.usage.push(u);
   if (setLeft) {
-    const before = leftOf(spool);
-    spool.weight_used = Math.round(clamp((+spool.weight_used || 0) + g, 0, spool.weight_total | 0) * 100) / 100;
+    const before = leftOf(spool), used0 = +spool.weight_used || 0;
+    spool.weight_used = Math.round(clamp(used0 + g, 0, spool.weight_total | 0) * 100) / 100;
+    const ap = Math.round((spool.weight_used - used0) * 100) / 100;
+    if (Math.abs(ap - g) >= 0.01) u.ap = ap;   // am Rand (leer/voll) gekappt: was am Bestand wirklich geändert wurde (spool_use_del)
     // Über den Bestand hinaus gedruckt: merken, die Oberfläche fragt dann nach dem echten Rest
     if (g > 0 && g > before) spool.over_g = (spool.over_g || 0) + (g - before);
   }
@@ -387,7 +389,7 @@ async function smSync(n, d, color) {
       const f = d.filament || {}, rem = Math.max(0, +d.remaining_weight), init = +(d.initial_weight || f.weight || 0);
       const total = Math.round(clamp(init > 0 ? init : Math.max(s.weight_total | 0, rem), 1, 10000));
       const used = Math.round(clamp(total - rem, 0, total) * 100) / 100;
-      if ((s.weight_total | 0) !== total || Math.abs((+s.weight_used || 0) - used) >= 0.01) { s.weight_total = total; s.weight_used = used; s.over_g = 0; }
+      if ((s.weight_total | 0) !== total || Math.abs((+s.weight_used || 0) - used) >= 0.01) { s.weight_total = total; s.weight_used = used; s.over_g = 0; s.sm_at = now(); }
       if (d.last_used) { const lu = impDate(d.last_used); if (lu) s.last_used_at = lu; }
     }
     return s;
@@ -5171,8 +5173,30 @@ const A = {
     const s = own(inp.id), gross = int(inp.gross, 1, 12000), empty = int(inp.empty_spool_g, 0, 2000) ?? s.empty_spool_g;
     if (gross === null || empty == null) fail('weigh');
     const left = Math.max(0, gross - empty), oldLeft = leftOf(s), total = Math.max(s.weight_total | 0, left);
+    const w0 = [s.weight_total | 0, s.empty_spool_g ?? null], n0 = db.usage.length;
     s.weight_total = total; s.weight_used = total - left; s.empty_spool_g = empty;
     book(s, oldLeft - left, 'weigh', gross + '|' + empty, '', null, false);
+    if (db.usage.length > n0) db.usage[db.usage.length - 1].w0 = w0;   // Stand vor dem Wiegen, falls der Eintrag gelöscht wird
+    return reply(s.id);
+  },
+  /** Eigenen Eintrag (von Hand gebucht, nachgewogen) löschen und den Bestand zurückrechnen (30.11.2026, Meldung #42). Kam danach eine
+   *  Bestandsangabe (Wiegen, Rest, Bearbeiten, Import, leer), gilt die weiter: der Bestand bleibt, nur ihre Differenz ändert sich. */
+  async spool_use_del(inp) {
+    const u = db.usage.find(x => x.id === +inp.id) || fail('not_found');
+    if (u.kind !== 'manual' && u.kind !== 'weigh') fail('not_allowed');
+    const s = own(u.spool_id), r2 = v => Math.round(v * 100) / 100, eff = u.ap ?? u.grams;
+    const later = db.usage.find(x => x.spool_id === s.id && x.id > u.id && (x.kind === 'weigh' || (x.kind === 'correction' && !/^cancel\|/.test(x.note || ''))));
+    if (later) later.grams = r2(later.grams + eff);
+    else if (!smLive(s) && !(s.sm_at && u.created_at <= s.sm_at)) {   // Bestand aus Spoolman bleibt, wie Spoolman ihn meldet
+      let g = u.grams < 0 ? eff : u.grams;
+      if (g > 0 && leftOf(s) < 1 && s.over_g > 0) { const d = Math.min(s.over_g, g); s.over_g = r2(s.over_g - d); g -= d; }
+      const left = leftOf(s) + g, wm = u.kind === 'weigh' && u.w0 && /^(\d+)\|(\d+)$/.exec(u.note || '');
+      if (wm && (s.weight_total | 0) === Math.max(u.w0[0], Math.max(0, wm[1] - wm[2]))) s.weight_total = u.w0[0];
+      if (wm && s.empty_spool_g === +wm[2]) s.empty_spool_g = u.w0[1];
+      s.weight_used = r2(clamp((s.weight_total | 0) - left, 0, s.weight_total | 0));
+      if (left < 0) s.over_g = r2((s.over_g || 0) - left);
+    }
+    db.usage = db.usage.filter(x => x !== u);
     return reply(s.id);
   },
   async spool_left(inp) {

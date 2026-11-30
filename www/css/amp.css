@@ -54,6 +54,11 @@ button, .btn, .fmx-bn a { -webkit-user-select: none; user-select: none; -webkit-
 .pcam-img { cursor: zoom-in; }
 .pcam.amp-full { position: fixed; inset: 0; z-index: 1000; background: #000; display: flex; flex-direction: column; justify-content: center; gap: 0; padding: 0; margin: 0; }
 .pcam.amp-full .pcam-img { aspect-ratio: auto; flex: 1; border-radius: 0; cursor: zoom-out; }
+.amp-campick { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.amp-campick .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.amp-campick .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.amp-campick .chip svg { width: 15px; height: 15px; flex: none; }
+.pcam.amp-full .amp-campick { display: none; }
 .pcam.amp-full .pcam-f { position: absolute; left: 12px; right: 12px; bottom: 16px; }
 .pcam.amp-full .pcam-f .hint { color: #c9d1dc; }
 .pcam.amp-full .pcam-f .btn { background: rgba(0,0,0,.55); color: #fff; border-color: rgba(255,255,255,.3); }
@@ -1749,6 +1754,12 @@ html:not(.fm-ha) body.cm-fm .fmx-bn .amp-on { background: #ffffff; color: #17201
 .amp-disk { margin: 0 0 10px; font-weight: 600; }
 .amp-fdel { min-width: 40px; padding: 0 10px; color: var(--muted); }
 .amp-fdel.danger { color: var(--err, #b42318); border-color: currentColor; }
+/* Verlauf im Spulenblatt: Papierkorb bei eigenen Einträgen; die Rückfrage bekommt am Handy eine eigene Zeile (30.11.2026) */
+.sd-hist .amp-hdel { flex: none; min-width: 36px; padding: 0 8px; margin-left: -4px; }
+.sd-hist li.amp-hask { flex-wrap: wrap; }
+.sd-hist li.amp-hask .sd-hw { flex: 1 1 60%; }
+.sd-hist li.amp-hask .amp-hdel { margin-left: auto; padding: 0 12px; }
+@media (min-width: 861px) { .sd-hist li.amp-hask { flex-wrap: nowrap; } .sd-hist li.amp-hask .sd-hw { flex: 1; } }
 /* Filament entladen je Kopf (Snapmaker U1, 27.11.2026, amp-views ampUnlDlg) */
 .amp-unl .dlg-b > .hint { margin: 0 0 12px; }
 .amp-unl-r { grid-template-columns: 28px minmax(0, 1fr) auto; }
