@@ -71,10 +71,36 @@ def submit(c):
     st, j = req('PATCH', f"/reviewSubmissions/{sub['id']}", {'data': {'type': 'reviewSubmissions', 'id': sub['id'], 'attributes': {'submitted': True}}})
     ok(f"Version {c['version']} zur Prüfung eingereicht", st, j); time.sleep(10); print('     Zustand', state(find(c['version'])), flush=True)
 
+def beta(c):
+    """Build in die externe TestFlight-Gruppe + Beta-Prüfung (30.11.2026, User: „reiche Testflight ein“). Gibt keine Testerdaten aus."""
+    b = None
+    for k in range(40):
+        st, j = req('GET', f'/builds?filter[app]={APP_ID}&filter[preReleaseVersion.version]={c["version"]}&sort=-uploadedDate&limit=5')
+        b = next((x for x in (j.get('data', []) if st == 200 else []) if x['attributes'].get('version') == c['build'] and x['attributes'].get('processingState') == 'VALID'), None)
+        if b: break
+        print('     warte auf Build', c['build'], flush=True); time.sleep(30)
+    if not b: errors.append('Build nicht da'); print('FEHL Build nicht da'); return
+    have, _ = get_all(f"/builds/{b['id']}/betaBuildLocalizations")
+    have = {x['attributes']['locale']: x for x in have or []}
+    for L, txt in c['whatsNew'].items():
+        if L in have: st, j = req('PATCH', f"/betaBuildLocalizations/{have[L]['id']}", {'data': {'type': 'betaBuildLocalizations', 'id': have[L]['id'], 'attributes': {'whatsNew': txt}}})
+        else: st, j = req('POST', '/betaBuildLocalizations', {'data': {'type': 'betaBuildLocalizations', 'attributes': {'locale': L, 'whatsNew': txt}, 'relationships': {'build': rel('builds', b['id'])}}})
+        ok(f'TestFlight-Text {L}', st, j)
+    gs, e = get_all(f'/apps/{APP_ID}/betaGroups')
+    g = next((x for x in gs or [] if x['attributes'].get('name') == c['betaGroup'] and not x['attributes'].get('isInternalGroup')), None)
+    if not g: errors.append('Gruppe fehlt'); print('FEHL Gruppe', c['betaGroup'], 'nicht gefunden', len(gs or [])); return
+    st, j = req('POST', f"/betaGroups/{g['id']}/relationships/builds", {'data': [{'type': 'builds', 'id': b['id']}]})
+    ok(f"Build {c['build']} in Gruppe {c['betaGroup']}", st, j, (200, 201, 204, 409))
+    st, j = req('POST', '/betaAppReviewSubmissions', {'data': {'type': 'betaAppReviewSubmissions', 'relationships': {'build': rel('builds', b['id'])}}})
+    ok('Beta-Prüfung eingereicht', st, j, (200, 201, 409, 422))
+    print('     Antwort:', st, etext(j) if st >= 400 else '', flush=True)
+    st, j = req('GET', f"/builds/{b['id']}/buildBetaDetail")
+    print('     extern:', (j.get('data') or {}).get('attributes', {}).get('externalBuildState') if st == 200 else st, flush=True)
+
 if __name__ == '__main__':
     mode, out = sys.argv[1], sys.argv[2]; os.makedirs(out, exist_ok=True)
     c = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'store', 'release.json'), encoding='utf-8'))
-    {'release': release, 'update': update, 'submit': submit}[mode](c)
+    {'release': release, 'update': update, 'submit': submit, 'beta': beta}[mode](c)
     R = inspect(); R['fehler'] = errors
     json.dump(R, open(os.path.join(out, 'inspect.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(f'{len(errors)} FEHLER: {errors}' if errors else 'ALLES OK'); sys.exit(1 if errors else 0)
