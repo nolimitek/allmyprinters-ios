@@ -6561,8 +6561,8 @@ function camBlock(p) {
   if (!cam.open.has(p.id)) return `<div class="pcam-bar"><button type="button" class="btn amp-camon" data-act="cam" data-pid="${pid}"><span class="amp-camdot" aria-hidden="true"></span>${I_CAM}<span>${esc(t('amp_cam_on'))}</span></button></div>`;
   const s = cam.src[p.id], on = cam.live[p.id];
   return `<div class="pcam${cam.full === p.id ? ' amp-full' : ''}" data-cam="${pid}"><div class="pcam-img" data-camslot="${pid}" title="${esc(t('amp_cam_full'))}">
-      ${on ? '' : `<span class="pcam-wait">${esc(cam.msg[p.id] || t('cam_wait'))}</span>`}${on ? '<span class="pcam-live">LIVE</span>' : ''}</div>${ampCamPick(p)}
-    <div class="pcam-f"><span class="hint pcam-st">${esc(on ? t('amp_cam_note') + (s ? ' · ' + (s.kind === 'flv' ? 'H.264' : s.kind === 'mjpeg' ? 'MJPEG' : t('amp_cam_frames')) : '') : '')}</span>
+      ${on ? '' : `<span class="pcam-wait">${esc(cam.msg[p.id] || t('cam_wait'))}</span>`}${on && !(cam.stale || {})[p.id] ? '<span class="pcam-live">LIVE</span>' : ''}</div>${ampCamPick(p)}
+    <div class="pcam-f"><span class="hint pcam-st">${esc(on && (cam.stale || {})[p.id] ? t('amp_cam_stale') : on ? t('amp_cam_note') + (s ? ' · ' + (s.kind === 'flv' ? 'H.264' : s.kind === 'mjpeg' ? 'MJPEG' : t('amp_cam_frames')) : '') : '')}</span>
       <button type="button" class="btn sm ghost" data-act="cam" data-pid="${pid}">${esc(t('cam_hide'))}</button></div></div>`;
 }
 /** Nach jedem Neuzeichnen: bestehende Stream-Elemente in ihre Plätze zurück. */
@@ -6582,6 +6582,7 @@ function camDrop(pid) {
   if (cam.src[pid] && cam.src[pid].kind !== 'flv') AMP.native('cam_stop', { key: cam.src[pid].fk || pid }).catch(() => {});
   if (cam.src[pid] && /:\d+\/video$/.test(cam.src[pid].url || '')) AMP.api('amp_cam_off', { printer: pid }).catch(() => {});   // Elegoo: Kamera am Drucker aus
   if (cam.reconnect) delete cam.reconnect[pid];
+  if (cam.stale) delete cam.stale[pid];
   delete cam.player[pid]; delete cam.el[pid]; delete cam.src[pid]; delete cam.msg[pid]; delete cam.live[pid]; delete cam.lastT[pid];
   if (cam.full === pid) cam.full = null;
 }
@@ -6606,8 +6607,16 @@ function camStatus(pid, txt) {
   const box = view.querySelector(`[data-cam="${CSS.escape(pid)}"] .pcam-st`);
   if (box) box.textContent = txt || '';
 }
+/** Snapmaker U1: das Bild liegt nur noch da, der Drucker schreibt kein neues (backend u1CamFresh, 01.12.2026) → kein „LIVE“, Hinweis darunter. */
+function camStale(pid, on) {
+  cam.stale = cam.stale || {};
+  if (!!cam.stale[pid] === on) return;
+  if (on) cam.stale[pid] = true; else delete cam.stale[pid];
+  camStatus(pid, camNote(pid)); camRedraw();
+}
 function camNote(pid) {
   const s = cam.src[pid];
+  if ((cam.stale || {})[pid]) return t('amp_cam_stale');
   return t('amp_cam_note') + (s ? ' · ' + (s.kind === 'flv' ? 'H.264' : s.kind === 'webrtc' ? 'WebRTC' : s.kind === 'mjpeg' ? 'MJPEG' : t('amp_cam_frames')) : '');
 }
 function camPlay(pid, list) {
@@ -6686,7 +6695,7 @@ function camPlay(pid, list) {
       let prev = null, miss = 0, wakeAt = Date.now();
       while (cam.el[pid] === img) {
         // Snapmaker U1 (Originalfirmware): Kamera alle 10 s wecken, solange das Bild offen ist — sonst schläft sie ein (backend u1CamWake, 25.11.2026)
-        if (s.wake && Date.now() - wakeAt > 10000) { wakeAt = Date.now(); api('amp_cam_wake', { printer: pid }).catch(() => {}); }
+        if (s.wake && Date.now() - wakeAt > 10000) { wakeAt = Date.now(); api('amp_cam_wake', { printer: pid }).then(r => { if (cam.el[pid] === img) camStale(pid, !!(r && r.stale)); }).catch(() => {}); }
         try {
           const r = await fetch((window.AMP_BASE || '') + '/cam/frame?k=' + encodeURIComponent(s.fk || pid) + '&n=' + (++camN), { cache: 'no-store' });
           if (r.status !== 200) {

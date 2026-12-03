@@ -1755,7 +1755,7 @@ async function camSources(p, force) {
   if (kindOf(p) === 'flashforge') { const u = (live[p.id] || {}).ffCam; return [{ kind: 'mjpeg', url: u && /^http:\/\//.test(u) && !(p.ports && p.ports.cam) ? u : `http://${p.host}:${(p.ports && p.ports.cam) || 8080}/?action=stream` }]; }
   // CC2: MJPEG auf Port 8080 (jeder Pfad), ohne Anmeldung; meist nur 1 Zuschauer gleichzeitig
   if (kindOf(p) === 'cc2') return [{ kind: 'mjpeg', url: `http://${p.host}:${ccPort(p, 'cam', 8080)}/?action=stream` }];
-  if (L.cams && !force && Date.now() - L.camsAt < 300000) { if (L.cams.some(c => c.wake)) await u1CamWake(p, true); return L.cams; }   // U1: auch beim Wiederöffnen wecken
+  if (L.cams && !force && Date.now() - L.camsAt < 300000) { if (L.cams.some(c => c.wake)) { await u1CamWake(p, true); await u1CamFresh(p, true); } return L.cams; }   // U1: auch beim Wiederöffnen wecken
   const base = `http://${p.host}`;
   const fix = v => {
     v = String(v || '').trim(); if (!v) return null;
@@ -1788,8 +1788,9 @@ async function camSources(p, force) {
   // dann bleibt es beim normalen Weg oben)
   if (!ok.length && isU1(p)) {
     await u1CamWake(p, true);
-    const r2 = await camProbe([{ kind: 'snap', url: `http://${p.host}:${p.port || 7125}/server/files/camera/monitor.jpg`, wake: true, retry: true }]);
+    const r2 = await camProbe([{ kind: 'snap', url: u1CamUrl(p), wake: true, retry: true }]);
     ok = r2.ok; res = res.concat(r2.res);
+    if (ok.length) await u1CamFresh(p, true);
   }
   if (!ok.length) diag({ a: 'cam', p: kindOf(p), m: p.model || '', err: 'none', d: res.join(' ') });
   L.cams = ok; L.camsAt = Date.now();
@@ -1907,6 +1908,23 @@ async function u1Unload(p, inp) {
   diag({ a: 'u1_unload', p: 'moonraker', m: p.model || '', err: '', d: 'T' + h });
   return { ok: true };
 }
+const u1CamUrl = p => `http://${p.host}:${p.port || 7125}/server/files/camera/monitor.jpg`;
+/**
+ * Kommen wirklich neue Bilder? (01.12.2026, Meldung #48) Das Einzelbild bleibt nach dem Einschlafen liegen — wir zeigten es als „LIVE“.
+ * Der U1 schreibt es etwa jede Sekunde neu, also muss sich „Last-Modified“ ändern; bleibt es ~18 s gleich, steht das Bild. Nicht am Bildinhalt
+ * messen: bei dunklem Druckraum können zwei echte Bilder gleich sein. Ohne diese Kopfzeile (andere Firmware) wird nichts behauptet.
+ */
+async function u1CamFresh(p, first) {
+  const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
+  const r = await native('http', { url: u1CamUrl(p), timeout: 6000, max: 64, binary: true }).catch(() => null);
+  const lm = r && (r.status === 200 || r.status === 206) && r.hdr ? String(r.hdr['last-modified'] || '') : '';
+  if (first || !lm || lm !== L.u1Lm) { L.u1Lm = lm; L.u1LmAt = Date.now(); L.u1Stale = false; }
+  else if (!L.u1Stale && Date.now() - L.u1LmAt > 18000) {
+    L.u1Stale = true;
+    diag({ a: 'cam', p: 'moonraker', m: p.model || '', err: 'stale', d: 'monitor.jpg unchanged ' + Math.round((Date.now() - L.u1LmAt) / 1000) + 's wake=' + (L.u1Ans || '-') });
+  }
+  return !!L.u1Stale;
+}
 async function u1CamWake(p, first) {
   const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
   if (!first && Date.now() - (L.u1WakeAt || 0) < 5000) return true;   // mehrere Ansichten gleichzeitig (Agent: Handy + PC)
@@ -1916,7 +1934,16 @@ async function u1CamWake(p, first) {
     await native('live_open', { kind: 'sdcp', key, host: p.host, port: +(p.port || 7125) });
     for (let i = 0; i < 15; i++) { const st = await native('live_state', { key }).catch(() => ({})); if (st.connected) break; await new Promise(z => setTimeout(z, 200)); }
     await native('live_send', { key, payload: JSON.stringify({ jsonrpc: '2.0', id: 30003, method: 'camera.start_monitor', params: { domain: 'lan', interval: 0 } }) });
-    await new Promise(z => setTimeout(z, first ? 1500 : 300));   // erstes Mal: dem U1 Zeit fürs erste Bild geben
+    // Antwort lesen (01.12.2026, Meldung #48: Kamera ging nicht, im Protokoll stand nichts). Fremde Meldungen des Websockets landen ebenfalls
+    // in state.Last und überschreiben sich — darum oft nachsehen; keine Antwort gesehen = unbekannt, kein Fehler.
+    const t0 = Date.now(); let ans = null;
+    while (Date.now() - t0 < (first ? 1500 : 900)) {   // erstes Mal: dem U1 Zeit fürs erste Bild geben
+      await new Promise(z => setTimeout(z, 100));
+      if (!ans) { const l = ((await native('live_state', { key }).catch(() => ({}))).state || {}).Last; if (l && +l.id === 30003) ans = l; }
+      if (ans && !first) break;
+    }
+    L.u1Ans = !ans ? 'no_answer' : ans.error ? 'rpc_' + (ans.error.code ?? 'err') : 'ok';
+    if (ans && ans.error) diag({ a: 'cam_wake', p: 'moonraker', m: p.model || '', err: L.u1Ans.slice(0, 40), d: String(ans.error.message || '').slice(0, 100) });
     return true;
   } catch (e) { diag({ a: 'cam_wake', p: 'moonraker', m: p.model || '', err: String(e.message || 'err').slice(0, 40) }); return false; }
   finally { native('live_close', { key }).catch(() => {}); }
@@ -2496,12 +2523,21 @@ const FF_PID = { 0x23: 'Adventurer 5M', 0x24: 'Adventurer 5M Pro', 0x26: 'AD5X',
 const ffModel = pid => { const n = typeof pid === 'string' ? parseInt(pid, /^0/.test(pid) ? 16 : 10) : +pid; return FF_PID[n] ? 'Flashforge ' + FF_PID[n] : null; };
 const FF_BUSY = ['printing', 'pausing', 'pause', 'paused', 'heating', 'calibrate_doing', 'busy', 'canceling', 'downloading', 'sending', 'unzipping', 'cloud_slicing'];
 const FF_ERR = { 2: 'printer_busy', 3: 'file_missing', '-2': 'lan_mode' };
+/** Ablehnung des Druckers im Wortlaut fürs Protokoll (01.12.2026: AD5X 2× „login“ beim Senden, Text war weg) — ohne Seriennummer und Check-Code. */
+function ffWhy(p, d) {
+  let m = String((d && d.message) || '');
+  for (const x of [p.serial, p.code]) if (x && String(x).length > 2) m = m.split(String(x)).join('x');
+  return ('code=' + (d && d.code) + ' ' + m.replace(/\s+/g, ' ').trim().slice(0, 70)).trim();
+}
 async function ffPost(p, path, extra, timeout) {
   const r = await native('http', { url: `http://${p.host}:${ffPort(p)}${path}`, method: 'POST', timeout: timeout || 5000, headers: { 'Content-Type': 'application/json' },
                                    body: JSON.stringify({ serialNumber: p.serial || '', checkCode: p.code || '', ...(extra || {}) }) });
   if (r.status >= 400) fail('http_' + r.status);
   let d; try { d = JSON.parse(r.text || '{}'); } catch (e) { fail('bad_json'); }
-  if (+d.code !== 0) { const m = String(d.message || ''); fail(/access code|SN is different/i.test(m) || +d.code === 1 ? 'login' : FF_ERR[d.code] || 'ff_' + d.code); }
+  if (+d.code !== 0) {
+    const m = String(d.message || ''), e = new Error(/access code|SN is different/i.test(m) || +d.code === 1 ? 'login' : FF_ERR[d.code] || 'ff_' + d.code);
+    e.code = e.message; e.ff = ffWhy(p, d); throw e;
+  }
   return d;
 }
 async function ffSync(p, force) {
@@ -3261,13 +3297,20 @@ const DRV = {
 // Drucker mit Dauerverbindung (MQTT/WebSocket in Live.kt): nach App-Start oder nach 90 s ohne Abfrage baut sich die Verbindung
 // erst auf — dann kurz warten statt sofort „nicht erreichbar“ zu zeigen; kurze Aussetzer überbrückt der letzte gute Stand.
 // Protokoll für „Problem melden“: nur Fehlerart, Treiber, Modell, Schritt — nie Zugangscodes, Passwörter, Schlüssel, Dateien
-const DIAG = (() => { try { return JSON.parse(localStorage.getItem('amp_diag') || '[]').slice(-80); } catch (e) { return []; } })();
+// 01.12.2026 (Meldung #47): wer beim Hinzufügen eine ganze https-Adresse eintippte, hatte sie im Protokoll — jetzt überall raus, auch aus alten Einträgen
+const diagClean = d => String(d).replace(/\b(https?|wss?|rtsps?|ftps?):\/\/[^\s"'<>]+/gi, '$1://<host>').replace(/^port \/\/.*$/, 'port <host>').replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, '<ip>');
+const DIAG = (() => { try { return JSON.parse(localStorage.getItem('amp_diag') || '[]').slice(-80).map(e => (e && e.d ? { ...e, d: diagClean(e.d) } : e)); } catch (e) { return []; } })();
 function diag(ev) {
   const last = DIAG[DIAG.length - 1], e = { t: new Date().toISOString().slice(0, 19) + 'Z', ...ev };
-  if (e.d) e.d = String(e.d).replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, '<ip>').slice(0, 160);   // Java-/Node-Meldungen nennen Heimnetz-Adressen
+  if (e.d) e.d = diagClean(e.d).slice(0, 160);   // Java-/Node-Meldungen nennen Heimnetz-Adressen
   if (last && last.a === e.a && last.p === e.p && last.err === e.err && Date.now() - Date.parse(last.t) < 120000) { last.n = (last.n || 1) + 1; }
   else { DIAG.push(e); if (DIAG.length > 80) DIAG.shift(); }
   try { localStorage.setItem('amp_diag', JSON.stringify(DIAG)); } catch (er) {}
+}
+/** Eingetippte Adresse fürs Protokoll: nur die Art (https, ip/name) und der Port — nie die Adresse selbst. */
+function diagHost(h) {
+  const m = /^\s*(https?):\/\//i.exec(String(h || '')), rest = String(h || '').trim().replace(/^https?:\/\//i, '').replace(/[\/?#].*$/, ''), pt = /:(\d{1,5})$/.exec(rest);
+  return [m ? m[1].toLowerCase() : '', !rest ? 'empty' : /^\d{1,3}(\.\d{1,3}){3}(:|$)/.test(rest) ? 'ip' : 'name', pt ? 'port ' + pt[1] : ''].filter(Boolean).join(' ');
 }
 const LIVE_KINDS = ['bambu', 'sdcp', 'cc2', 'creality', 'acl'];
 const GRACE_MS = 45000;
@@ -3929,7 +3972,7 @@ const SEND = {
       use_ams: useAms, ams_mapping: useAms ? map : [-1] } };
     cmd.print.ams_mapping2 = map2;
     const sentAt = Date.now();
-    await native('live_send', { key: 'bb_' + p.id, payload: JSON.stringify(cmd) });
+    await liveCmd(p, () => native('live_send', { key: 'bb_' + p.id, payload: JSON.stringify(cmd) }));
     // Start abwarten: Drucker meldet PREPARE/RUNNING. Antwort auf project_file (Live.kt bb_ack) zuerst: „failed“ mit Grund,
     // „mqtt message verify failed“ = kein Entwicklermodus (P1/A1 melden das sonst nirgends; Bambuddy) — Prüfung 11.11.2026
     let other = false;
@@ -3991,6 +4034,7 @@ const SEND = {
     if (!start) return fname;
     // Nach dem Upload prüft der Drucker die Datei (CurrentStatus 8, Übertragung 2) — erst danach nimmt er den Start an
     // (OrcaSlicer ElegooLink checkResult, ElegooSlicer isBusy; Prüfung 11.11.2026)
+    await liveReady(p);   // Verbindung kann während des Uploads abgerissen sein (#49) — der Stand wäre dann der alte
     for (let i = 0; i < 60; i++) {
       const s1 = await native('live_state', { key: 'sd_' + p.id }).catch(() => ({}));
       const cs1 = [].concat((((s1.state || {}).Status) || {}).CurrentStatus || []);
@@ -4006,7 +4050,7 @@ const SEND = {
     // bis 30 s warten (OrcaSlicer), „/local/…“ nur, wenn der reine Name nicht gefunden wurde (Ack 2)
     for (const fnm of [fname, '/local/' + fname]) {   // Elegoo-SDK: reiner Name; OrcaSlicer: /local/…
       const rid = uuid();
-      await sdSend(p, 128, { ...data, Filename: fnm }, rid);
+      await liveCmd(p, () => sdSend(p, 128, { ...data, Filename: fnm }, rid));
       let ack;
       for (let i = 0; i < 40 && ack === undefined; i++) {
         await new Promise(z => setTimeout(z, 750));
@@ -4035,7 +4079,7 @@ const SEND = {
     // Upload-Adresse mit kurzlebigem Sitzungs-Token kommt im info-Bericht → frisch anfordern und auf einen neuen Bericht warten
     const upUrl = async () => {
       const t0 = (st.state || {}).info_at || 0;
-      await acSend(p, 'info', 'query');
+      await liveCmd(p, () => acSend(p, 'info', 'query'), 'unreach');
       for (let i = 0; i < 16 && !(((st.state || {}).info_at || 0) > t0); i++) { await new Promise(z => setTimeout(z, 300)); st = await native('live_state', { key: acKey(p) }).catch(() => ({})); }
       const upu = (((st.state || {}).info || {}).urls || {}).fileUploadurl;
       if (!upu) fail('no_upload_url');
@@ -4068,14 +4112,15 @@ const SEND = {
     // Vibrationsausgleich / Flusskalibrierung vor dem Druck: Häkchen (21.11.2026), ohne Angabe wie bisher aus
     const vib = opts.vib ? 1 : 0, flw = opts.flow ? 1 : 0;
     const sentAt = Date.now();
-    await acSend(p, 'print', 'start', kx
+    await liveReady(p);   // Verbindung kann während des Uploads abgerissen sein (#49)
+    await liveCmd(p, () => acSend(p, 'print', 'start', kx
       ? { taskid: String(Math.floor(Math.random() * 1e6)), filename: fname, filepath: '/', task_mode: 1, filetype: 1, md5, filesize: file.size || 0,
           ams_settings: { use_ams: map.length > 0, ams_box_mapping: map },
           task_settings: { auto_leveling: lev, vibration_compensation: vib, flow_calibration: flw, dry_mode: 0, ai_settings: { status: 0, count: 0, type: 1 },
                            timelapse: { status: 0, count: 0, type: 64 }, drying_settings: { status: 0, target_temp: 0, duration: 0, remain_time: 0 }, model_objects_skip_parts: [] } }
       : { taskid: '-1', filename: fname, filetype: 1, url: '', md5, filepath: null, project_type: 1, filesize: file.size || 0,
           ams_settings: { use_ams: map.length > 0, ams_box_mapping: map },
-          task_settings: { auto_leveling: lev, vibration_compensation: vib, flow_calibration: flw, dry_mode: 0, ai_settings: {}, timelapse: { status: 0 }, drying_settings: {}, model_objects_skip_parts: [] } });
+          task_settings: { auto_leveling: lev, vibration_compensation: vib, flow_calibration: flw, dry_mode: 0, ai_settings: {}, timelapse: { status: 0 }, drying_settings: {}, model_objects_skip_parts: [] } }));
     // Auf den Start warten. #84 (Denny, Kobra X, FW 2.0.2.2): nach 30 s „start_timeout“, danach meldete der Drucker „busy“ —
     // er hatte den Druck also wohl angenommen, nur nicht in der erwarteten Form. Darum bis 60 s warten, und ist er beschäftigt
     // (vor dem Start war er frei, siehe printer_busy oben), gilt das als unser Druck, auch wenn er die Datei anders nennt; dann mit SEINEM Namen weiter,
@@ -4131,6 +4176,7 @@ const SEND = {
     // nach Modell zu raten: Nebula Pad am Ender-3 Max Neo (#98 Denny, start_timeout) legt unter /usr/data ab, steht aber in keiner Liste.
     // Kommt keine Liste: geratener Ordner, dann der andere (/usr/data ↔ /mnt/UDISK); was geklappt hat, merkt sich der Drucker (p.crDir).
     let found = null;
+    await liveReady(p);   // Verbindung kann während des Uploads abgerissen sein (#49)
     await crGet(p, { reqGcodeFile: 1 }).catch(() => {});
     for (let i = 0; i < 8 && !found; i++) {
       await new Promise(z => setTimeout(z, 400));
@@ -4152,10 +4198,10 @@ const SEND = {
         // CFS: erst Farben zuordnen (id T1A = Filament 1 … T2A = Filament 5), dann Mehrfarbdruck starten (wie Creality Print)
         const list = multi.map((x, i) => { const t = x.tool ?? i, sl = slots.find(z => z.index === x.slot) || {};
           return { id: 'T' + (Math.floor(t / 4) + 1) + 'ABCD'[t % 4], type: sl.material || 'PLA', color: sl.color || '#000000', boxId: Math.floor(x.slot / 4) + 1, materialId: x.slot % 4 }; });
-        await crSet(p, { colorMatch: { path, list } });
+        await liveCmd(p, () => crSet(p, { colorMatch: { path, list } }));
         await new Promise(z => setTimeout(z, 800));
-        await crSet(p, { multiColorPrint: { gcode: path, enableSelfTest: 0 } });
-      } else await crSet(p, { opGcodeFile: 'printprt:' + path, enableSelfTest: 0 });
+        await liveCmd(p, () => crSet(p, { multiColorPrint: { gcode: path, enableSelfTest: 0 } }));
+      } else await liveCmd(p, () => crSet(p, { opGcodeFile: 'printprt:' + path, enableSelfTest: 0 }));
       // Falscher Ordner: der Drucker meldet einen Fehler oder tut nichts → nach ~10 s den anderen Ordner, beim letzten bis 30 s warten
       let errSeen = null;
       for (let i = 0; i < (last ? 40 : 13); i++) {
@@ -4176,7 +4222,7 @@ const SEND = {
   },
   async flashforge(p, file, name, start, plan, opts = {}) {
     // Schritt + Meldung des Android-/Node-Teils ins Protokoll (#25: nur „SocketException“, ohne Schritt und ohne Text)
-    const step = (s, pr) => pr.catch(e => { if (!e.detail) e.detail = s + (e.data && e.data.msg ? ': ' + e.data.msg : ''); throw e; });
+    const step = (s, pr) => pr.catch(e => { if (!e.detail) e.detail = s + (e.ff ? ' ' + e.ff : e.data && e.data.msg ? ': ' + e.data.msg : ''); throw e; });
     const d = (await step('detail', ffPost(p, '/detail'))).detail || {};
     const stt = String(d.status || '').toLowerCase();
     // Creator 5 / 5 Pro (PID 40/41): Werkzeugwechsler, die 4 Köpfe erscheinen als die 4 Fächer der „Materialstation“. Eigener Startweg
@@ -4253,7 +4299,7 @@ const SEND = {
     const up = await step('upload', native('upload', { url: `http://${p.host}:${ffPort(p)}/uploadGcode`, token: sendFile.token, filename: fname, field: 'gcodeFile', headers, timeout: 900000 }))
       .finally(() => { if (sendFile !== file && sendFile !== c5full) native('fileDrop', { token: sendFile.token }).catch(() => {}); });
     let r = {}; try { r = JSON.parse(up.text || '{}'); } catch (e) {}
-    if (up.status !== 200 || +r.code !== 0) fail(+r.code === 1 ? 'login' : FF_ERR[r.code] || 'upload_' + (up.status !== 200 ? up.status : 'c' + r.code));
+    if (up.status !== 200 || +r.code !== 0) { const e = new Error(+r.code === 1 ? 'login' : FF_ERR[r.code] || 'upload_' + (up.status !== 200 ? up.status : 'c' + r.code)); e.code = e.message; e.detail = 'upload http=' + up.status + ' ' + ffWhy(p, r); throw e; }
     if (!c5 || !start) return fname;
     // Creator 5: Start mit Zuordnung (Felder wie die FlashForge-App; Wahrheitswerte als JSON, nicht als Text)
     await step('printGcode', ffPost(p, '/printGcode', { fileName: fname, levelingBeforePrint: lev, flowCalibration: flw, timeLapseVideo: false,
@@ -4294,6 +4340,7 @@ const SEND = {
     const started = s => { const S_ = s.status || {}; return ccPhase(S_).busy && String((S_.print_status || {}).filename || '').split('/').pop() === fname; };
     // Wie der SimplyPrint Client (beobachtet 16.11.2026): erst Methode 1046 (Datei auf dem Drucker abfragen), dann 1020 mit printer_check: true.
     // Die Antwort auf 1046 wertet der Client nicht aus (startet auch bei Fehler) — hier ebenso: kurz warten, Fehler ignorieren.
+    await liveReady(p);   // Verbindung kann während des Uploads abgerissen sein (#49)
     await ccCall(p, 1046, { storage_media: 'local', filename: fname }, 4000).catch(() => {});
     await new Promise(z => setTimeout(z, 2100));   // ≥ 2 s zwischen Befehlen
     const busyStart = e => { if (e.message === 'printer_busy') e.code = 'busy_start'; throw e; };   // 1009 auf den Startbefehl
@@ -4301,13 +4348,13 @@ const SEND = {
     // true nivelliert IMMER ~200 s, false nie). Bis 0.19.0 fest true → jeder Druck aus der App nivellierte (António, 21.11.2026).
     // Häkchen in Druck-/G-Code-Ansicht; ohne Angabe wie bisher an.
     const chk = opts.level !== false;
-    try { await ccCall(p, 1020, { storage_media: 'local', filename: fname, config: { delay_video: false, printer_check: chk, print_layout: 'A', bedlevel_force: false, slot_map } }, 90000, started); }
+    try { await liveCmd(p, () => ccCall(p, 1020, { storage_media: 'local', filename: fname, config: { delay_video: false, printer_check: chk, print_layout: 'A', bedlevel_force: false, slot_map } }, 90000, started)); }
     catch (e) {
       // 1026 = kein Bett-Mesh gespeichert (neuer/zurückgesetzter Drucker): Elegoos Oberfläche wiederholt dann mit Nivellieren (Prüfung 11.11.2026)
       if (e.message !== 'no_mesh') busyStart(e);
       await new Promise(z => setTimeout(z, 2100));   // ≥ 2 s zwischen Befehlen
       // ohne gespeichertes Netz geht es nur mit Nivellieren — auch wenn das Häkchen aus ist (wie ElegooSlicer)
-      await ccCall(p, 1020, { storage_media: 'local', filename: fname, config: { delay_video: false, print_layout: 'A', bedlevel_force: true, printer_check: true, slot_map } }, 120000, started).catch(busyStart);
+      await liveCmd(p, () => ccCall(p, 1020, { storage_media: 'local', filename: fname, config: { delay_video: false, print_layout: 'A', bedlevel_force: true, printer_check: true, slot_map } }, 120000, started)).catch(busyStart);
     }
     return fname;
   },
@@ -4360,6 +4407,27 @@ async function liveReady(p) {
   return L;
 }
 
+/**
+ * Befehl nach dem Hochladen (01.12.2026, Meldung #49: Elegoo CC1 „IllegalStateException“). Riss die Dauerverbindung während Upload oder
+ * Dateiprüfung ab (Drucker schließt sie, App war > 90 s im Hintergrund), warf Live.send „not_connected“ und der Druck startete nicht.
+ * „not_connected“/„not_registered“ kommen VOR dem Schreiben (Live.kt, Live.swift, agent live.js) — der Befehl ging sicher nicht raus, er darf
+ * also noch einmal geschickt werden. Alle anderen Fehler bleiben, wie sie sind (dort ist offen, ob der Drucker ihn bekam).
+ * OrcaSlicer (ElegooLink.cpp) öffnet nach dem Upload ebenfalls eine frische Verbindung.
+ */
+const liveGone = e => { const m = (e && e.data && e.data.msg) || (e && e.message); return m === 'not_connected' || m === 'not_registered'; };
+async function liveCmd(p, send, code = 'start_conn') {
+  for (let k = 0; ; k++) {
+    try { return await send(); }
+    catch (e0) {
+      if (!liveGone(e0)) throw e0;
+      const why = (e0.data && e0.data.msg) || e0.message;
+      if (k >= 2) { const e = new Error(code); e.code = code; e.detail = 'live ' + why; throw e; }
+      diag({ a: 'send_again', p: kindOf(p), m: p.model || '', err: why });
+      await liveReady(p);
+    }
+  }
+}
+
 /** Datei an den Drucker: hochladen (Fortschritt), starten, sofort abbuchen (die App sieht das Druckende vielleicht nie). */
 async function printSend(inp, onProgress) {
   const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
@@ -4380,7 +4448,7 @@ async function printSend(inp, onProgress) {
     if (pc && pc.state === 'check') { diag({ a: 'plate', p: kindOf(p), m: p.model || '', err: 'check', d: 'score ' + pc.score }); const e = new Error('plate_check'); e.code = 'plate_check'; e.img = pc.img || null; throw e; }
   }
   const lv = await liveReady(p);
-  const keep = lv ? setInterval(() => { native('live_state', { key: lv.key }).catch(() => {}); }, 20000) : null;
+  const keep = lv ? setInterval(() => { lv.open().catch(() => {}); }, 20000) : null;   // öffnet auch neu, falls sie inzwischen zu ist
   const t0 = Date.now();
   let fname;
   try { fname = await (SEND[kindOf(p)] || SEND.moonraker)(p, file, name, !!inp.start, inp.plan || (inp.meta && inp.meta.weights ? inp.meta.weights.map((g, t) => ({ slot: inp.map && inp.map[t] != null ? +inp.map[t] : t, tool: t, g })) : []),
@@ -6071,7 +6139,12 @@ const A = {
   /** Snapmaker U1 (Originalfirmware): Kamera wach halten, solange die Ansicht das Bild zeigt (alle 10 s, siehe u1CamWake). */
   async amp_cam_wake(inp) {
     const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
-    return { ok: isU1(p) ? await u1CamWake(p, false) : false };
+    if (!isU1(p)) return { ok: false };
+    const ok = await u1CamWake(p, false);
+    const L = live[p.id] || {};
+    // mehrere Ansichten (Agent): höchstens alle 5 s nachsehen, sonst der letzte Stand
+    const stale = Date.now() - (L.u1FreshAt || 0) < 5000 ? !!L.u1Stale : (L.u1FreshAt = Date.now(), await u1CamFresh(p, false));
+    return { ok, stale };
   },
   async printer_cam_ok() { return { ok: true }; },
   // ── Neu in der App: Drucker suchen/hinzufügen, Drucken, Sicherung ──
@@ -6496,7 +6569,7 @@ async function api(a, body, params) {
   if (!['amp_scan', 'amp_probe', 'amp_add', 'amp_print', 'printer_cmd', 'amp_octo_request', 'amp_octo_poll'].includes(a)) return f(inp);
   try {
     const r = await f(inp);
-    if (a === 'amp_probe') diag({ a, err: r.found ? '' : 'not_found', p: r.found ? r.found.kind : '', m: r.found ? r.found.model || '' : '', d: String(inp.host || '').replace(/^.*:/, 'port ') });
+    if (a === 'amp_probe') diag({ a, err: r.found ? '' : 'not_found', p: r.found ? r.found.kind : '', m: r.found ? r.found.model || '' : '', d: diagHost(inp.host) });
     if (a === 'amp_scan') diag({ a, err: '', d: (r.hosts || []).length + ' found' + (r.net && r.net.ip ? '' : ', no wifi') });
     if (a === 'amp_add') diag({ a, err: '', p: (inp.found || {}).kind || '' });
     return r;

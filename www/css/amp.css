@@ -1773,3 +1773,10 @@ html:not(.fm-ha) body.cm-fm .fmx-bn .amp-on { background: #ffffff; color: #17201
 .amp-unl-st .amp-spin { width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
 /* Unterstützen ☕ (28.11.2026): nur im Browser, boot.js nimmt hidden weg — die Raster-/Listenregeln (display:flex) dürfen es nicht einblenden */
 .amp-coffee-lnk[hidden] { display: none !important; }
+/* iPhone/iPad (Meldung #50, 03.12.2026: „untere Leiste beim Scrollen halb weg, Schreibmarke im Meldeformular verrutscht“): Safari und die
+   iOS-App (WKWebView) zoomen beim Antippen eines Feldes unter 16 px hinein und danach nicht wieder heraus — gezoomt hängt die feste Leiste
+   am Layout-Viewport und die Schreibmarke im <dialog> sitzt daneben. Felder hatten 14/15 px (app.css .in, Theme body.cm-fm .in).
+   Nur iOS (-webkit-touch-callout gibt es nur dort), Android und Desktop bleiben wie sie sind. Kein maximum-scale=1: das sperrt das Zoomen mit zwei Fingern. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=button]):not([type=submit]), select, textarea { font-size: 16px !important; }
+}
