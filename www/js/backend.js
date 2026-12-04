@@ -4745,9 +4745,12 @@ function startDet(e) {
     .replace(/\b[a-z0-9-]+(\.[a-z0-9-]+)*\.(local|lan|home|box|internal|intranet|com|net|de|org|io|at|ch)\b/gi, 'host')
     .replace(/\b(?=[0-9A-Z]*\d)[0-9A-Z]{10,}\b/g, 'id').replace(/[^\w .:=,+\/>()-]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
   // Fehlermeldung von Node/Android/iOS: nur erkennbare technische Begriffe — Freitext kann Datei- oder Rechnernamen enthalten
-  if (!e.message || e.message === e.code) return '';
-  const m = String(e.message).replace(/\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b/g, ' ').replace(/\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b/gi, ' ');
-  const toks = m.match(/\b(E[A-Z]{3,}|[1-5]\d\d|http_\d{3}|timeout|timed out|refused|reset|closed|hang up|handshake|certificate|tls|ssl|mqtt|ftps?|socket|unreachable|denied|not found|verify failed|no route)\b/gi) || [];
+  // 04.12.2026 (Druckstart 419, A1 mini „illegalstateexception“ ohne Grund): Android/iOS liefern den Text in e.data.msg (Bridge.kt
+  // errName → error = Klassenname, msg = Meldung) — der ging bisher verloren. Gleiche Regeln: nur erkennbare Begriffe.
+  const raw = [e.message === e.code ? '' : e.message, e.msg, e.data && e.data.msg].filter(Boolean).join(' ');
+  if (!raw) return '';
+  const m = String(raw).replace(/\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b/g, ' ').replace(/\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b/gi, ' ');
+  const toks = m.match(/\b(E[A-Z]{3,}|[1-5]\d\d|http_\d{3}|timeout|timed out|refused|reset|closed|hang up|handshake|certificate|tls|ssl|mqtt|ftps?|socket|unreachable|denied|not found|verify failed|no route|not_connected|not_registered|no_serial|no connack|access_code|file_gone|stream ended)\b/gi) || [];
   return [...new Set(toks.map(x => x.toLowerCase()))].join(' ').slice(0, 120);
 }
 async function startReport(sj, p, res, plan, via, chkP, det) {

@@ -1226,7 +1226,7 @@ const minsAgo = s => s ? (Date.now() - new Date(s.replace(' ', 'T') + 'Z').getTi
 // Reihenfolge: druckt → gerade fertig (bleibt eine Stunde offen) → bereit → offline → gesperrt
 const pRank = p => p.locked ? 3 : p.online && (p.job || p.busy) ? 0 : doneNow(p) ? 0.5 : p.online ? 1 : 2;
 // Braucht eine Entscheidung (offener Posten, abgebrochener Druck) → nie als schmale Zeile
-const pUrgent = p => !p.locked && ((p.orphans || []).length > 0 || (!!p.print_error && !p.busy) || p.amp_devmode === false);
+const pUrgent = p => !p.locked && ((p.orphans || []).length > 0 || (!!p.print_error && !p.busy) || p.amp_devmode === false || !!p.amp_nosd);
 const pVia = (prov, p) => p.agent && p.agent.backend === 'cloud' ? p.agent.cloud : prov === 'moonraker' && p.agent && ['octoprint', 'prusalink', 'bambu', 'elegoo', 'creality', 'flashforge', 'anycubic'].includes(p.agent.backend) ? p.agent.backend : prov;
 const pMaint = (prov, p) => ((pv.data && pv.data.maint) || []).filter(x => x.provider === prov && x.pid === String(p.id));
 const doneNow = p => !p.job && p.last && p.last.status === 2 && minsAgo(p.last.end) <= 60;
@@ -1480,7 +1480,7 @@ function printerCard(prov, p, foldable) {
     return h + `<div class="note">${I_LOCK} ${t('pr_locked')}</div></section>`;
   }
   // Klipper-Agent: statt nur „Offline“ sagen, warum — Agent still (Neustart, kein Autostart) oder Klipper im Fehler
-  if (p.amp_err || p.amp_devmode === false) h += ampUnreach(p);
+  if (p.amp_err || p.amp_devmode === false || p.amp_nosd) h += ampUnreach(p);
   const ag = prov === 'moonraker' && !p.online ? p.agent : null;
   if (ag && ag.silent) h += `<div class="note warn-note">${t('ag_silent', { t: ago(ag.last_push) })}</div>`;
   else if (ag && ag.klippy === 'octoprint_allow') h += `<div class="note warn-note">${t('ag_octo_allow')}</div>`;
@@ -5423,6 +5423,8 @@ function ampUnreach(p) {
     return `<div class="note warn-note">${esc(t('amp_' + p.amp_err.replace('cloud_', 'cl_e_card_'), { p: lbl }))}${p.amp_err === 'cloud_off' ? '' : `<div class="amp-acts"><a class="btn sm" href="#connect">${esc(t('amp_cl_relogin'))}</a></div>`}</div>`;
   }
   if (!p.amp_err && p.amp_devmode === false) return `<div class="note warn-note">${esc(t('amp_bb_devmode'))}${ampHelpLinks('bambu')}</div>`;
+  // Bambu ohne USB-Stick/SD-Karte (04.12.2026, P2S: zwei Starts no_medium sd=0, dann unreach) — schon auf der Karte sagen, nicht erst nach dem Senden
+  if (!p.amp_err && p.amp_nosd) return `<div class="note warn-note">${esc(t('amp_bb_nosd'))}</div>`;
   const be = p.agent && p.agent.backend;
   const k = p.amp_err === 'key' ? (be === 'bambu' ? 'amp_bb_wrong' : be === 'elegoo' ? 'amp_cc_wrong' : be === 'flashforge' ? 'amp_ff_wrong' : 'amp_unreach_key')
     : p.amp_err === 'lan' ? (be === 'anycubic' ? 'amp_ac_lan' : 'amp_ff_lan') : null;
