@@ -2,7 +2,8 @@
 """App-Store-Veröffentlichung über die API (28.11.2026, User hat „0.24.0 live + 0.24.13“ gewählt). Nur mit store/release.json, jede Stufe einzeln:
   release  freigegebene Version veröffentlichen (nur genau release.json['release'] im Zustand PENDING_DEVELOPER_RELEASE) — nicht rückgängig zu machen
   update   neue Version anlegen, Neuigkeiten je Sprache, Build anhängen — reicht nicht ein
-  submit   diese Version zur Prüfung einreichen"""
+  submit   diese Version zur Prüfung einreichen
+  betaclose  externe TestFlight-Gruppe schließen (Link aus, Gruppe löschen)"""
 import json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from asc_store import req, ok, get_all, rel, etext, errors, APP_ID, EDITABLE, inspect, attach_build
@@ -97,10 +98,25 @@ def beta(c):
     st, j = req('GET', f"/builds/{b['id']}/buildBetaDetail")
     print('     extern:', (j.get('data') or {}).get('attributes', {}).get('externalBuildState') if st == 200 else st, flush=True)
 
+def betaclose(c):
+    """Externe TestFlight-Gruppe schließen (04.12.2026, User: „ja schließe die Testergruppe“ – App ist überall im App Store):
+    öffentlichen Link aus, Gruppe löschen. Builds, interne Gruppe und App-Store-Versionen bleiben. Gibt keine Testerdaten aus (Repo öffentlich)."""
+    gs, e = get_all(f'/apps/{APP_ID}/betaGroups')
+    if gs is None: errors.append('Gruppen nicht lesbar'); print('FEHL Gruppen nicht lesbar', e); return
+    ext = [x for x in gs if not x['attributes'].get('isInternalGroup')]
+    print('     externe Gruppen:', len(ext), '· interne bleiben:', len(gs) - len(ext), flush=True)
+    for g in ext:
+        n = g['attributes'].get('name')
+        if g['attributes'].get('publicLinkEnabled'):
+            st, j = req('PATCH', f"/betaGroups/{g['id']}", {'data': {'type': 'betaGroups', 'id': g['id'], 'attributes': {'publicLinkEnabled': False}}})
+            ok(f'Öffentlicher Link aus ({n})', st, j)
+        st, j = req('DELETE', f"/betaGroups/{g['id']}")
+        ok(f'Gruppe {n} gelöscht', st, j, (200, 204))
+
 if __name__ == '__main__':
     mode, out = sys.argv[1], sys.argv[2]; os.makedirs(out, exist_ok=True)
     c = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'store', 'release.json'), encoding='utf-8'))
-    {'release': release, 'update': update, 'submit': submit, 'beta': beta}[mode](c)
+    {'release': release, 'update': update, 'submit': submit, 'beta': beta, 'betaclose': betaclose}[mode](c)
     R = inspect(); R['fehler'] = errors
     json.dump(R, open(os.path.join(out, 'inspect.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(f'{len(errors)} FEHLER: {errors}' if errors else 'ALLES OK'); sys.exit(1 if errors else 0)
