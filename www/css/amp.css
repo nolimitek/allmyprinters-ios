@@ -53,7 +53,10 @@ button, .btn, .fmx-bn a { -webkit-user-select: none; user-select: none; -webkit-
 .pcam-img video, .pcam-img img { width: 100%; height: 100%; object-fit: contain; display: block; background: #0b0e13; }
 .pcam-img { cursor: zoom-in; }
 .pcam.amp-full { position: fixed; inset: 0; z-index: 1000; background: #000; display: flex; flex-direction: column; justify-content: center; gap: 0; padding: 0; margin: 0; }
-.pcam.amp-full .pcam-img { aspect-ratio: auto; flex: 1; border-radius: 0; cursor: zoom-out; }
+.pcam.amp-full .pcam-img { aspect-ratio: auto; flex: 1; border-radius: 0; cursor: zoom-out; touch-action: none; }
+/* Zoom im Vollbild (04.12.2026): zwei Finger / Mausrad, gezoomt mit der Hand ziehen */
+.pcam.amp-full .pcam-img.amp-zoomed { cursor: grab; }
+.pcam.amp-full .pcam-img.amp-zoomed:active { cursor: grabbing; }
 .amp-campick { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .amp-campick .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
 .amp-campick .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1486,7 +1489,7 @@ body.cm-fm .amp-stand > .icon-btn.amp-sync { flex: none; width: 40px; height: 40
 @media (max-width: 640px) {
   .amp-stand { margin-left: 6px; }
   .amp-stand > span { display: none; }   /* Platz für die Überschrift; „Drucken“ gibt es unten in der Leiste und in der Karte */
-  #view:has(> .pcard) > .amp-ph .ph-acts:has(> .amp-phgo) { display: none; }
+  #view:has(> .pcard) > .amp-ph .ph-acts > .amp-phgo { display: none; }   /* nur „Drucken“; „Kameras“ bleibt als Symbol (04.12.2026) */
 }
 .pc-top > .amp-pmenu { margin-left: 4px; align-self: center; }
 /* Handy, ab zwei Druckern (29.11.2026, Burnie #69): Pfeil zum Zuklappen belegte die Spalte rechts, das ⋯ rutschte links in eine eigene Zeile
@@ -1780,3 +1783,43 @@ html:not(.fm-ha) body.cm-fm .fmx-bn .amp-on { background: #ffffff; color: #17201
 @supports (-webkit-touch-callout: none) {
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=button]):not([type=submit]), select, textarea { font-size: 16px !important; }
 }
+
+/* ── Kamera-Seite #cams (04.12.2026, Facebook: alle Live-Bilder auf einen Blick) ── */
+.amp-cw-lead { margin: -6px 2px 12px; }
+.amp-cw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+.amp-cwt { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+.amp-cwt.is-warn { border-color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
+.amp-cw-grid .pcam, .amp-cw-grid .pcam:not(.amp-full) { max-width: none; margin: 0; }
+.amp-cw-f { display: grid; gap: 5px; min-width: 0; padding: 4px 4px 2px; }
+.amp-cw-n { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.amp-cw-n b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.amp-cw-n .pstate { flex: none; }
+.amp-cw-j { overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.amp-cw-f .prog { display: block; height: 6px; }
+.amp-cw-w { color: var(--bad); font-size: 13px; font-weight: 700; }
+.amp-cw-st { font-size: 12.5px; }
+.amp-cw-st:empty { display: none; }
+.amp-cw-rest { margin-top: 20px; }
+.amp-cw-rest h2 { margin: 0 2px 8px; font-size: 15px; }
+.amp-cw-r { display: flex; align-items: center; gap: 10px; min-width: 0; margin-bottom: 6px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.amp-cw-r .mini-pic > img, .amp-cw-r .mini-pic > .pc-ico { width: 36px; height: 36px; border-radius: 8px; }
+.amp-cw-r b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.amp-cw-r .hint { flex: none; }
+/* Vollbild: Name, Zustand und Fortschritt unten über dem Bild */
+.pcam.amp-full .amp-cw-f { position: absolute; left: 0; right: 0; bottom: 0; padding: 32px 16px calc(14px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, rgba(0, 0, 0, .75)); color: #fff; pointer-events: none; }
+.pcam.amp-full .amp-cw-j, .pcam.amp-full .amp-cw-st { color: #d5dbe3; }
+.pcam.amp-full .amp-cw-w { color: #ff8a92; }
+/* Knopf „Kameras“ im Kopf von „Meine Drucker“ (am Handy nur das Symbol) */
+.amp-ph .btn.amp-phcam svg { width: 18px; height: 18px; }
+@media (max-width: 640px) { .amp-ph .btn.amp-phcam span { display: none; } body.cm-fm .amp-ph .ph-acts > .btn.amp-phcam { width: 40px; height: 40px; padding: 0; border-radius: 12px; justify-content: center; } }   /* wie „Jetzt abfragen“ daneben */
+
+/* ── Spulen auf der Druckerkarte einklappbar (04.12.2026): Kopf „Fächer · ACE“ ist ein Knopf, zu = Farbpunkte ── */
+button.amp-tubes-h { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: calc(100% - 4px); min-height: 36px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+button.amp-tubes-h > b { margin-right: auto; }
+.amp-tubes-dots { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.amp-tubes-dots .sw { width: 14px; height: 14px; }
+.amp-tubes-chev { display: inline-flex; flex: none; color: var(--muted); transition: transform .15s; }
+.amp-tubes-chev .chev { width: 18px; height: 18px; }
+button.amp-tubes-h[aria-expanded="true"] .amp-tubes-chev { transform: rotate(180deg); }
+button.amp-tubes-h.shut { width: 100%; min-height: 44px; margin: 14px 0 4px; padding: 0 12px; border-radius: 12px; background: var(--panel-2); }
+

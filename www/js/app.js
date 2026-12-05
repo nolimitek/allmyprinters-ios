@@ -1233,7 +1233,7 @@ const doneNow = p => !p.job && p.last && p.last.status === 2 && minsAgo(p.last.e
 // Von sich aus offene Karten (druckt, gerade fertig, Entscheidung offen) lassen sich seit 10.11.2026 auch zuklappen (Tester: „der erste
 // Drucker hat keinen Pfeil“). Gemerkt in fm_pcol samt Anlass (Datei, Druck, Posten) — ändert sich der Anlass, ist die Karte wieder offen.
 const pcol = new Set((() => { try { return JSON.parse(pref('pcol') || '[]'); } catch (e) { return []; } })());
-const pOpenDef = p => pRank(p) < 1 || pUrgent(p);
+const pOpenDef = p => (pRank(p) < 1 && !(ampHomeOpt('compact') && !(p.job && p.job.paused))) || pUrgent(p);
 const pSig = p => p.job ? 'j' + (p.job.name || p.job.title || '') : doneNow(p) ? 'd' + p.last.id : 'u' + (p.orphans || []).length + (p.print_error ? 'e' : '');
 const pColKey = (prov, p) => prov + ':' + p.id + '#' + pSig(p);
 // Offene Posten gebündelt (03.11.2026): je Fach + Material + Farbe eine Zeile statt einer je Druck (ein Nutzer hatte 84 gelbe Zeilen)
@@ -5229,6 +5229,7 @@ function route() {
   // Alte Lesezeichen zeigen auf printer_connect.php#pc_<anbieter>=Token — die Weiterleitung hierher behält das #
   const o = h.match(/^pc_(anycubic|bambu|creality)=(.+)$/);
   if (o) return { v: 'printers', sub: 'connect', fill: [o[1], o[2]] };
+  if (h === 'cams') return { v: 'printers', sub: 'cams' };
   if (h === 'locations') return { v: 'locations', tab: 'spools' };
   if (h === 'catalog') return { v: 'catalog', tab: 'spools' };
   if (h === 'print') return { v: 'print', tab: 'print' };
@@ -5291,6 +5292,7 @@ async function render() {
   if (r.v === 'printers' && r.sub === 'library') document.querySelectorAll('#fmBottom a[data-v="printers"]').forEach(a => a.classList.add('on'));
   closeSheet();
   stopPoll();
+  if (typeof ampCwLeave === 'function') ampCwLeave(r);
   navGen++;   // echter Ansichtswechsel (nicht beim Spulenblatt oben) — alte Lese-Antworten verfallen
   lastView = r.sub || r.v;
   try {
@@ -5306,6 +5308,7 @@ async function render() {
     else if (r.v === 'printers' && r.sub === 'alerts') { view.innerHTML = prHead('alerts') + `<div class="loading">${t('loading')}</div>`; await viewAlerts(); }
     else if (r.v === 'printers' && r.sub === 'maint') await viewMaint();
     else if (r.v === 'printers' && r.sub === 'queue') await viewQueue();
+    else if (r.v === 'printers' && r.sub === 'cams') await viewCams();
     else if (r.v === 'printers' && r.sub === 'library') await viewLib(r.file);
     else if (r.v === 'printers' && r.sub === 'orders') await viewOrders(r.order);
     else if (r.v === 'print') await viewPrint();
@@ -5691,7 +5694,8 @@ async function viewConnect() {
       const d = await api('amp_probe', { host });
       if (d.found) draw(el, [{ ...d.found, added: false }]);
       else if (d.blocked) el.innerHTML = ampBlockedNote(host.replace(/^https?:\/\//, '').split(/[/:]/)[0], d.win, d.blocked);
-      else el.innerHTML = `<div class="note warn-note">${esc(t('amp_not_found'))}${ampHelpLinks('')}</div>`;
+      // Eingabe ist keine Adresse / Fernzugang / Name nicht erreicht (04.12.2026, Meldungen #44–47, #52) → sagen, was gebraucht wird
+      else el.innerHTML = `<div class="note warn-note">${esc(t({ not_addr: 'amp_addr_not', remote: 'amp_addr_remote', name: 'amp_addr_name' }[d.why] || 'amp_not_found'))}${ampHelpLinks('')}</div>`;
     } catch (er) { el.innerHTML = `<div class="note warn-note">${esc(t('amp_not_found'))}${ampHelpLinks('')}</div>`; }
     btn.disabled = false;
   };
@@ -5910,8 +5914,10 @@ async function viewGcode() {
         if (confirm(t('amp_plate_ask'))) return await send(start, true);   // await: das finally hier läuft erst nach dem zweiten Senden
         box.innerHTML = `<div class="note warn-note">${esc(t('amp_plate_stop'))}</div>`; view.querySelectorAll('#pgo, #pup').forEach(b => { b.disabled = false; }); return;
       }
-      const sx = 'amp_send_' + e.message, msg = esc(e.message === 'printer_busy' ? t('amp_busy') : S[sx] ? t(sx) : t('err_generic')) + (e.msg ? ' (' + esc(e.msg) + ')' : '');
-      box.innerHTML = `<div class="note warn-note">${msg}${e.message === 'printer_busy' ? '' : ampRepLink(msg + (S[sx] ? '' : ' [' + esc(e.message) + ']'), pr.printer)}</div>`;
+      // Bambu (04.12.2026): „devmode_a“ / „start_timeout_dev_x“ = Text + wo es am Drucker steht + Anleitung
+      const bw = /^(devmode|start_timeout_dev)_([ax])$/.exec(e.message || '');
+      const sx = 'amp_send_' + (bw ? bw[1] : e.message), msg = esc(e.message === 'printer_busy' ? t('amp_busy') : S[sx] ? t(sx) + (bw ? ' ' + t('amp_bb_where_' + bw[2]) : '') : t('err_generic')) + (e.msg ? ' (' + esc(e.msg) + ')' : '');
+      box.innerHTML = `<div class="note warn-note">${msg}${bw ? ` <a href="#guide/bambu">${esc(t('amp_guide_link'))}</a>` : ''}${e.message === 'printer_busy' ? '' : ampRepLink(msg + (S[sx] ? '' : ' [' + esc(e.message) + ']'), pr.printer)}</div>`;
       view.querySelectorAll('#pgo, #pup').forEach(b => { b.disabled = false; });
     } finally { off(); pr.busy = false; }
   };
@@ -5972,6 +5978,10 @@ async function viewSettings(group) {
       <div class="fld"><span>${esc(t('amp_time_h'))}</span><span class="seg" id="stime">${['auto', '24', '12'].map(m => `<button type="button" data-tm="${m}" class="${ampTimeMode() === m ? 'on' : ''}">${esc(t('amp_time_' + m))}</button>`).join('')}</span></div>
       <label class="fld"><span>${esc(t('amp_currency'))}</span><select class="in" id="scur">${AMP_CUR.map(c => `<option${c === FM.cur ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
     </section>
+    <section class="card amp-card amp-home"><h2>${esc(t('amp_home_h'))}</h2><p class="hint">${esc(t('amp_home_p'))}</p>
+      <label class="chk row"><input type="checkbox" id="shtubes"> ${esc(t('amp_home_tubes'))}</label><p class="hint">${esc(t('amp_home_tubes_p'))}</p>
+      <label class="chk row"><input type="checkbox" id="shcompact"> ${esc(t('amp_home_compact'))}</label><p class="hint">${esc(t('amp_home_compact_p'))}</p>
+      <p class="hint"><a href="#cams">${esc(t('amp_home_cams'))}</a></p></section>
     <section class="card amp-card amp-about"><h2>${esc(t('amp_about_h'))}</h2>${verLines}
       <p class="hint">${esc(t('amp_credits'))}</p><p class="hint"><a href="https://allmyprinters.com/${LANG === 'de' ? 'de' : 'en'}/app-privacy/" target="_blank" rel="noopener">${esc(t('amp_privacy'))}</a> · <a href="https://allmyprinters.com/${LANG}/licenses/" target="_blank" rel="noopener">${esc(t('amp_lic'))}</a> · allmyprinters.com</p></section>`],
     ['print', `
@@ -6027,6 +6037,10 @@ async function viewSettings(group) {
     try { if (b.dataset.tm === 'auto') localStorage.removeItem('amp_time'); else localStorage.setItem('amp_time', b.dataset.tm); } catch (e) {}
     location.reload();
   });
+  // Startseite (04.12.2026): Umschalten setzt die Einzelwahl je Drucker zurück, damit die Vorgabe überall gilt
+  { const ht = $('#shtubes'), hc = $('#shcompact');
+    if (ht) { ht.checked = ampHomeOpt('tubes') !== false; ht.onchange = () => { ampHomeSet('tubes', ht.checked); try { localStorage.removeItem('amp_tubes_fold'); } catch (e) {} toast(t('amp_saved')); }; }
+    if (hc) { hc.checked = !!ampHomeOpt('compact'); hc.onchange = () => { ampHomeSet('compact', hc.checked); pexp.clear(); pcol.clear(); pref('pexp', '[]'); pref('pcol', '[]'); toast(t('amp_saved')); }; } }
   view.querySelectorAll('[data-th]').forEach(b => b.onclick = () => {
     AMP_THEME.set(b.dataset.th);
     view.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b));
@@ -6514,7 +6528,7 @@ async function ampRemoteDraw(pair) {
 // ── Zurück-Taste (MainActivity fragt hier zuerst) und Rückkehr in die App ──
 window.AMP_back = () => {
   if (dlg.open) { dlg.close(); return true; }
-  if (cam.full) { const b = view.querySelector('.pcam.amp-full'); if (b) b.classList.remove('amp-full'); cam.full = null; return true; }
+  if (cam.full) { const b = view.querySelector('.pcam.amp-full'); if (b) { camZReset(b.querySelector('.pcam-img')); b.classList.remove('amp-full'); } cam.full = null; return true; }
   if (window.AMP_moreClose && window.AMP_moreClose()) return true;
   if (window.AMP_modClose && window.AMP_modClose()) return true;   // Handy: Blatt „Modelle“ (27.11.2026)
   if (sheet.classList.contains('on')) { history.replaceState(null, '', '#' + (lastView === 'overview' ? 'printers' : lastView || 'spools')); closeSheet(); return true; }
@@ -6573,6 +6587,7 @@ function camReattach() {
     const pid = slot.dataset.camslot, el = cam.el[pid];
     if (!el) return;
     slot.prepend(el);
+    if (el._z) slot.classList.add('amp-zoomed');   // Zoom im Vollbild bleibt beim Neuzeichnen
     if (el.tagName === 'VIDEO' && el.paused) el.play().catch(() => {});
   });
 }
@@ -6588,7 +6603,7 @@ function camDrop(pid) {
   delete cam.player[pid]; delete cam.el[pid]; delete cam.src[pid]; delete cam.msg[pid]; delete cam.live[pid]; delete cam.lastT[pid];
   if (cam.full === pid) cam.full = null;
 }
-function camRedraw() { if (!dlg.open && view.querySelector('[data-cam]')) drawPrinters(); }
+function camRedraw() { if (!dlg.open && view.querySelector('[data-cam]')) { if (lastView === 'cams') drawCams(); else drawPrinters(); } }
 function camSetLive(pid) { if (!cam.live[pid]) { cam.live[pid] = true; delete cam.msg[pid]; camRedraw(); } }
 /** Nächste Quelle versuchen (Fehler oder kein Bild in 10 s). */
 function camNext(pid) {
@@ -6607,7 +6622,7 @@ function camNext(pid) {
 // erst wenn eine Quelle nie ein Bild geliefert hat oder 3× hintereinander ohne Bild scheitert, kommt die nächste dran.
 function camStatus(pid, txt) {
   const box = view.querySelector(`[data-cam="${CSS.escape(pid)}"] .pcam-st`);
-  if (box) box.textContent = txt || '';
+  if (box) box.textContent = box.classList.contains('amp-cw-st') && txt === camNote(pid) && !(cam.stale || {})[pid] ? '' : txt || '';
 }
 /** Snapmaker U1: das Bild liegt nur noch da, der Drucker schreibt kein neues (backend u1CamFresh, 01.12.2026) → kein „LIVE“, Hinweis darunter. */
 function camStale(pid, on) {
@@ -6625,7 +6640,7 @@ function camPlay(pid, list) {
   (cam.srcs = cam.srcs || {})[pid] = list;
   const s = list[cam.idx[pid] || 0];
   if (!s) {
-    cam.msg[pid] = t('cam_none'); cam.live[pid] = false; camRedraw();
+    cam.msg[pid] = t((cam.why || {})[pid] === 'busy' ? 'amp_cam_busy' : 'cam_none'); cam.live[pid] = false; camRedraw();   // belegt: andere App hat den Strom (04.12.2026)
     // Quellen gefunden, aber keine lieferte ein Bild → ins Protokoll (09.11.2026: KX-Bridge mit „.local“ — gefunden, nie ein Bild, nichts protokolliert)
     if (list.length) setTimeout(() => AMP.api('amp_cam_fail', { printer: pid, list: list.map(x => ({ kind: x.kind, url: x.url, why: x.why || '' })) }).catch(() => {}), 800);
     return;
@@ -6728,6 +6743,7 @@ async function camStart(pid) {
     if (!cam.open.has(pid)) return;
     cam.idx[pid] = 0;
     (cam.all = cam.all || {})[pid] = d.sources || [];
+    (cam.why = cam.why || {})[pid] = d.why || null;
     camPlay(pid, ampCamList(pid, d.sources || []));
   } catch (e) { cam.msg[pid] = t('cam_none'); camRedraw(); }
   finally { cam.starting.delete(pid); }
@@ -6752,14 +6768,86 @@ async function camTick() {
     }
   }
 }
-// Antippen: Vollbild an/aus
+// Antippen: Vollbild an/aus (nach einer Zoom-Geste nicht – sonst schlösse das Loslassen der Maus das Vollbild)
 document.addEventListener('click', e => {
   const im = e.target.closest('.pcam-img');
   if (!im) return;
+  if (im.closest('.pcam.amp-full') && Date.now() - camZ.moved < 500) return;
   const pid = im.dataset.camslot;
   cam.full = cam.full === pid ? null : pid;
+  if (cam.full !== pid) camZReset(im);
   const box = im.closest('.pcam'); if (box) box.classList.toggle('amp-full', cam.full === pid);
 });
+// Zoom im Vollbild (04.12.2026, Facebook: „Das Bild der Kamera lässt sich nicht zoomen, in OctoApp geht das“ → User: „Finger Zoom
+// in das nächste Release“): zwei Finger spreizen bzw. Mausrad zoomen 1–6× um die Fingermitte, ein Finger/Maus zieht das gezoomte
+// Bild. Nur per CSS-transform am Stream-Element (Video/MJPEG/Einzelbild gleich, nichts Natives). Der Zustand hängt am Element
+// (el._z) und übersteht so das Neuzeichnen der Karte (camReattach); Vollbild verlassen setzt zurück. Grenzen nach dem echten
+// Bildausschnitt (object-fit: contain), damit man nicht ins Schwarze schiebt.
+const camZ = { pts: new Map(), el: null, last: null, sx: 0, sy: 0, moved: 0 };
+function camZEl(box) { return box ? box.querySelector(':scope > video, :scope > img') : null; }
+function camZApply(box, el, z) {
+  const W = box.clientWidth, H = box.clientHeight;
+  if (!W || !H) return;
+  const nw = el.videoWidth || el.naturalWidth || W, nh = el.videoHeight || el.naturalHeight || H;
+  const k = Math.min(W / nw, H / nh), cw = nw * k, ch = nh * k, ox = (W - cw) / 2, oy = (H - ch) / 2;
+  const s = Math.min(6, Math.max(1, z.s || 1));
+  // kleiner als der Rahmen → mittig, sonst so begrenzen, dass der Rand des Bildes nie in den Rahmen rutscht
+  const fit = (t, size, o, c) => c * s <= size ? size / 2 - (o + c / 2) * s : Math.min(-o * s, Math.max(size - (o + c) * s, t));
+  const n = s <= 1.001 ? { s: 1, tx: 0, ty: 0 } : { s, tx: fit(z.tx || 0, W, ox, cw), ty: fit(z.ty || 0, H, oy, ch) };
+  el._z = n.s > 1 ? n : null;
+  el.style.transformOrigin = '0 0';
+  el.style.transform = n.s > 1 ? `translate(${n.tx}px, ${n.ty}px) scale(${n.s})` : '';
+  box.classList.toggle('amp-zoomed', n.s > 1);
+}
+function camZoomAt(box, el, f, px, py) {
+  const z = el._z || { s: 1, tx: 0, ty: 0 }, s = Math.min(6, Math.max(1, z.s * f)), r = s / z.s;
+  camZApply(box, el, { s, tx: px - (px - z.tx) * r, ty: py - (py - z.ty) * r });
+}
+function camZReset(box) {
+  const el = camZEl(box);
+  if (el) { el._z = null; el.style.transform = ''; }
+  if (box) box.classList.remove('amp-zoomed');
+}
+function camZState() {
+  const p = [...camZ.pts.values()];
+  if (p.length < 2) return p.length ? { n: 1, mx: p[0].x, my: p[0].y, d: 0 } : null;
+  return { n: 2, mx: (p[0].x + p[1].x) / 2, my: (p[0].y + p[1].y) / 2, d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) };
+}
+document.addEventListener('pointerdown', e => {
+  const box = e.target.closest && e.target.closest('.pcam.amp-full .pcam-img'), el = camZEl(box);
+  if (!el || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (!camZ.pts.size) { camZ.sx = e.clientX; camZ.sy = e.clientY; }
+  camZ.el = el; camZ.pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); camZ.last = null;
+});
+document.addEventListener('pointermove', e => {
+  if (!camZ.pts.has(e.pointerId)) return;
+  camZ.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const el = camZ.el, box = el && el.parentElement;
+  if (!box || !box.isConnected || !box.closest('.pcam.amp-full')) return;
+  const st = camZState(), lt = camZ.last; camZ.last = st;
+  if (!st || !lt || lt.n !== st.n) return;
+  const r = box.getBoundingClientRect();
+  if (st.n === 2 && lt.d > 0) { camZoomAt(box, el, st.d / lt.d, st.mx - r.left, st.my - r.top); camZ.moved = Date.now(); }
+  const z = el._z;
+  if (z && (st.mx !== lt.mx || st.my !== lt.my)) {
+    camZApply(box, el, { s: z.s, tx: z.tx + st.mx - lt.mx, ty: z.ty + st.my - lt.my });
+    if (st.n === 2 || Math.hypot(st.mx - camZ.sx, st.my - camZ.sy) > 8) camZ.moved = Date.now();
+  }
+});
+const camZUp = e => { if (camZ.pts.delete(e.pointerId)) { camZ.last = null; if (!camZ.pts.size) camZ.el = null; } };
+document.addEventListener('pointerup', camZUp);
+document.addEventListener('pointercancel', camZUp);
+document.addEventListener('wheel', e => {
+  const box = e.target.closest && e.target.closest('.pcam.amp-full .pcam-img'), el = camZEl(box);
+  if (!el) return;
+  e.preventDefault();
+  const r = box.getBoundingClientRect();
+  camZoomAt(box, el, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+// iPhone (WKWebView): sonst zoomt beim Spreizen die ganze Seite mit (viewport erlaubt Zoomen, siehe amp.css 16-px-Regel).
+// Dazu touch-action: none am Vollbild (amp.css). Bewusst KEIN touchmove-Listener am Dokument: nicht-passiv bremst sonst das Scrollen überall.
+document.addEventListener('gesturestart', e => { if (cam.full) e.preventDefault(); });
+addEventListener('resize', () => { const box = view.querySelector('.pcam.amp-full .pcam-img'), el = camZEl(box); if (el && el._z) camZApply(box, el, el._z); });
 // App im Hintergrund (10.11.2026, User: „Standbild beim Video, muss den Stream schließen und neu öffnen“): Android bzw. der Drucker
 // trennt die Kamera, und ein bloßes Neuverbinden reicht nicht — Anycubic braucht wieder startCapture. Darum: nach 5 s im Hintergrund
 // Kamera freigeben (Akku, Daten, der eine Zuschauerplatz am Drucker), zurück im Vordergrund neu starten wie Schließen + Öffnen.
@@ -6785,6 +6873,82 @@ function camBack() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) camAway(); else camBack(); });
 AMP.on('pause', camAway);
 AMP.on('resume', camBack);
+
+// ── Kamera-Seite #cams (04.12.2026, Facebook: „eine Seite, auf der man die Livefeeds der Drucker dauerhaft sehen kann, damit man schnell
+// nachsehen kann, wenn es Probleme gibt“ → User „ja“). Alle Drucker mit Kamera als Kacheln, das Bild startet von selbst, Name/Zustand/
+// Fortschritt darunter, Probleme (Fehler, Spule leer) rot; Antippen = Vollbild mit Zoom. Dieselben Ströme wie die Druckerkarte (cam.*, je
+// Drucker einer, Auswahl bei mehreren Kameras bleibt). Was diese Seite geöffnet hat, schließt sie beim Verlassen wieder (ampCwLeave aus
+// render, build_web.py) — sonst stünden danach auf „Meine Drucker“ alle Bilder offen. Ohne Bild (offline, keine Kamera gefunden) klein
+// darunter; „keine Kamera“ merkt sich die Seite bis zum nächsten Öffnen (sonst ginge die Suche alle 10 s von vorn los).
+// Bildschirm bleibt an, wo der Browser es erlaubt (Wake Lock; der Agent über http im Heimnetz kann es nicht).
+var ampCw = { opened: new Set(), none: new Map(), lock: null };   // var: render() kann vor dieser Zeile laufen
+function ampCwPrinters() { return ((pv.data && pv.data.connections) || []).flatMap(c => c.printers.map(p => ({ prov: c.provider, p }))).filter(x => x.p.cam && !x.p.locked); }
+async function viewCams() {
+  pv.sub = 'cams';
+  const g = navGen;
+  ampCw.none.clear();
+  if (!pv.data) view.innerHTML = prHead('cams', '') + `<div class="loading">${t('loading')}</div>`;
+  await loadPrinters(false);
+  if (g !== navGen) return;
+  drawCams();
+  ampCwWake(true);
+  const timer = pv.timer = setInterval(async () => {
+    if (g !== navGen) { clearInterval(timer); return; }
+    if (document.hidden || pv.busy || dlg.open) return;
+    try { await loadPrinters(false); if (!dlg.open && g === navGen) drawCams(); } catch (e) { /* nächster Versuch */ }
+  }, 10000);
+}
+function drawCams() {
+  if (!pv.data) return;
+  // Quelle endgültig ohne Bild (camPlay/camStart: Meldung, kein Element) → nach unten, Strom zu (camTick, weil die Kachel fehlt)
+  for (const pid of cam.open) if (cam.msg[pid] && !cam.el[pid] && !cam.starting.has(pid)) ampCw.none.set(pid, cam.msg[pid]);
+  const all = ampCwPrinters().sort((a, b) => pRank(a.p) - pRank(b.p));
+  const tiles = all.filter(x => x.p.online && !ampCw.none.has(x.p.id)), rest = all.filter(x => !tiles.includes(x));
+  for (const { p } of tiles) if (!cam.open.has(p.id)) { cam.open.add(p.id); ampCw.opened.add(p.id); }
+  let h = prHead('cams', '');
+  if (!all.length) h += `<div class="empty"><b>${esc(t('amp_cw_none_h'))}</b>${esc(t('amp_cw_none'))}<br><br><a class="btn" href="#printers">${esc(t('pr_h'))}</a></div>`;
+  else {
+    h += `<p class="hint amp-cw-lead">${esc(t('amp_cw_lead'))}</p><div class="amp-cw-grid">${tiles.map(x => ampCwTile(x.prov, x.p)).join('')}</div>`;
+    if (rest.length) h += `<section class="amp-cw-rest"><h2>${esc(t('amp_cw_rest'))}</h2>${rest.map(({ p }) => `<div class="amp-cw-r"><span class="mini-pic">${printerPic(p)}</span>
+      <b>${esc(p.name)}</b><span class="hint">${esc(!p.online ? t('st_offline') : t('amp_cw_nocam'))}</span></div>`).join('')}</section>`;
+  }
+  const y = window.scrollY;
+  view.innerHTML = h;
+  camReattach();
+  window.scrollTo(0, y);
+  camTick();
+}
+function ampCwTile(prov, p) {
+  const pid = esc(p.id), on = cam.live[p.id], stale = (cam.stale || {})[p.id], j = p.job;
+  const state = j && j.paused ? ['pause', t('paused')] : p.busy ? ['busy', t('st_printing')] : ['idle', t('st_ready')];
+  const pct = j ? Math.max(0, Math.min(100, j.progress || 0)) : 0;
+  const sub = j ? [j.title || j.name, pct + ' %', !j.paused && j.remain_min > 0 ? t('job_left', { d: dur(j.remain_min) }) : ''].filter(Boolean).join(' · ')
+    : doneNow(p) ? t('pr_done_ago', { t: ago(p.last.end) }) + ' · ' + p.last.title : '';
+  const ro = j && runoutSlot(p);
+  const warn = ro ? esc(t('runout_q', { s: slotName(ro) })) : p.print_error && !p.busy ? t('pr_print_error', { m: esc(p.print_error) }) : '';
+  return `<section class="amp-cwt${j ? ' is-busy' : ''}${warn ? ' is-warn' : ''}"><div class="pcam amp-cw${cam.full === p.id ? ' amp-full' : ''}" data-cam="${pid}">
+    <div class="pcam-img" data-camslot="${pid}" title="${esc(t('amp_cam_full'))}">${on ? '' : `<span class="pcam-wait">${esc(t('cam_wait'))}</span>`}${on && !stale ? '<span class="pcam-live">LIVE</span>' : ''}</div>
+    <div class="amp-cw-f"><div class="amp-cw-n"><b>${esc(p.name)}</b><span class="pstate ${state[0]}"><span class="dot ${state[0]}"></span>${esc(state[1])}</span></div>
+      ${sub ? `<span class="amp-cw-j">${esc(sub)}</span>` : ''}${j ? `<span class="prog"><i style="width:${pct}%"></i></span>` : ''}
+      ${warn ? `<span class="amp-cw-w">${warn}</span>` : ''}<span class="hint pcam-st amp-cw-st">${on && stale ? esc(t('amp_cam_stale')) : ''}</span></div>${ampCamPick(p)}</div></section>`;
+}
+/** Seite verlassen (render, vor dem Zeichnen der neuen Ansicht): selbst geöffnete Ströme schließen, Bildschirm darf wieder aus. */
+function ampCwLeave(r) {
+  if (!ampCw || (r && r.v === 'printers' && r.sub === 'cams')) return;
+  ampCwWake(false);
+  for (const pid of ampCw.opened) { cam.open.delete(pid); camDrop(pid); }
+  ampCw.opened.clear();
+}
+async function ampCwWake(on) {
+  try {
+    if (!on) { const l = ampCw.lock; ampCw.lock = null; if (l) await l.release(); return; }
+    if (ampCw.lock || !navigator.wakeLock || document.hidden) return;
+    const l = await navigator.wakeLock.request('screen');
+    if (lastView !== 'cams') { l.release(); return; }
+    ampCw.lock = l; l.addEventListener('release', () => { if (ampCw.lock === l) ampCw.lock = null; });
+  } catch (e) { /* nicht erlaubt (http, Akkusparmodus) */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && lastView === 'cams') ampCwWake(true); });
 
 // ── QR-Scanner oben in der Kopfleiste (wie /filament auf dem Handy; dort steckt er auch nicht in der Werkzeugleiste) ─────
 { const sc = document.getElementById('fmScan'); if (sc) sc.addEventListener('click', () => openScanner()); }
@@ -6963,7 +7127,13 @@ function ampTubes(prov, p) {
   const bx = (p.boxes || []).length === 1 ? p.boxes[0] : null;
   const bxName = bx ? (bx.builtin ? t('box_builtin') : prov === 'moonraker' && bx.label ? bx.label : BOX_NAME[prov] || 'ACE') : '';
   const bxTxt = bx ? (bx.dry ? t('dry_active', { n: bx.dry.target }) : bx.humidity != null ? t('box_hum', { n: bx.humidity }) : '') : '';
-  const head = `<div class="amp-tubes-h"><b>${esc(t('amp_tubes_h') + (bxName ? ' · ' + bxName : ''))}</b>${bxTxt ? `<span class="${bx && bx.dry ? 'amp-dry' : bx && bx.humidity >= 40 ? 'warn-t' : ''}">${esc(bxTxt)}</span>` : ''}</div>`;
+  // Einklappbar (04.12.2026, Facebook: „die Rollen muss ich ja nicht immer sehen, vielleicht ausklappbar“): Kopf antippen; zu = nur die
+  // Farben als Punkte. Vorgabe in Einstellungen → Allgemein → Startseite, je Drucker gemerkt (ampTubesShut)
+  const shut = ampTubesShut(p.id);
+  const dots = shut ? `<span class="amp-tubes-dots">${p.slots.map(sl => { const sp = sl.spool_id ? st.spools.find(x => x.id === sl.spool_id) : null, c = (sp && sp.color) || sl.color;
+    return c && (sp || sl.material) ? `<span class="sw" style="background:${esc(c)}"></span>` : ''; }).join('')}</span>` : '';
+  const head = `<button type="button" class="amp-tubes-h${shut ? ' shut' : ''}" data-tubefold="${esc(p.id)}" aria-expanded="${!shut}" title="${esc(t('amp_tubes_fold'))}"><b>${esc(t('amp_tubes_h') + (bxName ? ' · ' + bxName : ''))}</b>${bxTxt ? `<span class="${bx && bx.dry ? 'amp-dry' : bx && bx.humidity >= 40 ? 'warn-t' : ''}">${esc(bxTxt)}</span>` : ''}${dots}<span class="amp-tubes-chev">${I_CHEV}</span></button>`;
+  if (shut) return head;
   return head + `<div class="amp-tubes" role="list">${p.slots.map(sl => {
     const label = sl.label ?? String(sl.index + 1), sp = sl.spool_id ? st.spools.find(x => x.id === sl.spool_id) : null;
     const empty = !sp && (!sl.material || !sl.color) && !sl.unknown;
@@ -6981,6 +7151,21 @@ function ampTubes(prov, p) {
       <span class="amp-tube-l">${esc(label === 'Ext' ? t('slot_ext') : label)}</span><b class="amp-tube-v">${esc(mat)}</b>${sub ? `<span class="amp-tube-b">${esc(sub)}</span>` : ''}${empty ? '' : `<span class="amp-tube-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>`}${stx ? `<span class="amp-tube-s${scls}">${esc(stx)}</span>` : ''}</button>`;
   }).join('')}</div>`;
 }
+// ── Startseite einstellen (04.12.2026, Facebook: „bei mehreren Druckern muss man länger scrollen“ → User „ja“), je Gerät:
+// amp_home {tubes: false = Spulen zu, compact: true = druckende Drucker als schmale Zeile (app.js pOpenDef, build_web.py)};
+// amp_tubes_fold {<Drucker>: 1 zu / 0 offen} = von Hand am Kopf umgeschaltet, gilt vor der Vorgabe. Funktionen statt const:
+// app.js zeichnet die Karten womöglich, bevor dieser Teil läuft.
+function ampHomeOpt(k) { try { return (JSON.parse(localStorage.getItem('amp_home') || '{}') || {})[k]; } catch (e) { return undefined; } }
+function ampHomeSet(k, v) { try { const o = JSON.parse(localStorage.getItem('amp_home') || '{}') || {}; o[k] = v; localStorage.setItem('amp_home', JSON.stringify(o)); } catch (e) {} }
+function ampTubesFold() { try { return JSON.parse(localStorage.getItem('amp_tubes_fold') || '{}') || {}; } catch (e) { return {}; } }
+function ampTubesShut(pid) { const f = ampTubesFold(); return pid in f ? f[pid] === 1 : ampHomeOpt('tubes') === false; }
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-tubefold]'); if (!b) return;
+  const f = ampTubesFold(), pid = b.dataset.tubefold, shut = b.getAttribute('aria-expanded') === 'true';
+  if (shut === (ampHomeOpt('tubes') === false)) delete f[pid]; else f[pid] = shut ? 1 : 0;   // wie die Vorgabe → kein Eintrag
+  try { localStorage.setItem('amp_tubes_fold', JSON.stringify(f)); } catch (er) {}
+  if (pv.data && !dlg.open) drawPrinters();   // der Kopf steht nur auf „Meine Drucker“
+});
 /** Fachkarten (zum Zuordnen) unter den Spulen zum Aufklappen; offen, wenn etwas zu tun ist oder der Nutzer sie offen ließ. */
 // Von Hand zugeklappt (10.11.2026, Denny: „klappt nach ein paar Sekunden wieder auf“ — jedes Neuzeichnen öffnete ihn, solange ein
 // Fach etwas braucht): bleibt zu, auch nach App-Neustart, bis MEHR Fächer etwas brauchen als beim Zuklappen.
@@ -7490,7 +7675,10 @@ async function viewImport() {
     <h1>${esc(t('amp_imp_h'))}</h1><p class="lead">${esc(t('amp_imp_lead'))}</p>
     <section class="card amp-gcard" id="imp-3ds"><div class="amp-gh"><h2>${esc(t('amp_imp_3ds_h'))}</h2><span class="amp-port">CSV</span></div>
       <ol>${li('amp_imp_3ds_s').map(x => `<li>${esc(x)}</li>`).join('')}</ol>
-      <div class="amp-acts"><a class="btn" href="https://3dsearch.net/filament/#io" target="_blank" rel="noopener">${esc(t('amp_imp_3ds_open'))} ↗</a><button type="button" class="btn pri" data-impfile="">${esc(t('amp_imp_file'))}</button></div>
+      <p class="hint">${esc(t('amp_imp_code_p'))}</p>
+      <form class="amp-imp-url" id="impcodef"><input class="in" id="impcode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABCD-EFGH"><button class="btn pri">${esc(t('amp_imp_code_go'))}</button></form>
+      <p class="hint">${esc(t('amp_imp_code_or'))}</p>
+      <div class="amp-acts"><a class="btn" href="https://3dsearch.net/filament/#io" target="_blank" rel="noopener">${esc(t('amp_imp_3ds_open'))} ↗</a><button type="button" class="btn" data-impfile="">${esc(t('amp_imp_file'))}</button></div>
       <p class="hint">${esc(t('amp_imp_3ds_n'))}</p></section>
     <section class="card amp-gcard" id="imp-sm"><div class="amp-gh"><h2>${esc(t('amp_imp_sm_h'))}</h2><span class="amp-port">${esc(t('amp_guide_port', { p: 7912 }))}</span></div>
       <p class="hint">${esc(t('amp_imp_sm_p'))}</p>
@@ -7514,7 +7702,7 @@ async function viewImport() {
       else { st.spools = []; if (typeof pv !== 'undefined') pv.data = null; }
       box.scrollIntoView({ block: 'nearest' });
     } catch (e) {
-      const k = { import_url: 'amp_imp_err_url', import_backup: 'amp_imp_err_backup', import_bad: 'amp_imp_err_bad' }[e.message] || 'err_generic';
+      const k = { import_url: 'amp_imp_err_url', import_backup: 'amp_imp_err_backup', import_bad: 'amp_imp_err_bad', import_code: 'amp_imp_err_code', import_code_wait: 'amp_imp_err_code_wait', import_net: 'amp_imp_err_net' }[e.message] || 'err_generic';
       box.innerHTML = `<div class="note err-note">${esc(t(k))}</div>`;
     }
   };
@@ -7522,6 +7710,12 @@ async function viewImport() {
     let f = null; try { f = await AMP.native('import', {}); } catch (e) {}
     if (f && f.text) run({ data: f.text }, 'preview');
   });
+  // Umzugscode (04.12.2026): Code aus 3DSEARCH /filament → Spulen ohne Datei übernehmen
+  $('#impcodef').onsubmit = ev => {
+    ev.preventDefault();
+    const c = $('#impcode').value.trim(); if (!c) return;
+    run({ code: c }, 'preview');
+  };
   $('#impurlf').onsubmit = ev => {
     ev.preventDefault();
     const u = $('#impurl').value.trim(); if (!u) return;
@@ -9946,9 +10140,12 @@ const I_PLUS_S = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" st
 /** Kopf der Druckerseiten: Überschrift als Auswahl (Übersicht · Druckaufträge · Bibliothek · Drucker hinzufügen), rechts Drucken
  *  bzw. eigene Knöpfe ($acts). Ersetzt prHead von /filament (dort prHead_3ds) auf Handy und PC. */
 function prHead(active, acts) {
-  const tabs = [['overview', '#printers', t('pr_tab_overview')], ['jobs', '#jobs', t('pr_tab_jobs')], ['maint', '#maint', t('pr_tab_maint')], ['library', '#library', t('tab_library')], ['connect', '#connect', t('pr_tab_connect')]];
+  // Kamera-Seite (04.12.2026): im Bereichsmenü und als Knopf neben „Drucken“, sobald ein Drucker eine Kamera haben kann
+  const hasCam = active === 'cams' || ampCwPrinters().length > 0;
+  const tabs = [['overview', '#printers', t('pr_tab_overview')], ...(hasCam ? [['cams', '#cams', t('amp_cw_h')]] : []), ['jobs', '#jobs', t('pr_tab_jobs')], ['maint', '#maint', t('pr_tab_maint')], ['library', '#library', t('tab_library')], ['connect', '#connect', t('pr_tab_connect')]];
   const cur = tabs.find(x => x[0] === active) || tabs[0], title = cur[0] === 'overview' ? t('pr_h') : cur[2];
-  const go = acts !== undefined ? acts : ps_ok() ? `<a class="btn pri amp-phgo" href="#print">${I_PRINT_S}<span>${esc(t('tab_print'))}</span></a>` : '';
+  const cb = active === 'overview' && hasCam ? `<a class="btn amp-phcam" href="#cams" title="${esc(t('amp_cw_all'))}" aria-label="${esc(t('amp_cw_all'))}">${I_CAM}<span>${esc(t('amp_cw_h'))}</span></a>` : '';
+  const go = acts !== undefined ? acts : cb + (ps_ok() ? `<a class="btn pri amp-phgo" href="#print">${I_PRINT_S}<span>${esc(t('tab_print'))}</span></a>` : '');
   return `<div class="ph-row amp-ph"><details class="subdd amp-hdd"><summary aria-label="${esc(t('amp_area_switch') + ': ' + title)}"><h1>${esc(title)}</h1>${I_CHEV}</summary>
       <nav class="subdd-list">${tabs.map(([k, h, l]) => `<a href="${h}" class="${cur[0] === k ? 'on' : ''}">${esc(l)}${cur[0] === k ? I_CHECK : ''}</a>`).join('')}</nav></details>
     ${go ? `<div class="ph-acts">${go}</div>` : ''}</div>`;

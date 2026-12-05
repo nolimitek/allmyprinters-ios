@@ -658,9 +658,18 @@ function impGeneric(d) {
 }
 const IMP_FORMATS = [['3dsearch', impOwn], ['spooldb', impSpoolDb], ['octosm', impOctoSm], ['spoolman', impSpoolman], ['table', impGeneric]];
 
+/** Umzugscode von 3DSEARCH /filament (wird am 31.01.2027 eingestellt; 04.12.2026): move.php?code=XXXXXXXX liefert dieselbe CSV wie der Export. */
+const MOVE_URL = (() => { try { return localStorage.getItem('amp_move_url') || 'https://3dsearch.net/filament/move.php'; } catch (e) { return 'https://3dsearch.net/filament/move.php'; } })();
 async function spoolImport(inp) {
   let raw = inp.data;
-  if (inp.url) {
+  if (inp.code != null) {
+    const c = String(inp.code).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    if (c.length !== 8) fail('import_code');
+    let r = null; try { r = await native('http', { url: MOVE_URL + '?code=' + c, timeout: 20000 }); } catch (e) {}
+    if (!r || r.status !== 200) { diag({ a: 'spool_import', err: r ? 'http_' + r.status : 'unreachable', d: 'move_code' }); fail(!r || r.status >= 500 || r.status === 0 ? 'import_net' : r.status === 429 ? 'import_code_wait' : 'import_code'); }
+    raw = r.text;
+  }
+  else if (inp.url) {
     // Spoolman im Heimnetz: „192.168.1.20“ → http://192.168.1.20:7912
     let u = String(inp.url).trim().replace(/\/+$/, '').replace(/\/api\/v1\/spool.*$/, '');
     if (!/^https?:\/\//i.test(u)) u = 'http://' + u;
@@ -1000,7 +1009,12 @@ function qidiBox(st, pal) {
   const v = (st.save_variables || {}).variables;
   if (!v || typeof v !== 'object') return null;
   const mcc = (st.multi_color_controller || {}).box || {};
-  let nb = Number.isInteger(+v.box_count) && v.box_count !== undefined ? Math.max(0, Math.min(4, +v.box_count)) : 0;
+  // box_count ist verbindlich (wie HelixScreen ams_backend_qidi): QIDIs Q2-Vorlage hat box_count = 0 und trotzdem slot0…slot15 →
+  // ohne Box wurden daraus 4 Boxen mit 16 leeren Fächern, Spule nicht zuordenbar (Meldung #51, 04.12.2026). enable_box = 0 =
+  // Box abgeschaltet. Beides → keine Box, der Drucker zeigt eine Spule wie jeder mit einem Kopf. Nur ohne box_count zählen wir die Fächer.
+  const hasBc = v.box_count !== undefined && v.box_count !== null && v.box_count !== '' && Number.isInteger(+v.box_count);
+  if ((hasBc && +v.box_count <= 0) || (v.enable_box !== undefined && v.enable_box !== null && +v.enable_box === 0)) return null;
+  let nb = hasBc ? Math.min(4, +v.box_count) : 0;
   if (!nb) { let hi = -1; for (const k of Object.keys(v)) { const m = /^slot(\d+)$/.exec(k); if (m) hi = Math.max(hi, +m[1]); } nb = hi >= 0 ? Math.min(4, Math.floor(hi / 4) + 1) : 0; }
   if (!nb || !('box_extras' in st || 'multi_color_controller' in st || v.box_count !== undefined)) return null;
   const n = nb * 4, P = pal || { fila: {}, color: {}, vendor: {} };
@@ -1019,7 +1033,8 @@ function qidiBox(st, pal) {
     else { const ci = id(cv); const m = ci ? /^#?([0-9a-f]{6})/i.exec(String(P.color[ci] || '')) : null; col = m ? '#' + m[1].toLowerCase() : null; }
     const filled = stt === null ? !!mat : stt >= 1 && stt <= 3;
     slots.push({ index: i, label: nb > 1 ? (b + 1) + '-' + (k + 1) : String(k + 1), sku: null, material: filled && mat ? String(mat).slice(0, 30) : null,
-                 color: filled ? col : null, remain_pct: null, state: stt });
+                 color: filled ? col : null, remain_pct: null, state: stt, filled,
+                 unknown: filled && !mat });   // belegt, Material nicht erkannt (Nummer fehlt in der Filamentliste) → „nicht gemeldet“ + Zuordnen statt „leer“, wie U1 (04.12.2026)
   }
   const ttg = Array.from({ length: n }, (_, t) => { const m = slotNo(v['value_t' + t]); return m !== null && m >= 0 && m < n ? m : t; });
   const ll = slotNo(v.last_load_slot), loaded = slots.find(x => x.state === 2);
@@ -1314,7 +1329,7 @@ async function mrSync(p, force) {
     for (const x of u.slots) {
       const sl = slotRow(p.id, x.index);
       entry.slots.push({ slot_id: sl.id, index: x.index, label: x.label, material: x.material, color: x.color, sku: x.sku || null, remain_pct: x.remain_pct ?? null,
-                         spool_id: sl.spool_id, pending_g: Math.round(sl.pending_g || 0), locked: false, inuse: printing && u.cur === x.index });
+                         spool_id: sl.spool_id, pending_g: Math.round(sl.pending_g || 0), locked: false, inuse: printing && u.cur === x.index, unknown: !!x.unknown, ...(x.filled !== undefined ? { filled: x.filled } : {}) });
     }
     entry.boxes = u.boxes; entry.ttg_map = u.ttg;
   } else if ((L.lanes = afcLanes(st)).length) {
@@ -1665,6 +1680,11 @@ async function mrCamCands(p, mrPort) {
   for (const f of [base + '/webcam/?action=snapshot', base + ':8080/?action=snapshot']) cand.push({ kind: 'snap', url: f });
   return cand;
 }
+/** Elegoo SDCP: Kamera-Adresse aus der Antwort auf Cmd 386, sonst :3031/video. */
+function vuList(r, def) {
+  const vu = r && /^https?:\/\/[^\s]+$/i.test(String(r.VideoUrl || '')) ? String(r.VideoUrl) : r && /^[\w.-]+:\d+\//.test(String(r.VideoUrl || '')) ? 'http://' + r.VideoUrl : null;
+  return vu && vu !== def ? [{ kind: 'mjpeg', url: vu }, { kind: 'mjpeg', url: def }] : [{ kind: 'mjpeg', url: def }];
+}
 async function camSources(p, force) {
   const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
   if (kindOf(p) === 'sdcp') {
@@ -1682,9 +1702,11 @@ async function camSources(p, force) {
     }
     if (r && (+r.Ack === 1 || +r.Ack === 2)) { L.camWhy = +r.Ack === 1 ? 'busy' : 'none'; return []; }
     L.camWhy = null;
-    const vu = r && /^https?:\/\/[^\s]+$/i.test(String(r.VideoUrl || '')) ? String(r.VideoUrl) : r && /^[\w.-]+:\d+\//.test(String(r.VideoUrl || '')) ? 'http://' + r.VideoUrl : null;
-    return vu && vu !== def ? [{ kind: 'mjpeg', url: vu }, { kind: 'mjpeg', url: def }] : [{ kind: 'mjpeg', url: def }];
+    return vuList(r, def);
   }
+  L.camWhy = null;
+  // HTTP 429 und nichts geht: Kamerastrom ist schon offen (Hersteller-App, Slicer — Anycubic gkcam lässt nur wenige Zuschauer zu)
+  const busy429 = (ok, res) => { if (!ok.length && res.some(x => /=http429$/.test(x))) L.camWhy = 'busy'; };
   // Anycubic LAN: video startCapture → S1/Kobra 3 FLV unter :18088/flv, Kobra 4/X melden eine Adresse je Sitzung (/live/<token>)
   if (kindOf(p) === 'acl') {
     await acSend(p, 'video', 'stopCapture').catch(() => {});
@@ -1710,6 +1732,7 @@ async function camSources(p, force) {
     // S1/S1 Max im LAN-Modus ohne Bild, über Rinkhals geht es). Rückfall: Rinkhals' Moonraker auf demselben Drucker (7125)
     const { ok, res } = await camProbe([...rtsp, flv, ...await mrCamCands(p, acPort(p, 'mr', 7125))]);
     if (ok.length) return ok;
+    busy429(ok, res);
     // Nichts gefunden: fürs „Problem melden“ festhalten, was der Drucker auf startCapture gesagt hat (Kobra X im LAN-Modus ungeklärt)
     const S = ((await native('live_state', { key: acKey(p) }).catch(() => ({}))).state) || {}, V = S.video || {};
     // Adresse kam erst nach der ersten (leeren) Bestätigung? Während der Prüfung ist Zeit vergangen — jetzt noch einmal nachsehen
@@ -1792,7 +1815,10 @@ async function camSources(p, force) {
     ok = r2.ok; res = res.concat(r2.res);
     if (ok.length) await u1CamFresh(p, true);
   }
-  if (!ok.length) diag({ a: 'cam', p: kindOf(p), m: p.model || '', err: 'none', d: res.join(' ') });
+  busy429(ok, res);
+  if (!ok.length) diag({ a: 'cam', p: kindOf(p), m: p.model || '', err: L.camWhy === 'busy' ? 'busy' : 'none', d: res.join(' ') });
+  // belegt: nicht merken — schließt man die andere App, soll das nächste Öffnen gleich neu suchen (sonst 5 Minuten „keine Kamera“)
+  if (L.camWhy === 'busy') { L.cams = null; return ok; }
   L.cams = ok; L.camsAt = Date.now();
   return L.cams;
 }
@@ -1834,6 +1860,21 @@ async function u1Map(p, pairs) {
   if (!Array.isArray(now_) || want.some(([t, h]) => +now_[t] !== h)) bad('table ' + JSON.stringify(now_).slice(0, 60));
   diag({ a: 'u1_map', p: 'moonraker', m: p.model || '', err: '', d: want.map(([t, h]) => 'T' + t + '>' + h).join(' ') });
   return () => set(need.map(([t]) => [t, t < 4 ? t : 0])).catch(() => {});
+}
+/**
+ * Snapmaker U1: benutzte Köpfe vor dem Start setzen (04.12.2026, Meldung #33: „zwei Teile in zwei Farben, Flusskalibrierung an → nur ein Kopf
+ * wird kalibriert“). Die Firmware kalibriert, heizt vor, fädelt ein und entlädt am Ende nur die Köpfe in print_task_config.extruders_used
+ * (u1-klipper print_stats SM_PRINT_FLOW_CALIBRATE / SM_PRINT_PREEXTRUDE_FILAMENT). Über Moonraker /printer/print/start (SDCARD_PRINT_FILE ohne
+ * Metadaten) leitet sie die Liste aus dem Filamentverbrauch des letzten Auftrags mit Metadaten ab, Werkzeug für Werkzeug über die Kopftabelle —
+ * unsere Slices schreiben die Werkzeuge aber auf die gewählten Köpfe um (Kopf 1 + 4 → Liste 1 + 2). SET_PRINT_USED_EXTRUDERS EXTRUDERS=0,3
+ * (nur außerhalb eines Drucks) setzt sie richtig, nach dem Druck stellt die Firmware sie selbst zurück (reset_print_info).
+ * plan: [{slot, g}] — eigener Slice: Fach = Kopf; fertige Datei: Werkzeug → gewählter Kopf. Ohne Angabe bleibt alles wie bisher.
+ */
+async function u1Used(p, plan) {
+  const heads = [...new Set((plan || []).filter(x => x && (x.g == null || +x.g > 0)).map(x => +x.slot))].filter(h => Number.isInteger(h) && h >= 0 && h < 4).sort((a, b) => a - b);
+  if (!heads.length) return;
+  try { await mrPost(p, '/printer/gcode/script', { script: 'SET_PRINT_USED_EXTRUDERS EXTRUDERS=' + heads.join(',') }, 10000); diag({ a: 'u1_used', p: 'moonraker', m: p.model || '', err: '', d: heads.join(',') }); }
+  catch (e) { diag({ a: 'u1_used', p: 'moonraker', m: p.model || '', err: String(e.message || 'err').slice(0, 30), d: String(e.msg || '').slice(0, 120) }); }
 }
 async function u1Prefs(p, o) {
   const script = 'SET_PRINT_PREFERENCES BED_LEVEL=' + (o.level === false ? 0 : 1) + ' FLOW_CALIBRATE=' + (o.flow ? 1 : 0)
@@ -3308,6 +3349,19 @@ function diag(ev) {
   try { localStorage.setItem('amp_diag', JSON.stringify(DIAG)); } catch (er) {}
 }
 /** Eingetippte Adresse fürs Protokoll: nur die Art (https, ip/name) und der Port — nie die Adresse selbst. */
+/**
+ * Adresse von Hand einordnen (04.12.2026, Auswertung der Meldungen: hebräischer Text #44–46, Druckername statt IP #52, OctoEverywhere-Adresse #47 —
+ * alle bekamen nur „nicht gefunden“). 'not_addr' = keine Adresse (fremde Zeichen, Leerzeichen, kaputte IP), 'remote' = Fernzugang
+ * (OctoEverywhere, Obico, ngrok …; die App verbindet sich direkt im Heimnetz), 'name' = Rechnername (wird versucht), '' = IP-Adresse.
+ */
+const ADDR_REMOTE = /(^|\.)(octoeverywhere\.com|obico\.io|thespaghettidetective\.com|ngrok(-free)?\.(io|app|dev)|simplyprint\.io|polar3d\.com|3dprinteros\.com|bambulab\.com|crealitycloud\.com|anycubic\.com)$/i;
+function addrWhy(raw) {
+  const host = String(raw || '').trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/^[^@/]*@/, '').replace(/[/?#].*$/, '').replace(/:\d{1,5}$/, '');
+  if (!host || /[^A-Za-z0-9.\-_\[\]:]/.test(host)) return 'not_addr';
+  if (/^[\d.]+$/.test(host)) { const o = host.split('.'); return o.length === 4 && o.every(x => /^\d{1,3}$/.test(x) && +x <= 255) ? '' : 'not_addr'; }
+  if (host.includes(':')) return /^\[?[0-9a-f:]+\]?$/i.test(host) ? '' : 'not_addr';   // IPv6
+  return ADDR_REMOTE.test(host) ? 'remote' : 'name';
+}
 function diagHost(h) {
   const m = /^\s*(https?):\/\//i.exec(String(h || '')), rest = String(h || '').trim().replace(/^https?:\/\//i, '').replace(/[\/?#].*$/, ''), pt = /:(\d{1,5})$/.exec(rest);
   return [m ? m[1].toLowerCase() : '', !rest ? 'empty' : /^\d{1,3}(\.\d{1,3}){3}(:|$)/.test(rest) ? 'ip' : 'name', pt ? 'port ' + pt[1] : ''].filter(Boolean).join(' ');
@@ -3878,7 +3932,7 @@ const SEND = {
     if (!start) return fname;
     if (wake) { await mrWakeWait(p, wake); await busyChk(); }
     const unmap = isU1(p) && opts && opts.map ? await u1Map(p, opts.map) : null;
-    if (isU1(p)) await u1Prefs(p, opts || {});
+    if (isU1(p)) { await u1Used(p, plan); await u1Prefs(p, opts || {}); }
     try { await mrPost(p, '/printer/print/start?' + qs({ filename: fname }), {}, 20000); }
     catch (e) {
       // Moonraker antwortet nach großen Dateien manchmal spät (prüft sie erst) — der Druck läuft dann trotzdem (Kobra S1, 30 MB).
@@ -4414,6 +4468,11 @@ async function liveReady(p) {
  * also noch einmal geschickt werden. Alle anderen Fehler bleiben, wie sie sind (dort ist offen, ob der Drucker ihn bekam).
  * OrcaSlicer (ElegooLink.cpp) öffnet nach dem Upload ebenfalls eine frische Verbindung.
  */
+/** Zweiter Versuch beim Senden (printSend): nur Verbindungsfehler und „Datei noch nicht da“ — der Druck lief danach sicher nicht. */
+/** Bambu-Modellfamilie für „wo am Drucker“: a = P1/A1 (Einstellungen › WLAN), x = X1/H2/P2S (Einstellungen › Netzwerk), '' = unbekannt. */
+const bbFam = m => /\b(A1|P1[PS]?)\b/i.test(String(m || '')) ? 'a' : /\b(X1[CE]?|X2D?|H2[A-Z]?|P2S)\b/i.test(String(m || '')) ? 'x' : '';
+const SEND_AGAIN = /^(unreach|unreachable|refused|timeout|socketexception|illegalstateexception|ioexception|eofexception|sslexception|connectexception|http_404|http_50[234]|upload_0|upload_50[234])$/i;
+let SEND_AGAIN_MS = 3000;
 const liveGone = e => { const m = (e && e.data && e.data.msg) || (e && e.message); return m === 'not_connected' || m === 'not_registered'; };
 async function liveCmd(p, send, code = 'start_conn') {
   for (let k = 0; ; k++) {
@@ -4450,14 +4509,36 @@ async function printSend(inp, onProgress) {
   const lv = await liveReady(p);
   const keep = lv ? setInterval(() => { lv.open().catch(() => {}); }, 20000) : null;   // öffnet auch neu, falls sie inzwischen zu ist
   const t0 = Date.now();
-  let fname;
-  try { fname = await (SEND[kindOf(p)] || SEND.moonraker)(p, file, name, !!inp.start, inp.plan || (inp.meta && inp.meta.weights ? inp.meta.weights.map((g, t) => ({ slot: inp.map && inp.map[t] != null ? +inp.map[t] : t, tool: t, g })) : []),
+  let fname, again = '';
+  const sendOnce = () => (SEND[kindOf(p)] || SEND.moonraker)(p, file, name, !!inp.start, inp.plan || (inp.meta && inp.meta.weights ? inp.meta.weights.map((g, t) => ({ slot: inp.map && inp.map[t] != null ? +inp.map[t] : t, tool: t, g })) : []),
                                                         { level: typeof inp.level === 'boolean' ? inp.level : null, vib: inp.vib === true, flow: inp.flow === true, tl: inp.tl === true,
-                                                          map: inp.map && !inp.plan && inp.meta && inp.meta.weights ? inp.meta.weights.map((g, t) => [t, inp.map[t] != null ? +inp.map[t] : t]).filter(x => inp.meta.weights[x[0]] > 0) : null }); }
-  catch (e) { diag({ a: 'send', p: kindOf(p), m: p.model || '', err: e.code || e.message || 'error', d: String(e.detail || e.msg || (e.data && e.data.msg) || '').slice(0, 160) }); throw e; }   // #84: Sendefehler standen nicht im Protokoll; #25: Text des Android-Teils mit
+                                                          map: inp.map && !inp.plan && inp.meta && inp.meta.weights ? inp.meta.weights.map((g, t) => [t, inp.map[t] != null ? +inp.map[t] : t]).filter(x => inp.meta.weights[x[0]] > 0) : null });;
+  // Ein zweiter Versuch (04.12.2026, Auswertung amp_print_start: IllegalStateException, http_404, unreachable, timeout klappten beim zweiten
+  // Senden von Hand). Nur bei Fehlern, nach denen der Druck sicher nicht lief (Start-Zeitüberschreitung, besetzt, Code falsch … nie), und nur,
+  // wenn der Drucker danach erreichbar ist und NICHT druckt. Meldet der zweite Versuch „besetzt“, bleibt der erste Fehler (kein Doppelstart).
+  try {
+    try { fname = await sendOnce(); }
+    catch (e1) {
+      const c1 = String(e1.code || e1.message || '');
+      if (!SEND_AGAIN.test(c1)) throw e1;
+      diag({ a: 'send_again', p: kindOf(p), m: p.model || '', err: c1, d: String(e1.detail || e1.msg || '').slice(0, 120) });
+      await new Promise(z => setTimeout(z, SEND_AGAIN_MS));
+      const st = await syncOne(p, true).catch(() => null);
+      if (!st || !st.online || st.busy || st.stale) throw e1;
+      if (lv) await lv.open().catch(() => {});
+      try { fname = await sendOnce(); again = c1.toLowerCase(); }
+      catch (e2) { throw /busy/.test(String(e2.code || e2.message || '')) ? e1 : e2; }
+    }
+  }
+  catch (e) {
+    diag({ a: 'send', p: kindOf(p), m: p.model || '', err: e.code || e.message || 'error', d: String(e.detail || e.msg || (e.data && e.data.msg) || '').slice(0, 160) });
+    // Bambu ohne Entwicklermodus / schweigt (04.12.2026): Text sagt, wo es am Drucker steht (amp_bb_where_a/x); e.code bleibt für die Rückmeldung
+    if (kindOf(p) === 'bambu' && ['devmode', 'start_timeout_dev'].includes(e.message) && bbFam(p.model)) e.message += '_' + bbFam(p.model);
+    throw e;
+  }   // #84: Sendefehler standen nicht im Protokoll; #25: Text des Android-Teils mit
   finally { if (keep) clearInterval(keep); }
   if (img) await jtPut(p.id, fname || name, img).catch(() => {});
-  if (!inp.start) return { ok: true, started: false, file: fname };
+  if (!inp.start) return { ok: true, started: false, file: fname, again };
   // Abbuchen nach Plan: Werkzeug → Fach (ttg_map, sonst gleiche Nummer), ein Kopf → aktive Spule
   const md = inp.meta || { weights: [], colors: [], types: [] };
   const entry = L && L.entry;
@@ -4503,7 +4584,7 @@ async function printSend(inp, onProgress) {
   if (!early) db.jobs.push(j);
   if (L) { L.histAt = 0; }
   persist(true);
-  return { ok: true, started: true, job: j.id, file: fname };
+  return { ok: true, started: true, job: j.id, file: fname, again };
 }
 
 // ── Slicen über OrcaSlicer: Container „AllMyPrinters Slicer“ (10.11.2026) ──────────────
@@ -4769,7 +4850,7 @@ async function startReport(sj, p, res, plan, via, chkP, det) {
                    // Nur echte Codes (unreach, printer_busy, upload_404 …). Freitext von Node/Android kann eine Adresse enthalten
                    // („connect ECONNREFUSED 192.168.…“) → dann nur „other“
                    r: /^[A-Za-z0-9_]{1,40}$/.test(String(res || '')) ? String(res).toLowerCase() : 'other' };
-    if (det && body.r !== 'ok') body.det = String(det).slice(0, 120);   // 27.11.2026: technischer Grund (startDet, schon bereinigt)
+    if (det && (body.r !== 'ok' || /^again:[a-z0-9_]{1,40}$/.test(String(det)))) body.det = String(det).slice(0, 120);   // 27.11.2026: technischer Grund (startDet, schon bereinigt)
     // G-Code-Prüfung (ab 0.24.0): nur Regelname + Anzahl („tc_heat:48“), leer = unauffällig — nie etwas aus der Datei
     if (chkP) { const c = gchkStr(await Promise.race([chkP, new Promise(z => setTimeout(() => z({ skip: 'time' }), GCHK_MS + 5000))]).catch(() => null)); if (c !== null) body.chk = c; }
     // Nebenbei, ohne Warten und ohne Fehlermeldung: Drucken darf daran nie hängen
@@ -4809,7 +4890,7 @@ async function sliceSend(inp) {
     sj[inp.job] = { ...(sj[inp.job] || {}), [inp.start ? 'sent' : 'uploaded']: now() };
     if (inp.start && (sj[inp.job].lib || sj[inp.job].plate)) libLink([].concat(sj[inp.job].lib || [], sj[inp.job].plate || []), r.started ? r.job : null, p.name);
     persist();
-    if (inp.start) startReport(sj[inp.job], p, r.started ? 'ok' : 'not_started', j.plan, via, pin._chk);
+    if (inp.start) startReport(sj[inp.job], p, r.started ? 'ok' : 'not_started', j.plan, via, pin._chk, r.again ? 'again:' + r.again : null);
     return { ok: true, pending: false, kept: null, started: r.started };
   } catch (e) {
     if (e.message === 'plate_check') return { error: 'plate_check', img: e.img || null };   // Platte nicht leer? → Oberfläche fragt nach
@@ -4817,7 +4898,8 @@ async function sliceSend(inp) {
     // „unreach“ roh im Satz verstand niemand (09.11.2026) → vorhandener Text „Nicht erreichbar unter <Adresse> …“
     // (app.js ist eine eigene Funktion — dessen t() gibt es hier nicht; die Texte liegen in window.FM.S)
     const ur = window.FM && FM.S && FM.S.amp_unreach;
-    const tx = window.FM && FM.S && FM.S['amp_send_' + e.message];
+    const bw = /^(devmode|start_timeout_dev)_([ax])$/.exec(e.message || '');
+    const tx = window.FM && FM.S && (bw ? FM.S['amp_send_' + bw[1]] && FM.S['amp_send_' + bw[1]] + ' ' + (FM.S['amp_bb_where_' + bw[2]] || '') : FM.S['amp_send_' + e.message]);
     const detail = e.message === 'unreach' && ur ? ur.split('{h}').join(p.host) : tx || e.msg || e.message;
     return { error: e.message === 'printer_busy' ? 'busy' : 'send', detail };
   } finally { native('fileDrop', { token: dl.token }).catch(() => {}); if (full) native('fileDrop', { token: full.token }).catch(() => {}); }
@@ -6087,7 +6169,8 @@ const A = {
   async amp_cam(inp) {
     const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
     if (p.kind === 'cloud') return { sources: [] };
-    return { sources: await camSources(p, !!inp.force) };
+    const sources = await camSources(p, !!inp.force);
+    return { sources, why: (live[p.id] || {}).camWhy || null };   // 'busy' = Kamera belegt (Elegoo Ack 1, HTTP 429), Oberfläche sagt es (04.12.2026)
   },
   /** WebRTC-Angebot an den Creality-Drucker (POST …/call/webrtc_local, Inhalt base64 von {"type":"offer","sdp",[token]}), Antwort ebenso. */
   async amp_webrtc(inp) {
@@ -6189,6 +6272,8 @@ const A = {
     return { hosts: list, net: n, blocked: r.blocked || '', win: r.os === 'win32' };
   },
   async amp_probe(inp) {
+    const why = addrWhy(inp.host);
+    if (why === 'not_addr' || why === 'remote') return { found: null, why };
     let [host, port] = String(inp.host || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '').split(':');
     if (!host) fail('host');
     // Anycubic LAN-Modus: :18910/info (von Hand „IP:18910“ auch bei Rinkhals-Druckern)
@@ -6220,7 +6305,7 @@ const A = {
     if (!port || +port === 8883) { const o = await native('tcpcheck', { host, port: 8883 }).catch(() => ({})); if (NET_BLOCKED.includes(o.code)) return { found: null, blocked: o.code, win: o.os === 'win32' }; if (o.open) return { found: { host, port: 8883, kind: 'bambu', name: 'Bambu Lab', model: null, need_code: true } }; }
     // nichts gefunden: verweigert das Betriebssystem die Verbindung? (dann liegt es nicht an der Adresse)
     const o = await native('tcpcheck', { host, port: +port || 80, timeout: 2000 }).catch(() => ({}));
-    return NET_BLOCKED.includes(o.code) ? { found: null, blocked: o.code, win: o.os === 'win32' } : { found: null };
+    return NET_BLOCKED.includes(o.code) ? { found: null, blocked: o.code, win: o.os === 'win32' } : { found: null, why: why === 'name' ? 'name' : '' };
   },
   // ── Hersteller-Konten (nur im Agenten, nur lesend; 19.11.2026) ──
   async cloud_list() {
@@ -6409,7 +6494,7 @@ const A = {
     let r;
     try { r = await printSend(inp, inp._progress); }
     catch (e) { if (inp.start && e.message !== 'plate_check') startReport(null, p, e.code || e.message, plan, 'file', inp._chk, startDet(e)); throw e; }
-    if (inp.start) startReport(null, p, r && r.started ? 'ok' : 'not_started', plan, 'file', inp._chk);
+    if (inp.start) startReport(null, p, r && r.started ? 'ok' : 'not_started', plan, 'file', inp._chk, r && r.again ? 'again:' + r.again : null);
     if (inp.lib && r && r.started) { libLink(inp.lib, r.job, (db.printers.find(x => x.id === inp.printer) || {}).name); persist(); }
     return r;
   },
@@ -6523,7 +6608,7 @@ const REPORT = (() => { try { return localStorage.getItem('amp_report_url') || '
 /** Angaben für „Problem melden“: je Häkchen ein Teil. Drucker ohne Adresse/Zugang, nur Treiber, Modell, Firmware, Stand. */
 async function diagReport(inc, pid) {
   const out = {};
-  if (inc.app) { let i = {}; try { i = await native('info', {}); } catch (e) {} out.app = { version: i.version || '', agent: !!i.agent, android_sdk: i.sdk || null, phone: i.model || '', printers: db.printers.length, spools: db.spools.filter(s => !s.archived_at).length }; }
+  if (inc.app) { let i = {}; try { i = await native('info', {}); } catch (e) {} out.app = { version: i.version || '', agent: !!i.agent, android_sdk: i.sdk || null, webview: i.agent ? null : webviewVer() || null, phone: i.model || '', printers: db.printers.length, spools: db.spools.filter(s => !s.archived_at).length }; }
   if (inc.printer) {
     out.printers = db.printers.filter(p => !pid || p.id === pid).map(p => {
       const e = (live[p.id] || {}).good || (live[p.id] || {}).entry || {};
@@ -6572,7 +6657,7 @@ async function api(a, body, params) {
   if (!['amp_scan', 'amp_probe', 'amp_add', 'amp_print', 'printer_cmd', 'amp_octo_request', 'amp_octo_poll'].includes(a)) return f(inp);
   try {
     const r = await f(inp);
-    if (a === 'amp_probe') diag({ a, err: r.found ? '' : 'not_found', p: r.found ? r.found.kind : '', m: r.found ? r.found.model || '' : '', d: diagHost(inp.host) });
+    if (a === 'amp_probe') diag({ a, err: r.found ? '' : r.why ? 'not_found_' + r.why : 'not_found', p: r.found ? r.found.kind : '', m: r.found ? r.found.model || '' : '', d: diagHost(inp.host) });
     if (a === 'amp_scan') diag({ a, err: '', d: (r.hosts || []).length + ' found' + (r.net && r.net.ip ? '' : ', no wifi') });
     if (a === 'amp_add') diag({ a, err: '', p: (inp.found || {}).kind || '' });
     return r;
@@ -6604,6 +6689,17 @@ const aplBytes = s => {
   s = String(s || '').replace(/-/g, '+').replace(/_/g, '/'); s += '='.repeat((4 - s.length % 4) % 4);
   const r = atob(s), o = new Uint8Array(r.length); for (let i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o;
 };
+/** Chrome-/WebView-Hauptversion aus dem User-Agent ('' = unbekannt, z. B. iOS) — fürs Protokoll (04.12.2026). */
+const webviewVer = () => { try { const m = /(?:Chrome|CriOS)\/(\d+)/.exec(navigator.userAgent || ''); return m ? m[1] : ''; } catch (e) { return ''; } };
+let aplNaclP = null;
+function aplNacl() {
+  if (window.nacl && window.nacl.sign && window.nacl.sign.detached) return Promise.resolve(window.nacl);
+  return aplNaclP || (aplNaclP = new Promise((ok, no) => {
+    const sc = document.createElement('script'); sc.src = 'vendor/nacl.min.js';
+    sc.onload = () => window.nacl && window.nacl.sign ? ok(window.nacl) : no(new Error('nacl_missing'));
+    sc.onerror = () => no(new Error('nacl_load')); document.head.appendChild(sc);
+  }).catch(e => { aplNaclP = null; throw e; }));
+}
 let apl = null, aplAt = 0, aplErr = '', aplKey = null, aplNoEd = false, aplHash = null, aplVer = '', aplPlat = 'android', aplSig = '', aplBusy = null, aplReady = null;
 function aplId() {
   let id = lsGet('amp_pid');
@@ -6626,10 +6722,14 @@ async function aplCheck(tok) {
   if (!p || p.v !== 1 || p.k !== 'app' || p.h !== (await aplH()).slice(0, 32) || !p.f || typeof p.f !== 'object' || !(+p.iat > 0)) return null;
   if (!aplKey && !aplNoEd) {
     try { aplKey = await crypto.subtle.importKey('raw', aplBytes(APL_PUB), { name: 'Ed25519' }, false, ['verify']); }
-    catch (e) { aplNoEd = true; diag({ a: 'plan', err: 'no_ed25519', d: String((e && e.name) || '') }); }
+    catch (e) { aplNoEd = true; diag({ a: 'plan', err: 'no_ed25519', d: String((e && e.name) || '') + ' wv ' + webviewVer() }); }
   }
-  if (aplKey && !(await crypto.subtle.verify({ name: 'Ed25519' }, aplKey, aplBytes(s), new TextEncoder().encode(b)).catch(() => false))) return null;
-  return p;
+  if (aplKey) return (await crypto.subtle.verify({ name: 'Ed25519' }, aplKey, aplBytes(s), new TextEncoder().encode(b)).catch(() => false)) ? p : null;
+  // Ohne Ed25519 in der WebView (Android System WebView vor Chrome 137, Meldung #52; 04.12.2026): bis 0.24.25 wurde der Plan dann UNGEPRÜFT
+  // übernommen. Jetzt prüft TweetNaCl (gemeinfrei, vendor/nacl.min.js, erst bei Bedarf geladen) dieselbe Signatur. Lädt es nicht → verworfen
+  // (= kein Plan, alles frei wie in der Beta — nie gesperrt wegen einer alten WebView).
+  let n = null; try { n = await aplNacl(); } catch (e) { diag({ a: 'plan', err: 'no_nacl', d: String((e && e.message) || '') }); return null; }
+  try { return n.sign.detached.verify(new TextEncoder().encode(b), aplBytes(s), aplBytes(APL_PUB)) ? p : null; } catch (e) { return null; }
 }
 const aplNum = v => String(v || '').split(/[.-]/).slice(0, 3).map(n => parseInt(n, 10) || 0);
 const aplVerLt = (a, b) => { const x = aplNum(a), y = aplNum(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]; return false; };
