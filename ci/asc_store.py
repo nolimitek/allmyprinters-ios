@@ -120,6 +120,14 @@ def inspect():
                     'encryption': b['attributes'].get('usesNonExemptEncryption'),
                     'version': pre.get(((b.get('relationships') or {}).get('preReleaseVersion') or {}).get('data', {}).get('id'))}
                    for b in j.get('data', [])] if st == 200 else [st, etext(j)]
+    # TestFlight-Stand (08.12.2026, nach Apples Sperrankündigung): je Build interner/externer Stand, Testgruppen ohne Tester-Daten
+    if isinstance(R['builds'], list):
+        for x in R['builds'][:4]:
+            st2, d2 = req('GET', f"/builds/{x['id']}/buildBetaDetail")
+            x['beta'] = {k: (d2.get('data') or {}).get('attributes', {}).get(k) for k in ('internalBuildState', 'externalBuildState', 'autoNotifyEnabled')} if st2 == 200 else [st2, etext(d2)]
+    st, j = req('GET', f'/apps/{APP_ID}/betaGroups')
+    R['betaGroups'] = [{'name': g['attributes'].get('name'), 'internal': g['attributes'].get('isInternalGroup'), 'publicLink': g['attributes'].get('publicLinkEnabled')}
+                       for g in j.get('data', [])] if st == 200 else [st, etext(j)]
     st, j = req('GET', f'/apps/{APP_ID}/appPriceSchedule')
     R['priceSchedule'] = [st, j.get('data', {}).get('id') if st == 200 else etext(j)]
     if st == 200:
