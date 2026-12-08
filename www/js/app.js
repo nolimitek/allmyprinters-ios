@@ -3870,6 +3870,7 @@ async function viewPrint() {
     $('#pqaddw').hidden = $('#pqaddbtn').hidden = !!r.reprint || !!r.sent; $('#pqaddbtn').disabled = false;
     $('#pconfirm').checked = false; $('#pconfirm').disabled = false; $('#psendbtn').disabled = true; $('#psendstatus').hidden = true;
     $('#pprev').hidden = false; $('#psend').hidden = !!r.sent;
+    if (typeof ampSliceWire === 'function') ampSliceWire(ps.job, r);
     $('#puploadbtn').hidden = !r.upload_only; $('#puploadbtn').disabled = false;
     if (ps.viewer) ps.viewer.load('api.php?a=print_preview&job=' + encodeURIComponent(ps.job));
     $('#pprev').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -5230,6 +5231,7 @@ function route() {
   const o = h.match(/^pc_(anycubic|bambu|creality)=(.+)$/);
   if (o) return { v: 'printers', sub: 'connect', fill: [o[1], o[2]] };
   if (h === 'cams') return { v: 'printers', sub: 'cams' };
+  if (h === 'pqueue') return { v: 'printers', sub: 'pqueue' };
   if (h === 'locations') return { v: 'locations', tab: 'spools' };
   if (h === 'catalog') return { v: 'catalog', tab: 'spools' };
   if (h === 'print') return { v: 'print', tab: 'print' };
@@ -5309,6 +5311,7 @@ async function render() {
     else if (r.v === 'printers' && r.sub === 'maint') await viewMaint();
     else if (r.v === 'printers' && r.sub === 'queue') await viewQueue();
     else if (r.v === 'printers' && r.sub === 'cams') await viewCams();
+    else if (r.v === 'printers' && r.sub === 'pqueue') await viewPQueue();
     else if (r.v === 'printers' && r.sub === 'library') await viewLib(r.file);
     else if (r.v === 'printers' && r.sub === 'orders') await viewOrders(r.order);
     else if (r.v === 'print') await viewPrint();
@@ -5516,7 +5519,7 @@ function addDialog(d) {
   const msg = (h, err) => { $('#faddmsg').innerHTML = `<div class="note${err ? ' warn-note' : ''}">${h}</div>`; };
   const errTxt = m => esc(m === 'exists' ? t('amp_exists') : m === 'clients' ? t('amp_cc_clients') : m === 'lan' ? t(kind === 'acl' ? 'amp_ac_lan' : 'amp_ff_lan') : m === 'acl_old' ? t('amp_ac_old')
     : m === 'login' ? t(kind === 'prusalink' ? 'amp_pl_wrong' : kind === 'bambu' ? 'amp_bb_wrong' : kind === 'cc2' ? 'amp_cc_wrong' : kind === 'flashforge' ? 'amp_ff_wrong' : kind === 'moonraker' ? 'amp_mr_wrong' : 'amp_op_wrong')
-    : m === 'serial' ? t('amp_bb_need_serial') : m === 'unreach' ? t('amp_unreach', { h: d.host }) : m === 'plan' ? t('err_plan') : t('err_generic'));
+    : m === 'serial' ? t('amp_bb_need_serial') : m === 'unreach' ? t('amp_unreach', { h: d.host }) : m === 'plan' ? t('amp_pro_h', { f: ampProName('printers', ampPlanS()) }) : t('err_generic'));
   $('#fadd').onsubmit = async e => {
     e.preventDefault();
     const f = new FormData(e.target), btn = e.target.querySelector('.btn.pri'); btn.disabled = true;
@@ -5694,8 +5697,12 @@ async function viewConnect() {
       const d = await api('amp_probe', { host });
       if (d.found) draw(el, [{ ...d.found, added: false }]);
       else if (d.blocked) el.innerHTML = ampBlockedNote(host.replace(/^https?:\/\//, '').split(/[/:]/)[0], d.win, d.blocked);
-      // Eingabe ist keine Adresse / Fernzugang / Name nicht erreicht (04.12.2026, Meldungen #44–47, #52) → sagen, was gebraucht wird
-      else el.innerHTML = `<div class="note warn-note">${esc(t({ not_addr: 'amp_addr_not', remote: 'amp_addr_remote', name: 'amp_addr_name' }[d.why] || 'amp_not_found'))}${ampHelpLinks('')}</div>`;
+      // Eingabe ist keine Adresse / Fernzugang / Name nicht erreicht (04.12.2026, Meldungen #44–47, #52) → sagen, was gebraucht wird;
+      // IP ohne Drucker (05.12.2026, #54): antwortet dort gar nichts (falsche IP, anderes Netz) oder ein Gerät ohne Druckerzugang (LAN-Modus aus)?
+      else {
+        const ios = d.why === 'quiet' && await ampIsIOS();
+        el.innerHTML = `<div class="note warn-note">${esc(t({ not_addr: 'amp_addr_not', remote: 'amp_addr_remote', name: 'amp_addr_name', quiet: 'amp_nf_quiet', device: 'amp_nf_device' }[d.why] || 'amp_not_found'))}${ios ? `<p>${esc(t('amp_scan_ios'))}</p>` : ''}${ampHelpLinks('')}</div>`;
+      }
     } catch (er) { el.innerHTML = `<div class="note warn-note">${esc(t('amp_not_found'))}${ampHelpLinks('')}</div>`; }
     btn.disabled = false;
   };
@@ -5816,7 +5823,10 @@ async function viewGcode() {
   }
   if (g_ !== navGen) return;
   const ps = ((pv.data && pv.data.connections) || []).flatMap(c => c.printers);
-  if (pr.wantPrn) { const w = ps.find(x => String(x.id) === String(pr.wantPrn)); if (w && w.online && !w.busy) pr.printer = w.id; pr.wantPrn = null; }
+  // „Später starten“ / „In die Warteschlange“ (Pro, Agent): Drucker darf gerade drucken oder aus sein – geprüft wird zur Startzeit (07.12.2026)
+  const relax = !!(AMP.agent && AMP.remote && ((pr.sch && await ampFeat('sched')) || (pr.q && await ampFeat('queue'))));
+  if (g_ !== navGen) return;
+  if (pr.wantPrn) { const w = ps.find(x => String(x.id) === String(pr.wantPrn)); if (w && (relax || (w.online && !w.busy))) pr.printer = w.id; pr.wantPrn = null; }
   if (pr.mapFor && !pr.mapFor.startsWith(pr.file.token + '|')) pr.map = pr.mapFor = null;   // andere Datei
   if (!pr.printer || !ps.some(p => p.id === pr.printer)) {
     const want = pv.printKey ? pv.printKey.split(':').pop() : null;
@@ -5837,7 +5847,7 @@ async function viewGcode() {
     h += `<div class="empty"><b>${esc(t('amp_no_printers'))}</b><br><br><a class="btn pri" href="#connect">${esc(t('pr_tab_connect'))}</a></div>`;
   } else {
     const wake = x => !x.online && !!(x.pwr && x.pwr.wake);   // Stromschalter (#64): Senden schaltet ein und wartet auf Klipper
-    const opt = x => `<option value="${esc(x.id)}"${x.id === pr.printer ? ' selected' : ''}${(!x.online && !wake(x)) || x.busy ? ' disabled' : ''}>${esc(x.name)}${wake(x) ? ' · ' + t('amp_pwr_opt') : !x.online ? ' · ' + t('amp_offline') : x.busy ? ' · ' + t('amp_busy') : ''}</option>`;
+    const opt = x => `<option value="${esc(x.id)}"${x.id === pr.printer ? ' selected' : ''}${!relax && ((!x.online && !wake(x)) || x.busy) ? ' disabled' : ''}>${esc(x.name)}${wake(x) ? ' · ' + t('amp_pwr_opt') : !x.online ? ' · ' + t('amp_offline') : x.busy ? ' · ' + t('amp_busy') : ''}</option>`;
     h += `<section class="card amp-card"><label class="fld"><span>${esc(t('amp_printer_lbl'))}</span><select class="in" id="pprn">${ps.map(opt).join('')}</select></label>`;
     if (p && ws.length) {
       const single = !p.slots.length || p.slots.every(s => s.single);
@@ -5866,7 +5876,7 @@ async function viewGcode() {
       if (g_ !== navGen) return;
       if (sh.length) h += `<div class="note warn-note amp-short">${sh.map(x => esc(t('pf_short', { slot: tf('pc_slot_n', x.slot), need: nf.format(x.need), left: nf.format(x.left), spool: x.spool }))).join('<br>')}</div>`;
     }
-    const can = p && (p.online || wake(p)) && !p.busy && !pr.busy && !pr.err;
+    const can = p && (relax || ((p.online || wake(p)) && !p.busy)) && !pr.busy && !pr.err;
     // Bett vor dem Druck nivellieren (17.11.2026, Wunsch YvonneOliver Community #39): Anycubic LAN, seit 21.11.2026 auch Elegoo CC2 (p.lvl),
     // Wahl je Drucker wie in der Druckansicht (psd_level_<key>)
     if (p && (p.lvl || (p.agent && p.agent.backend === 'anycubic'))) {
@@ -5880,6 +5890,7 @@ async function viewGcode() {
     // Bambu: Entwicklermodus aus / kein USB-Stick schon vor dem Senden sagen (29.11.2026) — nur Hinweis, gesperrt wird nicht
     if (p && p.amp_devmode === false && p.agent && p.agent.backend === 'bambu') h += `<div class="note warn-note amp-bbn">${esc(t('amp_bb_devmode'))}</div>`;
     if (p && p.amp_nosd) h += `<div class="note warn-note amp-bbn">${esc(t('amp_bb_nosd'))}</div>`;
+    if (AMP.agent && AMP.remote) h += ampSchHtml() + ampQHtml();   // „Später starten“ (Pro „sched“) + „In die Warteschlange“ (Pro „queue“), 07.12.2026
     h += `<div id="pprog"></div><div class="amp-acts"><button type="button" class="btn pri" id="pgo"${can ? '' : ' disabled'}>${esc(t('amp_start_btn'))}</button>
         <button type="button" class="btn" id="pup"${can ? '' : ' disabled'}>${esc(t('amp_upload_only'))}</button></div></section>`;
   }
@@ -5924,6 +5935,13 @@ async function viewGcode() {
   const go = $('#pgo'), up = $('#pup');
   if (go) go.onclick = () => send(true);
   if (up) up.onclick = () => send(false);
+  if (AMP.agent && AMP.remote) ampSchWire(md, () => send(true));
+  if (AMP.agent && AMP.remote) ampQWire(md, ps, () => send(true));
+  // Häkchen gewechselt und ein Drucker ist belegt/aus → neu zeichnen (wählbar ja/nein, Knopf frei ja/nein)
+  if (AMP.agent && AMP.remote && ps.some(x => x.busy || (!x.online && !(x.pwr && x.pwr.wake)))) {
+    const m0 = !!(pr.sch || pr.q); let reT = 0;
+    ['#pschon', '#pqon'].forEach(sl => { const c = $(sl); if (c) c.addEventListener('change', () => { clearTimeout(reT); reT = setTimeout(() => { if (!!(pr.sch || pr.q) !== m0 && location.hash === '#gcode') viewGcode(); }, 40); }); });
+  }
 }
 
 // ── Einstellungen ──────────────────────────────────────────────────────────
@@ -5994,6 +6012,7 @@ async function viewSettings(group) {
         <div id="sslcmsg" class="amp-pf-msg">${slc.mode === 'own' ? `<p class="hint">${esc(t('amp_slc_using', { u: slc.url }))}</p>` : ''}</div>
         <p class="hint">${esc(t('amp_slc_howto'))} <a href="https://allmyprinters.com/${['de', 'en', 'fr', 'es', 'it', 'nl'].includes(LANG) ? LANG : 'en'}/slicer/install/" target="_blank" rel="noopener">allmyprinters.com/slicer/install</a></p>
       </div></section>
+    ${AMP.agent && AMP.remote ? '<section class="card amp-card amp-oct" id="soct"></section>' : ''}
     <section class="card amp-card amp-costs"><h2>${esc(t('cost_h'))}</h2><p class="hint">${esc(t('cost_lead'))}</p><div id="scosts"></div></section>`],
     ['spools', `
     <section class="card amp-card amp-lowset"><h2>${esc(t('amp_low_h'))}</h2><p class="hint">${esc(t('amp_low_p'))}</p><div id="slow"></div></section>
@@ -6002,6 +6021,7 @@ async function viewSettings(group) {
       <label class="chk row"><input type="checkbox" id="sspush"> ${esc(t('amp_spush_on'))}</label></section>`],
     ['alerts', `
     ${window.AMPNative || AMP.agent ? '<section class="card amp-card amp-notif" id="snotif"></section>' : ''}
+    ${AMP.agent && AMP.remote ? '<section class="card amp-card amp-ntc" id="sntc"></section>' : ''}
     <section class="card amp-card amp-watch" id="swatch"></section>`],
     ['agent', `
     ${window.AMPNative && !AMP.agent ? '<section class="card amp-card amp-agentc" id="sagent"></section>' : ''}
@@ -6024,6 +6044,8 @@ async function viewSettings(group) {
   if (AMP.remote) ampRemoteDraw();
   if (AMP.agent && AMP.remote) ampPwDraw();
   if (AMP.agent && AMP.remote) ampHaDraw();
+  if (AMP.agent && AMP.remote) ampOctDraw();
+  if (AMP.agent && AMP.remote) ampNtcDraw();
   if (AMP.agent && AMP.remote) ampPlanDraw();
   ampNotifDraw();
   ampWatchDraw();
@@ -6168,6 +6190,7 @@ async function ampWatchDraw() {
     return;
   }
   let w;
+  await ampFeat('plate');   // Plan (Code, „Pro holen“) für die Hinweise
   try { w = await AMP.remote('watch_get'); } catch (e) { box.innerHTML = head + `<div class="note warn-note">${esc(t('amp_w_old'))}</div>`; return; }
   if (!$('#swatch')) return;
   const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? t('amp_w_now') : m < 120 ? t('amp_w_min', { n: m }) : t('amp_w_hours', { n: Math.round(m / 60) }); };
@@ -6177,7 +6200,7 @@ async function ampWatchDraw() {
   let h = head;
   // Platte leer
   h += `<h3>${esc(t('amp_w_plate_h'))}</h3>`;
-  if (!plan.plate) h += `<div class="note">${esc(t('amp_w_plan'))}</div>`;
+  if (!plan.plate) h += ampProNote('plate');
   else {
     h += `<label class="chk row"><input type="checkbox" id="swplate"${w.plate.on ? ' checked' : ''}> ${esc(t('amp_w_plate_on'))}</label><p class="hint">${esc(t('amp_w_plate_p'))}</p>`;
     h += `<div class="amp-w-pr">` + w.printers.map(p => `<div class="amp-w-row" data-pid="${esc(p.id)}">
@@ -6188,7 +6211,7 @@ async function ampWatchDraw() {
   }
   // Fehldruck-Erkennung
   h += `<h3>${esc(t('amp_w_ai_h'))}</h3>`;
-  if (!plan.ai) h += `<div class="note">${esc(t('amp_w_plan'))}</div>`;
+  if (!plan.ai) h += ampProNote('ai');
   else {
     const st = w.ai.on ? (w.ai.ok ? `<div class="note ok-note">${esc(t('amp_w_ai_ok'))}</div>` : w.ai.ok === false ? `<div class="note warn-note">${esc(t('amp_w_ai_down', { u: w.ai.url || w.ai.def }))}. ${esc(t('amp_w_ai_down2'))}</div>` : '') : '';
     // Einrichten: Link auf Schritt 6 der Installationsanleitung (#ki) — dort steht der Befehl je System (17.11.2026: der Compose-Befehl
@@ -6221,7 +6244,7 @@ async function ampWatchDraw() {
   box.querySelectorAll('[data-wref]').forEach(b => b.onclick = async () => {
     if (!confirm(t('amp_w_ref_ask'))) return;
     b.disabled = true; b.textContent = t('amp_w_busy');
-    try { await AMP.remote('watch_ref', { printer: b.dataset.wref }); toast(t('amp_w_ref_done')); } catch (e) { toast(e.message === 'plan' ? t('amp_w_plan') : t('amp_w_cam_err')); }
+    try { await AMP.remote('watch_ref', { printer: b.dataset.wref }); toast(t('amp_w_ref_done')); } catch (e) { if (e.message === 'plan') ampPlanDeny('plate'); else toast(t('amp_w_cam_err')); }
     ampWatchDraw();
   });
   box.querySelectorAll('[data-wchk]').forEach(b => b.onclick = async () => {
@@ -6237,6 +6260,7 @@ async function ampNotifDraw() {
   let news = null, push = null;
   if (app) { try { news = await AMP.native('news', { op: 'state', lang: LANG }); } catch (e) { news = { err: e }; } }
   if (agentApp) { try { push = await AMP.remote('push_get'); } catch (e) { push = { err: e }; } }
+  const pushOff = agentApp && !(await ampFeat('push'));   // gehört zu Pro (06.12.2026)
   if (!$('#snotif')) return;
   const L2 = ['de', 'en', 'fr', 'es', 'it', 'nl'].includes(LANG) ? LANG : 'en';
   let h = `<h2>${esc(t('amp_nt_h'))}</h2>`;
@@ -6250,6 +6274,7 @@ async function ampNotifDraw() {
   h += `<h3>${esc(t('amp_nt_print_h'))}</h3>`;
   if (!app) h += `<p class="hint">${esc(t('amp_nt_browser'))}</p>`;
   else if (!agentApp) h += `<p class="hint">${esc(t('amp_nt_need_agent'))}</p><p class="hint"><a href="https://allmyprinters.com/${L2}/agent/" target="_blank" rel="noopener">${esc(t('amp_nt_agent_link'))}</a></p>`;
+  else if (pushOff) h += ampProNote('push');
   else if (push.err) h += `<div class="note warn-note">${esc(ampNtErr(push.err))}</div>`;
   else if (!push.avail) h += `<div class="note">${esc(t('amp_nt_err_off'))}</div>`;
   else {
@@ -6373,7 +6398,7 @@ AMP.on('resume', () => ampNewsDot());
 
 // ── Abo-Weichen (nur Agent, 16.11.2026): Plan anzeigen, Abo-Funktionen nennen, Sperrseite, wenn der Agent selbst abopflichtig ist ──
 // Was kostenlos ist, entscheidet allmyprinters.com (Admin → Abo); der Agent prüft den signierten Plan (agent/src/plan.js).
-const PLAN_F = ['pair', 'remote', 'push', 'camera', 'ha', 'library', 'print', 'models', 'spoolman', 'stats', 'plate', 'ai', 'plates', 'editor'];   // plate/ai: Überwachung, plates: Platten (18.11.2026), editor: Platte bearbeiten (19.11.2026)
+const PLAN_F = ['pair', 'remote', 'push', 'camera', 'ha', 'library', 'print', 'models', 'spoolman', 'stats', 'plate', 'ai', 'plates', 'editor', 'slicer', 'notify', 'sched', 'queue'];   // plate/ai: Überwachung, plates: Platten (18.11.2026), editor: Platte bearbeiten (19.11.2026)
 async function ampPlanDraw() {
   const box = $('#splan'); if (!box) return;
   let s; try { s = await AMP.remote('plan_status'); } catch (e) { box.hidden = true; return; }
@@ -6381,11 +6406,15 @@ async function ampPlanDraw() {
   const head = s.src === 'offline' ? t('amp_plan_offline') : s.plan === 'beta' ? t('amp_plan_beta')
     : s.plan === 'pro' ? (s.until ? t('amp_plan_pro_until', { d: day(s.until) }) : t('amp_plan_pro')) : t('amp_plan_free');
   const locked = PLAN_F.filter(k => s.f && s.f[k] === false);
+  // Konto-Abo (06.12.2026): Link zu allmyprinters.com/xx/pro/ nur im Browser/Home Assistant – die Handy-App zeigt nie Preis oder Kauf (Store-Regeln)
+  const pl = ['de', 'en', 'fr', 'es', 'it', 'nl'].includes(LANG) ? LANG : 'en';
+  const shop = !window.AMPNative && (s.shop === 'buy' || s.shop === 'manage') && /^[0-9A-F]{8}$/.test(s.code || '')
+    ? `<a class="btn sm${s.shop === 'buy' ? ' pri' : ''}" href="https://allmyprinters.com/${pl}/pro/${s.shop === 'manage' ? 'account/' : ''}?c=${s.code}" target="_blank" rel="noopener">${esc(t(s.shop === 'buy' ? 'amp_plan_buy' : 'amp_plan_manage'))}</a>` : '';
   box.innerHTML = `<h2>${esc(t('amp_plan_h'))}</h2><p class="amp-plan-st">${esc(head)}</p>
     ${locked.length ? `<p class="hint">${esc(t('amp_plan_locked'))}</p><ul class="amp-plan-l">${locked.map(k => `<li>${esc(t('amp_plan_f_' + k))}</li>`).join('')}</ul>` : ''}
     ${s.printers != null ? `<p class="hint">${esc(t('amp_plan_printers', { n: s.printers }))}</p>` : ''}
     <p class="hint">${esc(t('amp_plan_code', { c: s.code }))}${s.checked ? ' · ' + esc(t('amp_plan_checked', { d: new Date(s.checked).toLocaleString(LANG, { dateStyle: 'short', timeStyle: 'short', ...HC }) })) : ''}</p>
-    <div class="amp-acts"><button type="button" class="btn sm" id="splanre">${esc(t('amp_plan_refresh'))}</button></div>`;
+    <div class="amp-acts"><button type="button" class="btn sm" id="splanre">${esc(t('amp_plan_refresh'))}</button>${shop}</div>`;
   $('#splanre').onclick = async () => { try { await AMP.remote('plan_refresh'); } catch (e) { fail(e); } ampPlanDraw(); };
 }
 /** Ohne Abo, wenn „Agent überhaupt“ abopflichtig ist: Sperrseite mit Sicherung (die Daten bleiben erreichbar). */
@@ -6395,7 +6424,7 @@ async function ampPlanLock() {
   const d = document.createElement('div');
   d.id = 'amp-plan-lock'; d.className = 'amp-plan-lock'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
   d.innerHTML = `<div class="amp-plan-lockc"><h2>${esc(t('amp_plan_lock_h'))}</h2><p>${esc(t('amp_plan_lock_p'))}</p><p class="hint">${esc(t('amp_plan_code', { c: s.code }))}</p>
-    <div class="amp-acts"><button type="button" class="btn pri" id="plexp">${esc(t('amp_export'))}</button><button type="button" class="btn" id="plre">${esc(t('amp_plan_refresh'))}</button></div></div>`;
+    <div class="amp-acts">${ampProBuy(s)}<button type="button" class="btn${ampProBuy(s) ? '' : ' pri'}" id="plexp">${esc(t('amp_export'))}</button><button type="button" class="btn" id="plre">${esc(t('amp_plan_refresh'))}</button></div></div>`;
   document.body.appendChild(d);
   d.querySelector('#plexp').onclick = async () => {
     try { const x = await api('amp_export', {}); const r = await AMP.native('export', { name: 'allmyprinters-' + new Date().toISOString().slice(0, 10) + '.json', text: x.text }); if (r && r.ok) toast(t('amp_saved')); } catch (e) { fail(e); }
@@ -6437,6 +6466,7 @@ async function ampHaDraw() {
   const box = $('#sha'); if (!box) return;
   let s;
   try { s = await AMP.remote('ha_status'); } catch (e) { box.hidden = true; return; }
+  if (!(await ampFeat('ha'))) { box.innerHTML = `<h2>${esc(t('amp_ha_h'))}</h2><p class="hint">${esc(t('amp_ha_p'))}</p>${ampProNote('ha')}`; return; }   // gehört zu Pro
   const local = !window.AMP_BASE && !AMP.viaRemote && /^https?:$/.test(location.protocol);
   const addr = local ? `http://${location.hostname}:${s.port}` : '';
   box.innerHTML = `<h2>${esc(t('amp_ha_h'))}</h2><p class="hint">${esc(t('amp_ha_p'))}</p>
@@ -6460,6 +6490,442 @@ async function ampHaDraw() {
   };
 }
 
+// ── Aus dem Slicer drucken (nur Agent, 07.12.2026, Pro „slicer“): der Agent gibt sich gegenüber OrcaSlicer/PrusaSlicer als OctoPrint aus
+// (agent/src/octo.js). Adresse = wie im Browser, API-Key = je Drucker ein eigener Schlüssel. Ältere Agenten kennen octo_* nicht → keine Karte.
+async function ampOctDraw() {
+  const box = $('#soct'); if (!box) return;
+  let s;
+  try { s = await AMP.remote('octo_status'); } catch (e) { box.hidden = true; return; }
+  const head = `<h2>${esc(t('amp_oct_h'))}</h2><p class="hint">${esc(t('amp_oct_p'))}</p>`;
+  if (!(await ampFeat('slicer'))) { box.innerHTML = head + ampProNote('slicer'); return; }   // gehört zu Pro
+  const local = !window.AMP_BASE && !AMP.viaRemote && /^https?:$/.test(location.protocol);
+  const row = (v, extra = '') => `<span class="amp-pf-row"><input class="in amp-ha-key" readonly value="${esc(v)}" spellcheck="false"><button type="button" class="btn sm" data-cp>${esc(t('amp_ha_copy'))}</button>${extra}</span>`;
+  const ex = `http://${(s.ips || [])[0] || '192.168.1.20'}:${s.port}`;
+  box.innerHTML = head
+    + (local ? `<label class="fld"><span>${esc(t('amp_oct_addr'))}</span>${row(location.protocol + '//' + location.host)}</label>` : `<p class="note">${esc(t('amp_oct_addr_hint', { u: ex }))}</p>`)
+    + (s.printers.length ? s.printers.map(p => `<label class="fld amp-oct-p"><span>${esc(t('amp_oct_key', { p: p.name }))}</span>${row(p.key, `<button type="button" class="btn sm ghost" data-new="${esc(p.id)}" data-n="${esc(p.name)}">${esc(t('amp_oct_new'))}</button>`)}</label>`).join('')
+      : `<p class="hint">${esc(t('amp_oct_none'))}</p>`)
+    + `<details class="amp-oct-how"><summary>${esc(t('amp_oct_how_h'))}</summary><p class="hint">${esc(t('amp_oct_how_orca'))}</p><p class="hint">${esc(t('amp_oct_how_prusa'))}</p><p class="hint">${esc(t('amp_oct_how_print'))}</p></details>`
+    + `<p class="hint">${esc(t('amp_oct_safe'))}</p>`;
+  box.querySelectorAll('input[readonly]').forEach(i => { i.onfocus = () => i.select(); });
+  box.querySelectorAll('[data-cp]').forEach(b => { b.onclick = async ev => {
+    ev.preventDefault();
+    const i = b.parentElement.querySelector('input');
+    // http im Heimnetz ist kein „sicherer Kontext“ → navigator.clipboard fehlt; dann markieren + execCommand
+    try { await navigator.clipboard.writeText(i.value); } catch (e) { i.focus(); i.select(); try { document.execCommand('copy'); } catch (e2) {} }
+    toast(t('amp_oct_copied'));
+  }; });
+  box.querySelectorAll('[data-new]').forEach(b => { b.onclick = async ev => {
+    ev.preventDefault();
+    if (!confirm(t('amp_oct_new_q', { p: b.dataset.n }))) return;
+    try { await AMP.remote('octo_new', { printer: b.dataset.new }); } catch (e) { fail(e); }
+    ampOctDraw();
+  }; });
+}
+
+// ── Weitere Benachrichtigungswege (07.12.2026, Pro „notify“, nur Agent): Discord, Telegram, ntfy, E-Mail, Webhook ──
+// Der Agent schickt dieselben Ereignisse wie ans Handy direkt an die eingerichteten Wege (agent/src/notify.js), nicht über allmyprinters.com.
+const AMP_NTC_T = { discord: 'Discord', telegram: 'Telegram', ntfy: 'ntfy', email: '', webhook: 'Webhook' };
+const AMP_NTC_E = ['bad_discord', 'bad_tg_token', 'bad_tg_chat', 'bad_url', 'bad_topic', 'bad_host', 'bad_from', 'bad_to', 'too_many'];
+const ampNtcType = k => k === 'email' ? t('amp_ntc_t_email') : AMP_NTC_T[k] || k;
+const ampNtcErr = e => { const m = String((e && e.message) || e || ''); return AMP_NTC_E.includes(m) ? t('amp_ntc_e_' + m) : t('amp_ntc_e_other', { e: m || '?' }); };
+const ampNtcWhen = ms => new Date(ms).toLocaleString(LANG, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...HC });
+let ampNtcEdit = null;   // offenes Formular: { id?, type, … }
+async function ampNtcDraw() {
+  const box = $('#sntc'); if (!box) return;
+  let s;
+  try { s = await AMP.remote('notify_list'); } catch (e) { box.hidden = true; return; }   // älterer Agent
+  const head = `<h2>${esc(t('amp_ntc_h'))}</h2><p class="hint">${esc(t('amp_ntc_p'))}</p>`;
+  if (!(await ampFeat('notify'))) { box.innerHTML = head + ampProNote('notify'); return; }
+  const ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
+  const rows = s.ch.map(c => {
+    const st = !c.last ? '' : c.last.ok ? t('amp_ntc_last_ok', { t: ampNtcWhen(c.last.at) }) : t('amp_ntc_last_err', { t: ampNtcWhen(c.last.at), e: c.last.err + (c.last.msg ? ' – ' + c.last.msg : '') });
+    return `<div class="amp-ntc-r${c.on ? '' : ' off'}" data-id="${esc(c.id)}">${ICON}<span class="amp-ntc-n"><b>${esc(c.name)}</b><small>${esc(ampNtcType(c.type))}${c.on ? '' : ' · ' + esc(t('amp_ntc_paused'))}</small>${st ? `<small class="${c.last && !c.last.ok ? 'warn-t' : ''}">${esc(st)}</small>` : ''}</span>
+      <span class="amp-ntc-b"><button type="button" class="btn sm" data-ntct="${esc(c.id)}">${esc(t('amp_ntc_test'))}</button><button type="button" class="btn sm ghost" data-ntce="${esc(c.id)}">${esc(t('amp_ntc_edit'))}</button></span></div>`;
+  }).join('');
+  box.innerHTML = head + (rows || `<p class="hint">${esc(t('amp_ntc_none'))}</p>`) + (ampNtcEdit ? ampNtcForm(s, ampNtcEdit) : `<div class="amp-acts"><button type="button" class="btn" id="ntcadd">${I_PLUS_S}<span>${esc(t('amp_ntc_add'))}</span></button></div>`);
+  const add = $('#ntcadd'); if (add) add.onclick = () => { ampNtcEdit = { type: 'discord', on: true, img: true, lang: LANG, ev: s.def.slice(), cfg: {} }; ampNtcDraw(); };
+  box.querySelectorAll('[data-ntce]').forEach(b => { b.onclick = () => { ampNtcEdit = JSON.parse(JSON.stringify(s.ch.find(c => c.id === b.dataset.ntce))); ampNtcDraw(); }; });
+  box.querySelectorAll('[data-ntct]').forEach(b => { b.onclick = async () => {
+    b.disabled = true;
+    try { const r = await AMP.remote('notify_test', { id: b.dataset.ntct }); toast(r.ok ? t('amp_ntc_test_ok') : t('amp_ntc_test_fail', { e: r.error + (r.msg ? ' – ' + r.msg : '') })); }
+    catch (e) { toast(ampNtcErr(e)); }
+    ampNtcDraw();
+  }; });
+  if (ampNtcEdit) ampNtcWire(s);
+}
+function ampNtcForm(s, c) {
+  const f = c.cfg || {}, k = c.type, old = !!c.id;
+  const fld = (id, lbl, v, ext = '') => `<label class="fld"><span>${esc(t(lbl))}</span><input class="in" id="${id}" value="${esc(v ?? '')}" autocapitalize="off" autocomplete="off" spellcheck="false"${ext}></label>`;
+  const sec = (id, lbl, v) => fld(id, lbl, '', ` type="password"${v ? ` placeholder="${esc(t('amp_ntc_keep'))}"` : ''}`);   // gespeichertes Geheimnis nie zurück ins Feld
+  let x = '';
+  if (k === 'discord') x = (f.url ? sec('ntcf_url', 'amp_ntc_dc_url', f.url) : fld('ntcf_url', 'amp_ntc_dc_url', '', ' inputmode="url" placeholder="https://discord.com/api/webhooks/…"')) + `<p class="hint">${esc(t('amp_ntc_dc_how'))}</p>`;
+  if (k === 'telegram') x = `<p class="hint">${esc(t('amp_ntc_tg_how'))}</p>` + sec('ntcf_token', 'amp_ntc_tg_token', f.token)
+    + `<label class="fld"><span>${esc(t('amp_ntc_tg_chat'))}</span><span class="amp-pf-row"><input class="in" id="ntcf_chat" value="${esc(f.chat || '')}" autocomplete="off" spellcheck="false"><button type="button" class="btn sm" id="ntctg">${esc(t('amp_ntc_tg_find'))}</button></span></label><div id="ntctgl"></div>`;
+  if (k === 'ntfy') x = fld('ntcf_server', 'amp_ntc_nt_server', f.server || 'https://ntfy.sh', ' inputmode="url"') + fld('ntcf_topic', 'amp_ntc_nt_topic', f.topic || 'amp-' + Math.random().toString(36).slice(2, 12))
+    + sec('ntcf_token', 'amp_ntc_nt_token', f.token) + `<p class="hint">${esc(t('amp_ntc_nt_how'))}</p>`;
+  if (k === 'email') x = `<p class="hint">${esc(t('amp_ntc_em_how'))}</p><div class="amp-ntc-2">` + fld('ntcf_host', 'amp_ntc_em_host', f.host, ' placeholder="smtp.example.com"')
+    + `<label class="fld"><span>${esc(t('amp_ntc_em_sec'))}</span><select class="in" id="ntcf_sec">${['ssl', 'starttls', 'none'].map(v => `<option value="${v}"${(f.sec || 'starttls') === v ? ' selected' : ''}>${esc(t('amp_ntc_sec_' + v))}</option>`).join('')}</select></label>`
+    + fld('ntcf_port', 'amp_ntc_em_port', f.port || '', ' inputmode="numeric" placeholder="587"') + `</div><div class="amp-ntc-2">` + fld('ntcf_user', 'amp_ntc_em_user', f.user) + sec('ntcf_pass', 'amp_ntc_em_pass', f.pass) + `</div>`
+    + fld('ntcf_from', 'amp_ntc_em_from', f.from, ' inputmode="email"') + fld('ntcf_to', 'amp_ntc_em_to', f.to, ' inputmode="email"');
+  if (k === 'webhook') x = fld('ntcf_url', 'amp_ntc_wh_url', f.url, ' inputmode="url" placeholder="https://…"') + sec('ntcf_secret', 'amp_ntc_wh_secret', f.secret) + `<p class="hint">${esc(t('amp_ntc_wh_how'))}</p>`;
+  return `<div class="amp-ntc-f">
+    ${old ? `<h3>${esc(ampNtcType(k))}</h3>` : `<div class="seg amp-ntc-ty" role="radiogroup">${s.types.map(y => `<button type="button" data-ntcy="${y}" class="${y === k ? 'on' : ''}">${esc(ampNtcType(y))}</button>`).join('')}</div>`}
+    ${fld('ntcf_name', 'amp_ntc_name', c.name || ampNtcType(k), ' maxlength="40"')}
+    ${x}
+    <label class="fld"><span>${esc(t('amp_ntc_lang'))}</span><select class="in" id="ntcf_lang">${FM.LANGS.map(l => `<option value="${l}"${l === (c.lang || LANG) ? ' selected' : ''}>${LANG_NAME[l]}</option>`).join('')}</select></label>
+    <div class="fld"><span>${esc(t('amp_ntc_ev'))}</span></div><div class="amp-nt-evs">${s.events.map(e => `<label class="chk row"><input type="checkbox" data-ntcev="${e}"${(c.ev || s.def).includes(e) ? ' checked' : ''}> <span>${esc(t('amp_nt_ev_' + e))}</span></label>`).join('')}</div>
+    <label class="chk row"><input type="checkbox" id="ntcf_img"${c.img !== false ? ' checked' : ''}> ${esc(t('amp_ntc_img'))}</label>
+    <label class="chk row"><input type="checkbox" id="ntcf_on"${c.on !== false ? ' checked' : ''}> ${esc(t('amp_ntc_on'))}</label>
+    <div id="ntcmsg"></div>
+    <div class="amp-acts"><button type="button" class="btn pri" id="ntcsave">${esc(t('save'))}</button><button type="button" class="btn ghost" id="ntcx">${esc(t('cancel'))}</button>${old ? `<button type="button" class="btn ghost danger" id="ntcdel">${esc(t('amp_ntc_del'))}</button>` : ''}</div></div>`;
+}
+function ampNtcWire(s) {
+  const c = ampNtcEdit, v = id => { const el = $('#' + id); return el ? el.value : undefined; };
+  const read = () => {
+    const cfg = {};
+    for (const k of ['url', 'token', 'chat', 'server', 'topic', 'host', 'port', 'sec', 'user', 'pass', 'from', 'to', 'secret']) { const x = v('ntcf_' + k); if (x !== undefined) cfg[k] = x; }
+    return { id: c.id, type: c.type, name: v('ntcf_name'), lang: v('ntcf_lang'), on: $('#ntcf_on').checked, img: $('#ntcf_img').checked,
+      ev: [...document.querySelectorAll('[data-ntcev]')].filter(i => i.checked).map(i => i.dataset.ntcev), cfg };
+  };
+  document.querySelectorAll('[data-ntcy]').forEach(b => { b.onclick = () => { const r = read(); ampNtcEdit = { type: b.dataset.ntcy, on: r.on, img: r.img, lang: r.lang, ev: r.ev, cfg: {} }; ampNtcDraw(); }; });
+  $('#ntcx').onclick = () => { ampNtcEdit = null; ampNtcDraw(); };
+  const del = $('#ntcdel'); if (del) del.onclick = async () => {
+    if (!confirm(t('amp_ntc_del_q', { n: c.name }))) return;
+    try { await AMP.remote('notify_del', { id: c.id }); ampNtcEdit = null; } catch (e) { toast(ampNtcErr(e)); }
+    ampNtcDraw();
+  };
+  const tg = $('#ntctg'); if (tg) tg.onclick = async () => {
+    const out = $('#ntctgl'); tg.disabled = true;
+    try {
+      const r = await AMP.remote('notify_tg_chats', { id: c.id, token: v('ntcf_token') });
+      out.innerHTML = r.chats.length ? `<div class="amp-ntc-chats">${r.chats.map(x => `<button type="button" class="chip" data-chat="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div>` : `<p class="hint warn-t">${esc(t('amp_ntc_tg_none'))}</p>`;
+      out.querySelectorAll('[data-chat]').forEach(b => { b.onclick = () => { $('#ntcf_chat').value = b.dataset.chat; out.innerHTML = ''; }; });
+    } catch (e) { out.innerHTML = `<p class="hint warn-t">${esc(ampNtcErr(e))}</p>`; }
+    tg.disabled = false;
+  };
+  $('#ntcsave').onclick = async () => {
+    const b = $('#ntcsave'); b.disabled = true;
+    try { await AMP.remote('notify_save', read()); ampNtcEdit = null; toast(t('amp_ntc_saved')); ampNtcDraw(); }
+    catch (e) { $('#ntcmsg').innerHTML = `<div class="note warn-note">${esc(ampNtcErr(e))}</div>`; b.disabled = false; }
+  };
+}
+
+// ── Geplanter Start (07.12.2026, Pro „sched“, nur Agent): „Später starten“ im Druckdialog + „Geplante Drucke“ in der Übersicht ──
+// Der Agent hält die Datei und startet zur Zeit (agent/src/sched.js); „Fertig um“ rechnet hier mit der geschätzten Druckzeit zurück.
+const ampSchWhen = ms => new Date(ms).toLocaleString(LANG, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...HC });
+const ampSchClock = ms => new Date(ms).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit', ...HC });
+const ampSchLocal = ms => { const d = new Date(ms), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+/** Druckdaten fürs Planen/Anstellen aus dem Druckdialog (pr + Häkchen); nach dem Slicen liefert sie cx.src() (ampSliceWire) */
+function ampDlgSrc() {
+  const lv = $('#plvl'), cv = $('#pcal_vib'), cf = $('#pcal_flow'), ctl = $('#pcal_tl');
+  return { printer: pr.printer, file: pr.file, meta: pr.meta, lib: pr.lib, ...(pr.map ? { map: pr.map } : {}), ...(lv ? { level: !!lv.checked } : {}),
+    ...(cv && cv.checked ? { vib: true } : {}), ...(cf && cf.checked ? { flow: true } : {}), ...(ctl && ctl.checked ? { tl: true } : {}) };
+}
+/** Block über den Knöpfen im Druckdialog */
+function ampSchHtml() {
+  return `<div class="amp-sch" id="psch"><label class="chk row"><input type="checkbox" id="pschon"${pr.sch ? ' checked' : ''}> <span>${esc(t('amp_sch_later'))}</span></label><div class="amp-sch-b" id="pschb" hidden></div></div>`;
+}
+/** Verdrahten: Häkchen → Zeit wählen (oder Pro-Hinweis); „Drucken“ wird zu „Planen“. send = normales Drucken. */
+/** cx (Slicer-Seite): { src: async () => Druckdaten, up: null, key, printer } */
+function ampSchWire(md, send, cx = null) {
+  const on = $('#pschon'), body = $('#pschb'), go = $('#pgo'), up = cx ? cx.up || null : $('#pup');
+  if (!on || !body || !go) return;
+  const goTxt = go.textContent;
+  const secs = md && md.time_s > 0 ? Math.round(md.time_s) : 0;
+  if (!pr.schMode || (pr.schMode === 'end' && !secs)) pr.schMode = 'start';
+  const startOf = () => pr.schMode === 'end' ? pr.schAt - secs * 1000 : pr.schAt;
+  // Vorgabe: Start frühestens in 1 h (auf Viertelstunde); bei „Fertig um“ gilt pr.schAt als Ende → Druckdauer dazu (sonst lag der Start bei langen Drucken in der Vergangenheit)
+  if (!pr.schAt || startOf() < Date.now() + 60e3) { const d = new Date(Date.now() + 3600e3 + (pr.schMode === 'end' ? secs * 1000 : 0)); d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0); pr.schAt = d.getTime(); }
+  const calc = () => {
+    const el = $('#pschc'); if (!el) return;
+    const s = startOf(), now = Date.now();
+    const bad = s < now + 60e3 ? t('amp_sch_past') : s > now + 14 * 864e5 ? t('amp_sch_far') : '';
+    el.className = 'hint' + (bad ? ' warn-t' : '');
+    el.textContent = bad || (pr.schMode === 'end' ? t('amp_sch_calc_end', { s: ampSchWhen(s) }) : secs ? t('amp_sch_calc_start', { e: ampSchClock(s + secs * 1000) }) : '');
+    go.disabled = !!bad || go.dataset.can !== '1';
+  };
+  const draw = async () => {
+    pr.sch = on.checked;
+    if (!on.checked) { body.hidden = true; body.innerHTML = ''; go.textContent = goTxt; go.disabled = go.dataset.can !== '1'; if (up) up.hidden = false; go.onclick = send; return; }
+    body.hidden = false;
+    if (!(await ampFeat('sched'))) { body.innerHTML = ampProNote('sched'); go.textContent = goTxt; go.onclick = send; return; }
+    body.innerHTML = `${secs ? `<span class="seg amp-sch-m">${['start', 'end'].map(m => `<button type="button" data-schm="${m}" class="${pr.schMode === m ? 'on' : ''}">${esc(t('amp_sch_mode_' + m))}</button>`).join('')}</span>` : `<span class="hint">${esc(t('amp_sch_mode_start'))}</span>`}
+      <input type="datetime-local" class="in amp-sch-t" id="pscht" value="${ampSchLocal(pr.schAt)}" min="${ampSchLocal(Date.now())}" aria-label="${esc(t('amp_sch_when'))}">
+      <p class="hint" id="pschc"></p><p class="hint">${esc(t('amp_sch_note'))}</p>`;
+    if (up) up.hidden = true;
+    go.textContent = t('amp_sch_btn');
+    // Umschalten behält den Startzeitpunkt: „Fertig um“ zeigt dann das vorher angezeigte „Fertig etwa um“ (und umgekehrt)
+    body.querySelectorAll('[data-schm]').forEach(b => { b.onclick = () => {
+      const m = b.dataset.schm;
+      if (m !== pr.schMode) { pr.schAt += (m === 'end' ? 1 : -1) * secs * 1000; pr.schMode = m; const ti = $('#pscht'); if (ti) ti.value = ampSchLocal(pr.schAt); }
+      body.querySelectorAll('[data-schm]').forEach(x => x.classList.toggle('on', x === b)); calc();
+    }; });
+    $('#pscht').oninput = e => { const v = new Date(e.target.value).getTime(); if (Number.isFinite(v)) { pr.schAt = v; calc(); } };
+    go.onclick = async () => {
+      const at = startOf();
+      go.disabled = true;
+      try {
+        const x = cx ? await cx.src() : ampDlgSrc();
+        await AMP.remote('sched_add', { ...x, at, end: pr.schMode === 'end' ? pr.schAt : null });
+        toast(t('amp_sch_ok', { t: ampSchWhen(at) }));
+        pr.file = null; pr.meta = null; pr.lib = null; pr.sch = false; pv.data = null; ampSchC.at = 0;
+        location.hash = 'printers';
+      } catch (e) {
+        const m = String(e.message || '');
+        $('#pprog').innerHTML = `<div class="note warn-note">${esc(m === 'bad_time' ? t('amp_sch_past') : m === 'too_many' ? t('amp_sch_e_many') : /file_gone/.test(m) ? t('amp_sch_e_file') : t('err_generic') + ' (' + m + ')')}</div>`;
+        go.disabled = false;
+      }
+    };
+    calc();
+  };
+  go.dataset.can = go.disabled ? '0' : '1';
+  on.onchange = draw;
+  if (on.checked) draw();
+}
+
+// Übersicht: „Geplante Drucke“ unter der Kopfzeile (aus ampPrTidy, also nach jedem Neuzeichnen; Liste höchstens alle 20 s neu)
+let ampSchC = { at: 0, jobs: [], busy: false };
+function ampSchBar() {
+  if (!(AMP.agent && AMP.remote)) return;
+  const draw = () => {
+    let box = view.querySelector(':scope > .amp-schl');
+    const jobs = ampSchC.jobs;
+    if (!jobs.length) { if (box) box.remove(); return; }
+    if (!box) { box = document.createElement('section'); box.className = 'card amp-card amp-schl'; const hd = view.querySelector(':scope > .ph-row'); if (hd) hd.after(box); else view.prepend(box); }
+    const why = j => j.state === 'done' ? t('amp_sch_st_done', { t: ampSchClock(j.ran) }) : j.state === 'fail' ? t('amp_sch_st_fail') + (j.err ? ' – ' + t('amp_sch_why_' + (['busy', 'offline', 'plate', 'pro', 'gone', 'late'].includes(j.err) ? j.err : 'fail')) : '') : j.wait === 'offline' ? t('amp_sch_wait_off') : '';
+    box.innerHTML = `<h2>${esc(t('amp_sch_h'))}</h2>` + jobs.map(j => `<div class="amp-sch-r ${esc(j.state)}"><span class="amp-sch-n"><b>${esc(ampSchWhen(j.at))}</b> · ${esc(j.name)}<small>${esc(j.p)}${why(j) ? ' · ' + esc(why(j)) : ''}</small></span>
+      <button type="button" class="btn sm ghost" data-schdel="${esc(j.id)}" data-n="${esc(j.name)}" data-w="${j.state === 'wait' ? 1 : 0}">${esc(t(j.state === 'wait' ? 'amp_sch_del' : 'amp_sch_hide'))}</button></div>`).join('');
+    box.querySelectorAll('[data-schdel]').forEach(b => { b.onclick = async () => {
+      if (b.dataset.w === '1' && !confirm(t('amp_sch_del_q', { f: b.dataset.n }))) return;
+      try { await AMP.remote('sched_del', { id: b.dataset.schdel }); } catch (e) { fail(e); }
+      ampSchC.jobs = ampSchC.jobs.filter(x => x.id !== b.dataset.schdel); draw();
+    }; });
+  };
+  draw();
+  if (Date.now() - ampSchC.at > 20000 && !ampSchC.busy) {
+    ampSchC.busy = true;
+    AMP.remote('sched_list').then(r => { ampSchC.jobs = (r && r.jobs) || []; if (location.hash === '#printers' || location.hash === '') draw(); })
+      .catch(() => {}).finally(() => { ampSchC.at = Date.now(); ampSchC.busy = false; });
+  }
+}
+
+// ── Druckwarteschlange (07.12.2026, Pro „queue“, nur Agent, agent/src/queue.js): „In die Warteschlange“ im Druckdialog,
+// Seite #pqueue (Drucker mit „Platte ist frei“ + Aufträge in Reihenfolge) und eine Leiste in der Übersicht, solange etwas wartet.
+const ampQNorm = m => String(m || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/\b0\.\d+\s*nozzle\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+let ampQC = { at: 0, d: null, busy: null };
+function ampQLoad(force) {
+  if (!(AMP.agent && AMP.remote)) return Promise.resolve(null);
+  if (!force && Date.now() - ampQC.at < 20000) return Promise.resolve(ampQC.d);
+  if (ampQC.busy) return ampQC.busy;
+  ampQC.busy = AMP.remote('queue_list').then(r => { ampQC.d = r || null; ampQC.at = Date.now(); return ampQC.d; })
+    .catch(() => ampQC.d).finally(() => { ampQC.busy = null; });
+  return ampQC.busy;
+}
+/** Block über den Knöpfen im Druckdialog (neben „Später starten“) */
+function ampQHtml() {
+  return `<div class="amp-sch amp-q" id="pq"><label class="chk row"><input type="checkbox" id="pqon"${pr.q ? ' checked' : ''}> <span>${esc(t('amp_q_add_chk'))}</span></label><div class="amp-sch-b" id="pqb" hidden></div></div>`;
+}
+/** Verdrahten: Häkchen → Drucker wählen, Anzahl, Farbe; „Drucken“ wird zu „In die Warteschlange“. ps = Druckerliste, send = normales Drucken. */
+function ampQWire(md, ps, send, cx = null) {
+  const on = $('#pqon'), body = $('#pqb'), go = $('#pgo'), up = cx ? cx.up || null : $('#pup');
+  const ftok = cx ? cx.key : pr.file.token, selP = cx ? cx.printer : pr.printer;
+  if (!on || !body || !go) return;
+  const goTxt = go.textContent, can0 = go.dataset.can ? go.dataset.can !== '1' : go.disabled;
+  const use = ps.filter(p => !p.ro && !p.locked);
+  // Vorauswahl je Datei: alle Drucker des Modells, für das die Datei geslict ist (sonst gewählter Drucker + gleiches Modell).
+  // Folgt Datei/Drucker, bis man selbst ein Häkchen setzt (die Angaben der Datei kommen manchmal erst nach dem ersten Zeichnen).
+  if (pr.qpTok !== ftok) { pr.qpTok = ftok; pr.qpHand = false; pr.qpFor = null; pr.qn = 1; }
+  const fm = ampQNorm(md.printer_model), qkey = fm + '|' + (selP || '');
+  if (!pr.qp || (!pr.qpHand && pr.qpFor !== qkey)) {
+    let pre = fm ? use.filter(p => ampQNorm(p.model) === fm) : [];   // Datei sagt, wofür sie geslict ist → genau diese Drucker
+    if (!pre.length) { const sel = use.find(p => p.id === selP), w = ampQNorm(sel && sel.model); pre = use.filter(p => p.id === selP || (w && ampQNorm(p.model) === w)); }
+    pr.qp = pre.map(p => p.id); pr.qpFor = qkey;
+  }
+  const draw = async () => {
+    pr.q = on.checked;
+    if (!on.checked) { body.hidden = true; body.innerHTML = ''; go.textContent = goTxt; go.disabled = can0; if (up) up.hidden = false; go.onclick = send; return; }
+    const sch = $('#pschon');
+    if (sch && sch.checked) { sch.checked = false; sch.dispatchEvent(new Event('change')); }   // entweder planen oder anstellen
+    body.hidden = false;
+    if (!(await ampFeat('queue'))) { body.innerHTML = ampProNote('queue'); go.textContent = goTxt; go.disabled = can0; go.onclick = send; return; }
+    if (!on.checked) return;
+    const mm = ampQNorm(md.printer_model);
+    body.innerHTML = `<p class="hint">${esc(t('amp_q_which'))}</p><div class="amp-q-pick">${use.map(p => `<label class="chk row"><input type="checkbox" data-qp="${esc(p.id)}"${pr.qp.includes(p.id) ? ' checked' : ''}>
+        <span>${esc(p.name)}${p.model ? ` <small class="hint">${esc(p.model)}</small>` : ''}${mm && p.model && ampQNorm(p.model) !== mm ? (cx && cx.reslice ? ` <small class="hint amp-q-rs">${esc(t('amp_q_reslice'))}</small>` : ` <small class="warn-t">${esc(t('amp_q_other', { m: md.printer_model }))}</small>`) : ''}</span></label>`).join('')}</div>
+      <label class="fld amp-q-cnt"><span>${esc(t('amp_q_n'))}</span><input type="number" class="in" id="pqn" min="1" max="50" step="1" value="${pr.qn}"></label>
+      <label class="chk row"><input type="checkbox" id="pqcol"${pr.qcol ? ' checked' : ''}> <span>${esc(t('amp_q_color'))}</span></label>
+      <p class="hint">${esc(t('amp_q_note'))}</p>`;
+    if (up) up.hidden = true;
+    go.textContent = t('amp_q_btn');
+    const upd = () => { go.disabled = !pr.qp.length || !!pr.err; };
+    body.querySelectorAll('[data-qp]').forEach(c => { c.onchange = () => { pr.qpHand = true; pr.qp = c.checked ? [...new Set([...pr.qp, c.dataset.qp])] : pr.qp.filter(x => x !== c.dataset.qp); upd(); }; });
+    $('#pqn').oninput = e => { pr.qn = Math.max(1, Math.min(50, Math.round(+e.target.value || 1))); };
+    $('#pqcol').onchange = e => { pr.qcol = e.target.checked; };
+    upd();
+    go.onclick = async () => {
+      go.disabled = true;
+      try {
+        const x = cx ? await cx.src() : ampDlgSrc(), sp = x.printer;
+        delete x.printer; delete x.map; delete x.plan;   // Drucker und Fächer wählt die Warteschlange je Drucker selbst
+        // Slicer-Seite (Etappe 2): sjob/smap aus src() – Drucker eines anderen Modells slict der Agent selbst nach; sprinter = wofür geslict wurde
+        await AMP.remote('queue_add', { ...x, ...(cx && cx.reslice ? { sprinter: sp } : {}), pids: pr.qp, n: pr.qn, color: !!pr.qcol });
+        toast(t('amp_q_ok'));
+        pr.file = null; pr.meta = null; pr.lib = null; pr.q = false; pr.qp = null; pr.qpTok = null; pr.qn = 1; pv.data = null; ampQC.at = 0;
+        location.hash = 'pqueue';
+      } catch (e) {
+        const m = String(e.message || '');
+        $('#pprog').innerHTML = `<div class="note warn-note">${esc(m === 'too_many' ? t('amp_q_e_many') : /file_gone/.test(m) ? t('amp_sch_e_file') : t('err_generic') + ' (' + m + ')')}</div>`;
+        go.disabled = false;
+      }
+    };
+  };
+  on.onchange = draw;
+  const sch = $('#pschon');
+  // „Später starten“ angehakt → Warteschlange nur ausblenden; Knopf und Klick gehören dann dem Planen (nicht auf „Drucken“ zurückstellen!)
+  if (sch) sch.addEventListener('change', () => { if (sch.checked && on.checked) { on.checked = false; pr.q = false; body.hidden = true; body.innerHTML = ''; } });
+  if (on.checked) draw();
+}
+
+/** Slicer-Seite, Schritt „An den Drucker senden“ (07.12.2026, nur Agent): „Später starten“ + „In die Warteschlange“ wie im Druckdialog.
+ *  Aufruf aus viewPrint (Patch in build_web.py), sobald ein Slice-Ergebnis da ist. Die geslicte Datei holt erst der Klick (amp_slice_token):
+ *  Zuordnung aus dem Slicer (plan) und Einstellungen (Nivellieren, Kalibrieren) gehen in den geplanten Start; die Warteschlange wählt Fächer selbst. */
+let ampSlxGen = 0;
+async function ampSliceWire(job, r) {
+  const box = document.getElementById('psend');
+  if (!box) return;
+  const g0 = ++ampSlxGen;
+  box.querySelectorAll('.amp-slx').forEach(e => e.remove());
+  box.querySelectorAll('.amp-slx-off').forEach(e => e.classList.remove('amp-slx-off'));
+  const acts = box.querySelector('.actions'), cf = $('#pconfirm'), cfRow = cf && cf.closest('label');
+  const note = cfRow && cfRow.nextElementSibling && cfRow.nextElementSibling.matches('p.hint') ? cfRow.nextElementSibling : null;
+  const hideOn = [$('#psendbtn'), $('#puploadbtn'), cfRow, note].filter(Boolean);
+  if (!(AMP.agent && AMP.remote) || !job || !acts || (r && r.sent)) return;
+  const pid = String(new FormData($('#pf')).get('printer') || '').split(':').pop();
+  const d = await ampQLoad(true).catch(() => null);
+  if (g0 !== ampSlxGen || !document.body.contains(box)) return;
+  const prs = (d && d.prs) || [], p = prs.find(x => x.id === pid);
+  const md = { time_s: r && r.stats && r.stats.time > 0 ? r.stats.time * 60 : 0, printer_model: (p && p.model) || '' };   // stats.time: Minuten (Slicer)
+  pr.sch = false; pr.q = false;
+  acts.insertAdjacentHTML('beforebegin', `<div class="amp-slx">${ampSchHtml()}${ampQHtml()}<div id="pprog"></div></div>`);
+  acts.insertAdjacentHTML('afterbegin', `<button type="button" class="btn pri amp-slx" id="pgo" hidden></button>`);
+  let got = null;
+  const src = async () => {
+    if (!got) {
+      const x = await api('amp_slice_token', { job });
+      if (!x || x.error || !x.file) throw new Error((x && (x.detail || x.error)) || 'send');
+      got = x;
+    }
+    return { printer: got.printer || pid, file: got.file, meta: got.meta || null, lib: got.lib || null, ...(got.plan ? { plan: got.plan } : {}),
+      sjob: job, ...(got.map ? { smap: got.map } : {}),   // Warteschlange, Etappe 2: Slicer-Auftrag + Mehrfarb-Zuordnung (Nachslicen für andere Modelle)
+      ...(typeof got.level === 'boolean' ? { level: got.level } : {}), ...(got.vib ? { vib: true } : {}), ...(got.flow ? { flow: true } : {}), ...(got.tl ? { tl: true } : {}) };
+  };
+  const cx = { src, up: null, key: 'job:' + job, printer: pid, reslice: true };   // reslice: andere Modelle slict der Agent nach (Etappe 2)
+  ampSchWire(md, () => {}, cx);
+  ampQWire(md, prs, () => {}, cx);
+  // Ein Häkchen an (und Pro) → eigener Knopf „Planen“/„In die Warteschlange“ statt „Jetzt drucken“ + Plattenbestätigung
+  const mode = async () => {
+    const sch = $('#pschon'), q = $('#pqon');
+    const on = !!((sch && sch.checked && await ampFeat('sched')) || (q && q.checked && await ampFeat('queue')));
+    if (g0 !== ampSlxGen) return;
+    const go = $('#pgo'); if (go) go.hidden = !on;
+    hideOn.forEach(e => e.classList.toggle('amp-slx-off', on));
+  };
+  ['#pschon', '#pqon'].forEach(sl => { const c = $(sl); if (c) c.addEventListener('change', mode); });
+  mode();
+}
+
+// Zustand eines Druckers in der Warteschlange
+const ampQPrSt = p => p.pause ? 'pause' : !p.online && !p.wake ? 'off' : p.busy ? 'busy' : p.clear ? 'ready' : 'clear';
+function ampQPrRow(p) {
+  const k = ampQPrSt(p), cam = k === 'clear' && ['check', 'empty'].includes(p.cam) ? ' · ' + t('amp_q_st_cam') : '';
+  return `<div class="amp-q-r amp-q-pr ${k}"><span class="amp-q-dot" aria-hidden="true"></span><span class="amp-q-n"><b>${esc(p.name)}</b><small>${esc(t('amp_q_st_' + k) + cam)}</small></span>
+    <span class="amp-q-acts">${k === 'clear' ? `<button type="button" class="btn sm pri" data-qclear="${esc(p.id)}" data-n="${esc(p.name)}">${esc(t('amp_q_clear'))}</button>` : ''}
+    <button type="button" class="btn sm ghost" data-qpause="${esc(p.id)}" data-v="${p.pause ? 0 : 1}">${esc(t(p.pause ? 'amp_q_resume' : 'amp_q_pause'))}</button></span></div>`;
+}
+function ampQJobRow(j, i, n, prName) {
+  const why = j.state === 'done' ? t('amp_q_done') : j.state === 'hold' ? t('amp_q_held') + (j.err ? ' – ' + j.err : '') : t('amp_q_w_' + (j.why || 'busy'));
+  const bits = [why];
+  if (j.n > 1) bits.push(t('amp_q_count', { k: j.k, n: j.n }));
+  if (j.time_s) bits.push(dur(Math.round(j.time_s / 60)));
+  const btn = (attr, label, aria) => `<button type="button" class="btn sm ghost" ${attr} data-id="${esc(j.id)}" data-n="${esc(j.name)}"${aria ? ` aria-label="${esc(aria)}" title="${esc(aria)}"` : ''}>${esc(label)}</button>`;
+  const acts = j.state === 'done' ? btn('data-qagain', t('amp_q_again'))
+    : (i > 0 ? btn('data-qmove="-1"', '↑', t('amp_q_up')) : '') + (i < n - 1 ? btn('data-qmove="1"', '↓', t('amp_q_down')) : '')
+      + btn(j.state === 'hold' ? 'data-qgo' : 'data-qhold', t(j.state === 'hold' ? 'amp_q_go' : 'amp_q_hold'));
+  return `<div class="amp-q-r amp-q-job ${esc(j.state)}${j.why === 'start' ? ' go' : ''}"><span class="amp-thumb">${j.thumb ? `<img src="${esc(j.thumb)}" alt="">` : I_PRINTER}</span>
+    <span class="amp-q-n"><b>${esc(j.name)}</b><small>${esc(bits.join(' · '))}</small><small class="amp-q-on">${esc(t('amp_q_on', { p: j.pids.map(prName).join(', ') }))}</small>${ampQVars(j)}</span>
+    <span class="amp-q-acts">${acts}${btn('data-qdel', t('amp_q_del'))}</span></div>`;
+}
+/** Etappe 2: je anderem Druckermodell eine Fassung – Zustand (wartet/wird geslict/bereit/passt nicht + Grund); die ursprüngliche zuerst */
+function ampQVars(j) {
+  if (!Array.isArray(j.vars) || !j.vars.length || j.state === 'done') return '';
+  const row = (m, st, why, detail) => `<small class="amp-q-v ${esc(st)}"><i aria-hidden="true"></i>${esc((m ? m + ': ' : '') + t('amp_q_v_' + st) + (st === 'err' ? ' – ' + t('amp_q_v_e_' + (why || 'other')) + (detail && why === 'other' ? ' (' + detail + ')' : '') : ''))}</small>`;
+  return (j.model ? row(j.model, 'ready') : '') + j.vars.map(v => row(v.model, v.st, v.why, v.detail)).join('');
+}
+/** Knöpfe in Seite und Leiste; redraw nach jeder Aktion (Liste frisch vom Agenten) */
+function ampQBind(root, redraw) {
+  const act = async (a, b) => { try { await AMP.remote(a, b); } catch (e) { fail(e); } await ampQLoad(true); redraw(); };
+  root.querySelectorAll('[data-qclear]').forEach(b => { b.onclick = () => { if (confirm(t('amp_q_clear_q', { p: b.dataset.n }))) act('queue_pr', { printer: b.dataset.qclear, clear: true }); }; });
+  root.querySelectorAll('[data-qpause]').forEach(b => { b.onclick = () => act('queue_pr', { printer: b.dataset.qpause, pause: b.dataset.v === '1' }); });
+  root.querySelectorAll('[data-qmove]').forEach(b => { b.onclick = () => act('queue_move', { id: b.dataset.id, dir: +b.dataset.qmove }); });
+  root.querySelectorAll('[data-qhold]').forEach(b => { b.onclick = () => act('queue_hold', { id: b.dataset.id, hold: true }); });
+  root.querySelectorAll('[data-qgo]').forEach(b => { b.onclick = () => act('queue_hold', { id: b.dataset.id, hold: false }); });
+  root.querySelectorAll('[data-qagain]').forEach(b => { b.onclick = () => act('queue_again', { id: b.dataset.id }); });
+  root.querySelectorAll('[data-qdel]').forEach(b => { b.onclick = () => { if (confirm(t('amp_q_del_q', { f: b.dataset.n }))) act('queue_del', { id: b.dataset.id }); }; });
+}
+/** Seite #pqueue (Unterseite von „Meine Drucker“, Route aus build_web.py) */
+async function viewPQueue() {
+  if (!(AMP.agent && AMP.remote)) { location.hash = 'printers'; return; }   // nur im Agenten
+  pv.sub = 'pqueue';
+  const g = navGen;
+  if (!ampQC.d) view.innerHTML = prHead('pqueue', '') + `<div class="loading">${esc(t('loading'))}</div>`;
+  await ampQLoad(true);
+  if (g !== navGen) return;
+  drawPQueue();
+  const timer = pv.timer = setInterval(async () => {
+    if (g !== navGen) { clearInterval(timer); return; }
+    if (document.hidden || dlg.open) return;
+    await ampQLoad(true);
+    if (g === navGen && !dlg.open) drawPQueue();
+  }, 8000);
+}
+function drawPQueue() {
+  const d = ampQC.d;
+  if (!d) { view.innerHTML = prHead('pqueue', '') + `<div class="note warn-note">${esc(t('err_generic'))}</div>`; return; }
+  if (!d.on) { view.innerHTML = prHead('pqueue', '') + ampProSection('queue'); return; }
+  const prName = id => (d.prs.find(p => p.id === id) || {}).name || id;
+  let h = prHead('pqueue', `<a class="btn pri amp-phgo" href="#gcode">${I_PRINT_S}<span>${esc(t('amp_q_addfile'))}</span></a>`);
+  h += `<p class="lead amp-q-lead">${esc(t('amp_q_lead'))}</p>`;
+  const used = new Set(d.jobs.filter(j => j.state !== 'done').flatMap(j => j.pids)), prs = [...d.prs.filter(p => used.has(p.id)), ...d.prs.filter(p => !used.has(p.id))];   // alle; mit offenen Aufträgen zuerst
+  if (prs.length) h += `<section class="card amp-card amp-q-box"><h2>${esc(t('amp_q_prs'))}</h2>${prs.map(ampQPrRow).join('')}</section>`;
+  h += `<section class="card amp-card amp-q-box"><h2>${esc(t('amp_q_jobs'))}</h2>`
+    + (d.jobs.length ? d.jobs.map((j, i) => ampQJobRow(j, i, d.jobs.length, prName)).join('') : `<p class="hint">${esc(t('amp_q_none'))}</p>`) + '</section>';
+  view.innerHTML = h;
+  ampQBind(view, drawPQueue);
+}
+/** Übersicht: Leiste „Warteschlange“ unter der Kopfzeile, solange etwas wartet – mit „Platte ist frei“ direkt am Drucker (aus ampPrTidy) */
+function ampQBar() {
+  if (!(AMP.agent && AMP.remote)) return;
+  const here = () => location.hash === '#printers' || location.hash === '';
+  const draw = () => {
+    let box = view.querySelector(':scope > .amp-qbar');
+    const d = ampQC.d, on = !!(d && d.on);
+    const jobs = on ? d.jobs.filter(j => j.state === 'wait') : [];
+    const need = on ? d.prs.filter(p => p.want && ampQPrSt(p) === 'clear') : [];
+    if (!jobs.length && !need.length) { if (box) box.remove(); return; }
+    if (!box) {
+      box = document.createElement('section'); box.className = 'card amp-card amp-qbar';
+      const hd = view.querySelector(':scope > .amp-schl') || view.querySelector(':scope > .ph-row');
+      if (hd) hd.after(box); else view.prepend(box);
+    }
+    box.innerHTML = `<div class="amp-qb-h"><b>${esc(t('amp_q_h'))}</b><span class="hint">${esc(t('amp_q_bar', { n: jobs.length }))}</span><a class="btn sm" href="#pqueue">${esc(t('amp_q_open'))}</a></div>`
+      + need.map(ampQPrRow).join('');
+    ampQBind(box, () => { if (here()) draw(); });
+  };
+  draw();
+  if (Date.now() - ampQC.at > 20000) ampQLoad(true).then(() => { if (here()) draw(); });
+}
+
 // ── Geräte koppeln + Zugriff von unterwegs (nur Agent, 11.11.2026) ──────────────────────────────────────────
 // Koppeln (QR/Link) geht immer, auch ohne Weiterleiter (App im selben WLAN); „Zugriff von unterwegs“ ist ein eigener Schalter.
 // Läuft die Oberfläche in der App (Agent-Modus), steht hier „Diese App vom Agenten trennen“.
@@ -6470,20 +6936,22 @@ async function ampRemoteDraw(pair) {
   if (!box) return;
   let s;
   try { s = await AMP.remote('status'); } catch (e) { box.hidden = true; return; }
+  await ampFeat('remote');   // Plan für „gehört zu Pro“ (s.plan: 'pair' | 'remote' | null, Agent ab 0.24.29)
   const when = ms => new Date(ms).toLocaleString(LANG, { dateStyle: 'medium', timeStyle: 'short', ...HC });
   if (s.locked) { box.innerHTML = `<h2>${esc(t('amp_dev_h'))}</h2><div class="note">${esc(t('amp_rm_locked'))}</div>`; return; }
   const stTxt = s.state === 'online' ? t('amp_rm_online') : s.state === 'error' ? t('amp_rm_err') : t('amp_rm_connecting');
   const now = d => d.via === 'lan' ? t('amp_rm_now_lan') : t('amp_rm_now_relay');
   const devs = s.devices.length ? `<ul class="amp-rm-devs">${s.devices.map(d => `<li><span><b>${esc(d.name)}</b><br><span class="hint">${esc(d.now ? now(d) : d.last ? t('amp_rm_last', { d: when(d.last) }) : t('amp_rm_added', { d: when(d.added) }))}</span></span>
       <button type="button" class="btn sm" data-rmdev="${esc(d.id)}">${esc(t('amp_rm_remove'))}</button></li>`).join('')}</ul>` : `<p class="hint">${esc(t('amp_rm_nodev'))}</p>`;
+  const pOff = s.plan === 'pair' || ampOff('pair'), rOff = !pOff && (s.plan === 'remote' || ampOff('remote'));
   box.innerHTML = `<h2>${esc(t('amp_dev_h'))}</h2><p class="hint">${esc(t('amp_dev_p'))}</p>
-      <div id="srmqr"></div>
-      <div class="amp-acts"><button type="button" class="btn pri" id="srmpair">${esc(t('amp_rm_add'))}</button></div>
+      ${pOff ? ampProNote('pair') : `<div id="srmqr"></div>
+      <div class="amp-acts"><button type="button" class="btn pri" id="srmpair">${esc(t('amp_rm_add'))}</button></div>`}
       <h3>${esc(t('amp_rm_devs'))}</h3>${devs}
       ${AMP.inApp && AMP.leave ? `<div class="amp-rm-leave"><p class="hint">${esc(t('amp_rm_leave_p'))}</p><button type="button" class="btn" id="srmleave">${esc(t('amp_rm_leave'))}</button></div>` : ''}
       <h3>${esc(t('amp_rm_h'))}</h3><p class="hint">${esc(t('amp_rm_p'))}</p>
-      ${s.enabled ? `<p class="amp-rm-st amp-rm-${esc(s.state)}"><i></i>${esc(stTxt)}</p>${AMP.viaRemote && !AMP.inApp ? `<p class="hint">${esc(t('amp_rm_via'))}</p>` : ''}` : ''}
-      <div class="amp-acts">${s.enabled ? `<button type="button" class="btn" id="srmoff">${esc(t('amp_rm_off'))}</button>` : `<button type="button" class="btn" id="srmon">${esc(t('amp_rm_on'))}</button>`}</div>`;
+      ${pOff ? '' : rOff ? ampProNote('remote', t('amp_pro_home')) : s.enabled ? `<p class="amp-rm-st amp-rm-${esc(s.state)}"><i></i>${esc(stTxt)}</p>${AMP.viaRemote && !AMP.inApp ? `<p class="hint">${esc(t('amp_rm_via'))}</p>` : ''}` : ''}
+      <div class="amp-acts">${s.enabled ? `<button type="button" class="btn" id="srmoff">${esc(t('amp_rm_off'))}</button>` : pOff || rOff ? '' : `<button type="button" class="btn" id="srmon">${esc(t('amp_rm_on'))}</button>`}</div>`;
   const on = $('#srmon');
   if (on) on.onclick = async () => { on.disabled = true; try { await AMP.remote('enable'); } catch (e) { fail(e); } ampRemoteDraw(); };
   const off = $('#srmoff');
@@ -6522,7 +6990,7 @@ async function ampRemoteDraw(pair) {
       if (Date.now() > pair.exp) { ampRemoteDraw(); return; }
       ampRmPoll = setTimeout(poll, 2500);
     }, 2500);
-  } else if (s.enabled && s.state !== 'online') ampRmPoll = setTimeout(() => { if ($('#sremote') && !$('#srmqr .qr')) ampRemoteDraw(); }, 4000);
+  } else if (s.enabled && s.state !== 'online' && !pOff && !rOff) ampRmPoll = setTimeout(() => { if ($('#sremote') && !$('#srmqr .qr')) ampRemoteDraw(); }, 4000);
 }
 
 // ── Zurück-Taste (MainActivity fragt hier zuerst) und Rückkehr in die App ──
@@ -6591,7 +7059,15 @@ function camReattach() {
     if (el.tagName === 'VIDEO' && el.paused) el.play().catch(() => {});
   });
 }
+// Kamera-Protokoll für „Problem melden“ (05.12.2026, #53 Kobra S1 am iPhone: „Camera won't come on“, im Protokoll kein Versuch):
+// je Öffnen eine Sitzung — open (Quellen), live (erstes Bild + Größe), black (Video läuft, 0x0), still (Bild steht), closed (ohne Bild zu)
+// (Funktionsdeklarationen: camDrop kann laufen, bevor dieser Teil ausgewertet ist)
+function camLog(pid, ev, o) { AMP.api('amp_cam_log', { printer: pid, ev, ...(o || {}) }).catch(() => {}); }
+function camL1(x) { return x ? [{ kind: x.kind, url: x.url }] : []; }
 function camDrop(pid) {
+  // geschlossen (Knopf, Ansicht verlassen), ohne dass je ein Bild kam → wie lange gewartet wurde
+  const ss = (cam.sess || {})[pid];
+  if (ss && !cam.open.has(pid)) { if (!ss.live && !ss.done) camLog(pid, 'closed', { list: camL1(cam.src[pid]), s: (Date.now() - ss.t0) / 1000 }); delete cam.sess[pid]; }
   const pl = cam.player[pid];
   if (pl) { try { pl.pause(); pl.unload(); pl.detachMediaElement(); pl.destroy(); } catch (e) {} }
   const el = cam.el[pid];
@@ -6636,11 +7112,23 @@ function camNote(pid) {
   if ((cam.stale || {})[pid]) return t('amp_cam_stale');
   return t('amp_cam_note') + (s ? ' · ' + (s.kind === 'flv' ? 'H.264' : s.kind === 'webrtc' ? 'WebRTC' : s.kind === 'mjpeg' ? 'MJPEG' : t('amp_cam_frames')) : '');
 }
+function camMse() { return !!(window.flvjs && flvjs.isSupported()); }   // Funktionsdeklaration: früh nutzbar (IIFE-Reihenfolge)
 function camPlay(pid, list) {
+  // Ansicht ohne H.264 (kein MediaSource) — z. B. der eingebaute Browser von OrcaSlicer (07.12.2026, Community #77, Kobra X): im Agenten
+  // rechnet ffmpeg den Videostrom in Einzelbilder um (cam.js vid:), sonst bleibt der Grund „no_mse“ fürs Protokoll und den Hinweis
+  // Mit MediaSource hängt der Agent die Einzelbilder als Rückfall hinten an — falls das Abspielen trotzdem scheitert (Decoder fehlt, H.265).
+  // Ohne Agent (iPhone-App: Safari auf dem iPhone hat kein MediaSource) bleibt nur der Hinweis amp_cam_nomse.
+  if (list.some(x => x.kind === 'flv')) {
+    const vid = x => ({ ...x, kind: 'mjpeg', url: 'vid:' + x.url }), have = new Set(list.map(x => x.url)), mse = camMse();
+    if (AMP.agent) list = mse ? [...list, ...list.filter(x => x.kind === 'flv' && !have.has('vid:' + x.url)).map(vid)]
+      : list.flatMap(x => x.kind !== 'flv' ? [x] : have.has('vid:' + x.url) ? [] : [vid(x)]);
+    else if (!mse) list = list.map(x => x.kind === 'flv' ? { ...x, why: 'no_mse' } : x);
+  }
   (cam.srcs = cam.srcs || {})[pid] = list;
   const s = list[cam.idx[pid] || 0];
   if (!s) {
-    cam.msg[pid] = t((cam.why || {})[pid] === 'busy' ? 'amp_cam_busy' : 'cam_none'); cam.live[pid] = false; camRedraw();   // belegt: andere App hat den Strom (04.12.2026)
+    if ((cam.sess || {})[pid]) cam.sess[pid].done = true;
+    cam.msg[pid] = t((cam.why || {})[pid] === 'busy' ? 'amp_cam_busy' : list.some(x => x.why === 'no_mse') ? 'amp_cam_nomse' : 'cam_none'); cam.live[pid] = false; camRedraw();   // belegt: andere App hat den Strom (04.12.2026)
     // Quellen gefunden, aber keine lieferte ein Bild → ins Protokoll (09.11.2026: KX-Bridge mit „.local“ — gefunden, nie ein Bild, nichts protokolliert)
     if (list.length) setTimeout(() => AMP.api('amp_cam_fail', { printer: pid, list: list.map(x => ({ kind: x.kind, url: x.url, why: x.why || '' })) }).catch(() => {}), 800);
     return;
@@ -6649,7 +7137,17 @@ function camPlay(pid, list) {
   cam.fails = cam.fails || {}; cam.fails[pid] = 0;
   let ever = false;   // diese Quelle hat schon ein Bild geliefert
   const giveUp = setTimeout(() => { if (cam.src[pid] === s && !ever) camNext(pid); }, 12000);
-  const good = () => { ever = true; cam.fails[pid] = 0; clearTimeout(giveUp); camSetLive(pid); };
+  const good = () => {
+    ever = true; cam.fails[pid] = 0; clearTimeout(giveUp); camSetLive(pid);
+    const ss = (cam.sess || {})[pid], el = cam.el[pid];
+    if (ss && !ss.live && el) {
+      ss.live = true;
+      const wh = () => el.tagName === 'VIDEO' ? el.videoWidth + 'x' + el.videoHeight : (el.naturalWidth || 0) + 'x' + (el.naturalHeight || 0);
+      camLog(pid, 'live', { list: camL1(s), wh: wh(), s: (Date.now() - ss.t0) / 1000 });
+      // iPhone: Video „spielt“, zeigt aber nichts (Größe bleibt 0x0) → eigener Eintrag
+      if (el.tagName === 'VIDEO') setTimeout(() => { if (cam.el[pid] === el && !el.videoWidth) camLog(pid, 'black', { list: camL1(s), wh: wh() }); }, 3000);
+    }
+  };
   const broke = () => {   // false = aufgeben (nächste Quelle)
     cam.fails[pid] = (cam.fails[pid] || 0) + 1;
     if (!ever || cam.fails[pid] > 3) { clearTimeout(giveUp); camNext(pid); return false; }
@@ -6732,20 +7230,24 @@ function camPlay(pid, list) {
       if (prev) URL.revokeObjectURL(prev);
     };
     AMP.native('cam', { key: s.fk || pid, urls: [s.url] }).then(loop).catch(() => camNext(pid));
-  } else { if (s.kind === 'webrtc') s.why = 'no_rtc'; clearTimeout(giveUp); camNext(pid); return; }
+  } else { if (s.kind === 'webrtc') s.why = 'no_rtc'; else if (s.kind === 'flv' && !s.why) s.why = 'no_mse'; clearTimeout(giveUp); camNext(pid); return; }
   camRedraw();
 }
 async function camStart(pid) {
   if (cam.starting.has(pid) || cam.el[pid]) return;
   cam.starting.add(pid);
+  if (!(cam.sess = cam.sess || {})[pid]) cam.sess[pid] = { t0: Date.now(), live: false, done: false };
   try {
     const d = await api('amp_cam', { printer: pid });
     if (!cam.open.has(pid)) return;
+    camLog(pid, 'open', { list: (d.sources || []).map(x => ({ kind: x.kind, url: x.url })), why: d.why || '', mse: camMse() });
+    // Eigene Kameras (Pro „extcam“, #76): Kameras des Druckers ohne Namen heißen dann „Drucker“, damit die Auswahl alle zeigt
+    if ((d.sources || []).some(x => x.own)) d.sources.forEach(x => { if (!x.name) x.name = t('amp_xc_builtin'); });
     cam.idx[pid] = 0;
     (cam.all = cam.all || {})[pid] = d.sources || [];
     (cam.why = cam.why || {})[pid] = d.why || null;
     camPlay(pid, ampCamList(pid, d.sources || []));
-  } catch (e) { cam.msg[pid] = t('cam_none'); camRedraw(); }
+  } catch (e) { cam.msg[pid] = t('cam_none'); camRedraw(); if (cam.sess[pid]) cam.sess[pid].done = true; camLog(pid, 'open_err', { why: String((e && e.message) || 'err') }); }
   finally { cam.starting.delete(pid); }
 }
 async function camTick() {
@@ -6764,7 +7266,7 @@ async function camTick() {
       if (end - v.currentTime > 1.5) v.currentTime = Math.max(0, end - 0.3);
       const last = cam.lastT[pid] || { t: -1, at: Date.now() };
       if (v.currentTime !== last.t) cam.lastT[pid] = { t: v.currentTime, at: Date.now() };
-      else if (!document.hidden && Date.now() - last.at > 6000 && cam.reconnect && cam.reconnect[pid]) { cam.lastT[pid] = { t: -1, at: Date.now() }; cam.reconnect[pid](); }
+      else if (!document.hidden && Date.now() - last.at > 6000 && cam.reconnect && cam.reconnect[pid]) { cam.lastT[pid] = { t: -1, at: Date.now() }; camLog(pid, 'still', { list: camL1(cam.src[pid]) }); cam.reconnect[pid](); }
     }
   }
 }
@@ -6900,6 +7402,7 @@ async function viewCams() {
 }
 function drawCams() {
   if (!pv.data) return;
+  if (ampOff('camera')) { view.innerHTML = prHead('cams', '') + ampProSection('camera'); return; }   // gehört zu Pro (06.12.2026)
   // Quelle endgültig ohne Bild (camPlay/camStart: Meldung, kein Element) → nach unten, Strom zu (camTick, weil die Kachel fehlt)
   for (const pid of cam.open) if (cam.msg[pid] && !cam.el[pid] && !cam.starting.has(pid)) ampCw.none.set(pid, cam.msg[pid]);
   const all = ampCwPrinters().sort((a, b) => pRank(a.p) - pRank(b.p));
@@ -7479,6 +7982,66 @@ async function ampMacDlg(pid) {
   };
 }
 
+// ── Eigene Kameras je Drucker (07.12.2026, Community #76 Chad: Tapo-Kameras per RTSP; User: „ja und pro“) ──────────────────────
+// Pro „extcam“, nur im Agenten (⋯ → Kameras). backend amp_xcam_get/set: [{ id, name, url, def }], höchstens 4. Die Kameras erscheinen
+// in der vorhandenen Kamera-Auswahl unter dem Livebild; „Standard“ steht vorne (auch für Benachrichtigungen, Home Assistant, Überwachung).
+const ampXcUrlOk = u => /^(rtsps?|https?):\/\/[^\s/?#]+/i.test(u);
+async function ampXcamDlg(pid) {
+  const p = ampPrOf(pid); if (!p) return;
+  const head = `<div class="dlg-h"><b>${esc(t('amp_xc_menu'))}<small class="amp-pf-sub">${esc(p.name)}</small></b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>`;
+  const shut = () => dlg.querySelectorAll('[data-x]').forEach(b => { b.onclick = () => dlg.close(); });
+  const form = () => dlg.querySelector('.amp-xcd');
+  dlg.innerHTML = `<form method="dialog" class="amp-pf amp-xcd">${head}<div class="dlg-b">${spin(t('loading'))}</div></form>`; shut();
+  if (!dlg.open) dlg.showModal();
+  if (!(await ampFeat('extcam'))) {   // gehört zu Pro
+    const f = form(); if (f) { f.innerHTML = `${head}<div class="dlg-b"><p class="hint">${esc(t('amp_xc_p'))}</p>${ampProNote('extcam')}</div><div class="dlg-f"><button type="button" class="btn" data-x>${esc(t('close'))}</button></div>`; shut(); }
+    return;
+  }
+  let r; try { r = await api('amp_xcam_get', { printer: p.id }); }
+  catch (e) { const f = form(); if (f) { f.querySelector('.dlg-b').innerHTML = `<p class="hint bad">${esc(t('err_generic'))}</p>`; } return; }
+  if (!dlg.open || !form()) return;
+  const max = r.max || 4;
+  let cams = (r.cams || []).map(c => ({ ...c }));
+  const read = () => { const f = form(); if (!f) return; f.querySelectorAll('.amp-xc-r').forEach(li => { const c = cams[+li.dataset.i]; if (!c) return; c.name = li.querySelector('[data-n]').value.trim(); c.url = li.querySelector('[data-u]').value.trim(); c.def = li.querySelector('[data-d]').checked; }); };
+  const draw = () => {
+    const f = form(); if (!f) return;
+    f.innerHTML = `${head}<div class="dlg-b"><p class="hint">${esc(t('amp_xc_p'))}</p>
+      <ul class="amp-xc-l">${cams.map((c, i) => `<li class="amp-xc-r" data-i="${i}">
+        <label class="fld"><span>${esc(t('amp_xc_name'))}</span><input class="in" data-n maxlength="40" value="${esc(c.name || '')}" placeholder="${esc(t('amp_xc_name_ph'))}"></label>
+        <label class="fld"><span>${esc(t('amp_xc_url'))}</span><input class="in" data-u type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="500" value="${esc(c.url || '')}" placeholder="rtsp://user:password@192.168.1.50:554/stream1"></label>
+        <div class="amp-xc-a"><label class="chk row"><input type="checkbox" data-d${c.def ? ' checked' : ''}> ${esc(t('amp_xc_def'))}</label><button type="button" class="btn sm ghost" data-del>${esc(t('amp_xc_del'))}</button></div></li>`).join('')}</ul>
+      ${cams.length ? '' : `<p class="hint amp-xc-none">${esc(t('amp_xc_none'))}</p>`}
+      ${cams.length < max ? `<button type="button" class="btn sm" id="ampxcadd">${esc(t('amp_xc_add'))}</button>` : ''}
+      <details class="amp-xc-help"><summary>${esc(t('amp_xc_tapo_h'))}</summary><p class="hint">${esc(t('amp_xc_tapo_p'))}</p></details>
+      <p class="hint bad" id="ampxcerr" hidden></p></div>
+      <div class="dlg-f"><button type="button" class="btn" data-x>${esc(t('cancel'))}</button><button type="button" class="btn pri" id="ampxcsave">${esc(t('save'))}</button></div>`;
+    shut();
+    f.querySelectorAll('.amp-xc-r [data-d]').forEach(x => { x.onchange = () => { if (x.checked) f.querySelectorAll('.amp-xc-r [data-d]').forEach(y => { if (y !== x) y.checked = false; }); }; });
+    f.querySelectorAll('.amp-xc-r [data-del]').forEach(b => { b.onclick = () => { read(); cams.splice(+b.closest('.amp-xc-r').dataset.i, 1); draw(); }; });
+    const add = f.querySelector('#ampxcadd');
+    if (add) add.onclick = () => { read(); cams.push({ name: '', url: '', def: false }); draw(); const l = f.querySelectorAll('.amp-xc-r [data-n]'); if (l.length) l[l.length - 1].focus(); };
+    f.querySelector('#ampxcsave').onclick = async () => {
+      read();
+      const err = f.querySelector('#ampxcerr');
+      const list = cams.filter(c => c.url || c.name);
+      const bad = list.find(c => !ampXcUrlOk(c.url));
+      if (bad) { err.textContent = t('amp_xc_err_url'); err.hidden = false; return; }
+      const sb = f.querySelector('#ampxcsave'); sb.disabled = true;
+      try {
+        await api('amp_xcam_set', { printer: p.id, cams: list.map((c, i) => ({ id: c.id, name: c.name || t('amp_xc_name_ph') + ' ' + (i + 1), url: c.url, def: !!c.def })) });
+        dlg.close(); toast(t('saved'));
+        // offenes Livebild mit der neuen Liste neu starten
+        if (cam.open.has(pid)) { camDrop(pid); delete cam.msg[pid]; cam.idx[pid] = 0; camRedraw(); camTick(); }
+      } catch (e) { sb.disabled = false; err.textContent = e.message === 'url' ? t('amp_xc_err_url') : t('err_generic'); err.hidden = false; }
+    };
+  };
+  draw();
+}
+document.addEventListener('click', e => {
+  const m = e.target.closest && e.target.closest('[data-ampxcam]');
+  if (m) { const d = m.closest('details'); if (d) d.open = false; ampXcamDlg(m.dataset.ampxcam); }
+});
+
 // ── Moonraker-Stromschalter (27.11.2026, Community #64 Burnie: Drucker an einer Steckdose, die Moonraker schaltet) ─────────────
 // backend.js entry.pwr {devs [{id, on, locked}], main, chosen, off_after, cool, wait_s, wake, off, arm}. Kacheln unter „Steuern“ (online),
 // Hinweis „Ausgeschaltet“ + „Einschalten“ in der Karte (offline), Dialog im ⋯ (Gerät des Druckers, „Nach dem Druck ausschalten“).
@@ -7625,6 +8188,7 @@ async function ampReport(pid, pre) {
       <label class="fld"><span>${esc(t('amp_rep_printer'))}</span><select class="in" name="printer">
         ${list.length > 1 ? `<option value="">${esc(t('amp_rep_all'))}</option>` : ''}${list.map(p => `<option value="${esc(p.id)}"${p.id === pid ? ' selected' : ''}>${esc(p.name + (p.model && p.model !== p.name ? ' · ' + p.model : ''))}</option>`).join('')}
         <option value="-"${!list.length ? ' selected' : ''}>${esc(t('amp_rep_none'))}</option></select></label>
+      <label class="fld" id="repmodel"${list.length ? ' hidden' : ''}><span>${esc(t('amp_rep_model'))}</span><input class="in" name="model" maxlength="80" autocomplete="off" placeholder="${esc(t('amp_rep_model_ph'))}"></label>
       <fieldset class="amp-rep-inc"><legend>${esc(t('amp_rep_inc_h'))}</legend>
         <label><input type="checkbox" name="app" checked> ${esc(t('amp_rep_inc_app'))}</label>
         <label><input type="checkbox" name="pr" checked> ${esc(t('amp_rep_inc_printer'))}</label>
@@ -7637,6 +8201,8 @@ async function ampReport(pid, pre) {
   dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close());
   const fm = $('#frep');
   const inc = () => ({ app: fm.app.checked, printer: fm.pr.checked && fm.printer.value !== '-', log: fm.log.checked });
+  // Noch kein Drucker angelegt bzw. „anderer“: nach Hersteller und Modell fragen (05.12.2026 — #44–#46, #52, #54 kamen ohne Modell)
+  fm.printer.onchange = () => { $('#repmodel').hidden = fm.printer.value !== '-'; };
   $('#repprev').onclick = async () => {
     const pre = $('#reppre'), d = await api('amp_diag', {}).catch(() => ({})), i = inc(), pv = {};
     if (i.app) pv.app = d.app;
@@ -7654,7 +8220,7 @@ async function ampReport(pid, pre) {
     if (!AMP_MAIL_RE.test(email)) { msg('amp_rep_err_mail', true); fm.email.focus(); return; }
     btn.disabled = true; btn.innerHTML = spin(t('amp_rep_send'));
     try {
-      await api('amp_report', { text, email, printer: fm.printer.value === '-' ? '' : fm.printer.value, inc: inc() });
+      await api('amp_report', { text, email, printer: fm.printer.value === '-' ? '' : fm.printer.value, model: fm.printer.value === '-' ? fm.model.value.trim() : '', inc: inc() });
       pref('rep_mail', email);   // nächstes Mal schon ausgefüllt (nur auf diesem Gerät)
       dlg.close(); toast(t('amp_rep_sent'));
     } catch (er) {
@@ -7703,7 +8269,7 @@ async function viewImport() {
       box.scrollIntoView({ block: 'nearest' });
     } catch (e) {
       const k = { import_url: 'amp_imp_err_url', import_backup: 'amp_imp_err_backup', import_bad: 'amp_imp_err_bad', import_code: 'amp_imp_err_code', import_code_wait: 'amp_imp_err_code_wait', import_net: 'amp_imp_err_net' }[e.message] || 'err_generic';
-      box.innerHTML = `<div class="note err-note">${esc(t(k))}</div>`;
+      box.innerHTML = e.message === 'plan' ? ampProNote('spoolman') : `<div class="note err-note">${esc(t(k))}</div>`;
     }
   };
   view.querySelectorAll('[data-impfile]').forEach(b => b.onclick = async () => {
@@ -8678,6 +9244,7 @@ function ampPlanPage(f) {
 }
 /** Ansicht gesperrt? Dann Hinweisseite zeigen und true (nur App ohne Agent) */
 async function ampAplLocked(f) {
+  if (AMP.agent && AMP.remote) { if (await ampFeat(f)) return false; ampProPage(f); return true; }   // Agent: gehört zu Pro (06.12.2026)
   if (!aplApp()) return false;
   await AMP.plan.ready();
   if (AMP.plan.allows(f)) return false;
@@ -8691,7 +9258,7 @@ async function ampAplDenied(f) {
   ampPlanHint(f); return true;
 }
 /** Gesperrt: in der App Hinweis auf den Agenten, im Agenten wie bisher „gehört zum Abo“ */
-const ampPlanDeny = f => { if (aplApp()) ampPlanHint(f); else toast(t('err_plan')); };
+const ampPlanDeny = f => { if (aplApp()) ampPlanHint(f); else if (AMP.agent && AMP.remote) ampProHint(f); else toast(t('err_plan')); };
 /** Mindestversion (Admin → Abo → „App ohne Agent“): ältere App → Seite „Bitte aktualisieren“ mit Store-Knopf und Sicherung. */
 async function ampUpdLock() {
   if (!aplApp()) return;
@@ -8729,6 +9296,69 @@ async function ampFeat(k) {
   return !(ampFeatC.s && ampFeatC.s.f && ampFeatC.s.f[k] === false);
 }
 const ampPlateAllowed = async () => { if (await ampFeat('plates')) return true; ampPlanDeny('plates'); return false; };
+// ── „Gehört zu AllMyPrinters Pro“ im Agenten (06.12.2026, User: „überall, wo es dann nicht mehr funktioniert, eine Ansicht darauf,
+// dass es eine Pro-Variante ist“). Browser/Home Assistant: Hinweis + „Pro holen“ (nur wenn der Plan shop:'buy' meldet = Pro ist
+// öffentlich); in der Handy-App (AMPNative) nur der Hinweis — ohne Knopf, Link, Preis (Store-Regeln). Namen: amp_plan_f_* (agent-i18n).
+// Fenster: ampProHint (gesperrte Aktion), Karte: ampProNote (Einstellungen), Seite: anstelle von „Lade …“ (fail unten).
+const ampPlanS = () => (AMP.agent && ampFeatC && ampFeatC.s) || null;
+const ampOff = k => !!(AMP.agent && AMP.remote && ampFeatC && ampFeatC.s && ampFeatC.s.f && ampFeatC.s.f[k] === false);
+const ampProName = (f, s) => f === 'printers' ? t('amp_pro_printers', { n: s && s.printers != null ? s.printers : '' }) : t('amp_plan_f_' + f);
+function ampProBuy(s, cls = '') {
+  if (window.AMPNative || !s || s.shop !== 'buy' || !/^[0-9A-F]{8}$/.test(s.code || '')) return '';
+  const pl = ['de', 'en', 'fr', 'es', 'it', 'nl'].includes(LANG) ? LANG : 'en';
+  return `<a class="btn pri${cls ? ' ' + cls : ''} amp-pro-go" href="https://allmyprinters.com/${pl}/pro/?c=${s.code}" target="_blank" rel="noopener">${esc(t('amp_plan_buy'))}</a>`;
+}
+const ampProTxt = (f, s, buy) => `<b>${esc(t('amp_pro_h', { f: ampProName(f, s) }))}</b>`;
+/** Hinweis in einer Karte; extra = Zusatzsatz (z. B. „Zu Hause im WLAN geht alles weiter.“) */
+function ampProNote(f, extra) {
+  const s = ampPlanS(), buy = ampProBuy(s, 'sm');
+  return `<div class="note amp-pro-note" data-pro="${esc(f)}">${ampProTxt(f, s)}<p>${esc(t(buy ? 'amp_pro_p' : 'amp_pro_p0'))}${extra ? ' ' + esc(extra) : ''}</p>${buy ? `<div class="amp-acts">${buy}</div>` : ''}</div>`;
+}
+/** Abschnitt anstelle einer Ansicht (Bibliothek, Statistik, Modellsuche, Kameras …) */
+function ampProSection(f) {
+  const s = ampPlanS(), buy = ampProBuy(s);
+  return `<section class="card amp-card amp-apl amp-apl-page amp-pro-page" data-pro="${esc(f)}"><h1>${esc(t('amp_pro_h', { f: ampProName(f, s) }))}</h1>
+    <p>${esc(t(buy ? 'amp_pro_p' : 'amp_pro_p0'))}</p><p class="hint">${esc(t('amp_pro_rest'))}</p>${buy ? `<div class="amp-acts">${buy}</div>` : ''}</section>`;
+}
+function ampProPage(f) { view.innerHTML = ampProSection(f); }
+/** Fenster bei einer gesperrten Aktion */
+async function ampProHint(f) {
+  if (!ampPlanS()) await ampFeat('agent');
+  const s = ampPlanS(), buy = ampProBuy(s);
+  let d = document.getElementById('amp-pro');
+  if (d && d.open) return;
+  if (!d) { d = document.createElement('dialog'); d.id = 'amp-pro'; d.className = 'dlg amp-apl-dlg amp-pro-dlg'; document.body.appendChild(d); }
+  d.dataset.f = f;
+  d.innerHTML = `<div class="dlg-h"><b>${esc(t('amp_pro_h', { f: ampProName(f, s) }))}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b amp-apl"><p>${esc(t(buy ? 'amp_pro_p' : 'amp_pro_p0'))}</p><p class="hint">${esc(t('amp_pro_rest'))}</p></div>
+    <div class="dlg-f">${buy || `<button type="button" class="btn" data-x>${esc(t('close'))}</button>`}</div>`;
+  d.querySelectorAll('[data-x]').forEach(b => b.onclick = () => d.close());
+  const go = d.querySelector('.amp-pro-go'); if (go) go.addEventListener('click', () => setTimeout(() => d.close(), 300));
+  d.showModal();
+}
+// Jeder Fehler „plan:<funktion>“ vom Agenten (Statistik, Bibliothek, Drucken, Übernahme …): statt „Das gehört zum Abo“ als Meldung
+// der Hinweis — anstelle von „Lade …“ als Seite, sonst als Fenster
+if (typeof fail === 'function') {
+  const fail0 = fail;
+  fail = function (e) {
+    if (e && e.message === 'plan' && AMP.agent && AMP.remote && /^plan:[a-z_]+$/.test(e.code || '')) {
+      const f = e.code.slice(5), ld = view.querySelector('.loading');
+      if (ld) { ampFeat(f).then(() => { const x = view.querySelector('.loading'); if (x) x.outerHTML = ampProSection(f); else ampProHint(f); }); }
+      else ampProHint(f);
+      return;
+    }
+    return fail0(e);
+  };
+}
+// Kamera: Knopf „Kamera“ an der Druckerkarte abfangen, solange sie zu Pro gehört (sonst nur „keine Kamera erreichbar“)
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-act="cam"]');
+  if (!b || !ampOff('camera') || (typeof cam !== 'undefined' && cam.open.has(b.dataset.pid))) return;
+  e.preventDefault(); e.stopImmediatePropagation(); ampPlanDeny('camera');
+}, true);
+if (AMP.agent && AMP.remote) setTimeout(() => ampFeat('agent'), 1500);   // Plan früh holen (Kamera-Knopf prüft ohne Warten)
+window.AMP_pro = { deny: f => ampPlanDeny(f), note: (f, x) => ampProNote(f, x) };   // für test/pro-e2e.js
+
 /** Dateien der Teile holen (wie „Drucken“ einer Datei, mit NAS-Fehlern) → [{ id, name, n, slot, file }] */
 async function ampPlateFetch(parts, prog) {
   const out = [];
@@ -10142,7 +10772,7 @@ const I_PLUS_S = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" st
 function prHead(active, acts) {
   // Kamera-Seite (04.12.2026): im Bereichsmenü und als Knopf neben „Drucken“, sobald ein Drucker eine Kamera haben kann
   const hasCam = active === 'cams' || ampCwPrinters().length > 0;
-  const tabs = [['overview', '#printers', t('pr_tab_overview')], ...(hasCam ? [['cams', '#cams', t('amp_cw_h')]] : []), ['jobs', '#jobs', t('pr_tab_jobs')], ['maint', '#maint', t('pr_tab_maint')], ['library', '#library', t('tab_library')], ['connect', '#connect', t('pr_tab_connect')]];
+  const tabs = [['overview', '#printers', t('pr_tab_overview')], ...(hasCam ? [['cams', '#cams', t('amp_cw_h')]] : []), ...(AMP.agent && AMP.remote ? [['pqueue', '#pqueue', t('amp_q_h')]] : []), ['jobs', '#jobs', t('pr_tab_jobs')], ['maint', '#maint', t('pr_tab_maint')], ['library', '#library', t('tab_library')], ['connect', '#connect', t('pr_tab_connect')]];
   const cur = tabs.find(x => x[0] === active) || tabs[0], title = cur[0] === 'overview' ? t('pr_h') : cur[2];
   const cb = active === 'overview' && hasCam ? `<a class="btn amp-phcam" href="#cams" title="${esc(t('amp_cw_all'))}" aria-label="${esc(t('amp_cw_all'))}">${I_CAM}<span>${esc(t('amp_cw_h'))}</span></a>` : '';
   const go = acts !== undefined ? acts : cb + (ps_ok() ? `<a class="btn pri amp-phgo" href="#print">${I_PRINT_S}<span>${esc(t('tab_print'))}</span></a>` : '');
@@ -10167,6 +10797,8 @@ function ampPrTidy() {
   const ob = view.querySelector(':scope > section.ob');
   if (ob) ampObSlim(ob);
   ampStandHead();
+  ampSchBar();   // „Geplante Drucke“ (07.12.2026)
+  ampQBar();     // „Warteschlange“ (07.12.2026)
   const pc = ampPcMode();
   view.dataset.amppc = pc ? '1' : '0';
   // Zugeklappt: „Ausgeschaltet“ statt „Offline“, wenn der Stromschalter des Druckers aus ist (#64)
@@ -10272,6 +10904,11 @@ function ampPrMenu(card, pid) {
   if (pr && pr.mac && pr.mac.can) {
     const q = document.createElement('button'); q.type = 'button'; q.dataset.ampmacdlg = pid; q.textContent = t('amp_mac_menu');
     const rm = l.querySelector('.bad'); if (rm) rm.before(q); else l.append(q);
+  }
+  // Eigene Kameras (Pro „extcam“, 07.12.2026, #76) — nur im Agenten, nicht bei Druckern aus einem Hersteller-Konto
+  if (AMP.agent && pr && !pr.ro) {
+    const c = document.createElement('button'); c.type = 'button'; c.dataset.ampxcam = pid; c.textContent = t('amp_xc_menu');
+    const rm = l.querySelector('.bad'); if (rm) rm.before(c); else l.append(c);
   }
   // Stromschalter (Moonraker [power …], 27.11.2026, #64) — vor „Entfernen“
   if (pr && pr.pwr && (pr.pwr.devs || []).length) {

@@ -173,7 +173,10 @@ func errName(_ e: Error) -> String {
         switch u.code {
         case .timedOut: return "timeout"
         case .cannotFindHost, .dnsLookupFailed: return "dns"
-        case .cannotConnectToHost: return "refused"
+        case .cannotConnectToHost:
+            // iOS meldet „Gerät nicht da“ (EHOSTDOWN/EHOSTUNREACH/ENETUNREACH) ebenfalls so — echte Abweisung nur bei ECONNREFUSED (05.12.2026, #54)
+            let c = (u as NSError).userInfo["_kCFStreamErrorCodeKey"] as? Int ?? 0
+            return [51, 64, 65].contains(c) ? "unreachable" : "refused"
         case .notConnectedToInternet, .networkConnectionLost: return "unreachable"
         default: return "URLError\(u.code.rawValue)"
         }

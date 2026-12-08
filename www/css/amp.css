@@ -315,6 +315,7 @@ body.cm-fm .spool.twin > .ring { margin-top: 4px; }
 
 /* Problem melden */
 .amp-rep textarea.in { height: auto; min-height: 96px; padding: 10px 12px; resize: vertical; font: inherit; line-height: 1.45; }
+.amp-rep .fld[hidden] { display: none; }
 .amp-rep-inc { border: 0; margin: 4px 0 12px; padding: 12px 14px; border-radius: var(--r-sm); background: var(--panel-2); display: flex; flex-direction: column; gap: 9px; }
 .amp-rep-inc legend { float: left; width: 100%; padding: 0; margin-bottom: 4px; font-weight: 800; }
 .amp-rep-inc label { display: flex; gap: 10px; align-items: flex-start; line-height: 1.4; font-size: 14px; }
@@ -748,6 +749,10 @@ body .amp-lbf select.in { width: auto; max-width: 200px; height: 40px; padding-r
 .amp-apl-page h1 { font-size: 1.25rem; line-height: 1.3; margin: 0 0 10px; }
 .amp-apl-page .amp-acts, .amp-apl-dlg .dlg-f { flex-wrap: wrap; }
 .amp-apl-dlg .amp-apl p { margin: 0 0 10px; }
+/* „Gehört zu AllMyPrinters Pro“ in Karten des Agenten (06.12.2026, amp-views ampProNote) */
+.amp-pro-note { display: block; }
+.amp-pro-note p { margin: 4px 0 0; }
+.amp-pro-note .amp-acts { margin-top: 10px; }
 
 /* Überwachung (17.11.2026): Platte leer + Fehldruck-Erkennung, Einstellungen → #swatch */
 .amp-watch h3 { margin: 16px 0 6px; font-size: 15px; }
@@ -1822,4 +1827,100 @@ button.amp-tubes-h > b { margin-right: auto; }
 .amp-tubes-chev .chev { width: 18px; height: 18px; }
 button.amp-tubes-h[aria-expanded="true"] .amp-tubes-chev { transform: rotate(180deg); }
 button.amp-tubes-h.shut { width: 100%; min-height: 44px; margin: 14px 0 4px; padding: 0 12px; border-radius: 12px; background: var(--panel-2); }
+/* Aus dem Slicer drucken (Agent, 07.12.2026): Schlüssel je Drucker, Anleitung aufklappbar */
+.amp-oct .amp-oct-p .amp-pf-row { flex-wrap: wrap; }
+.amp-oct-how { margin: 10px 0 4px; }
+.amp-oct-how summary { cursor: pointer; font-weight: 600; }
+.amp-oct-how p { margin: 8px 0 0; }
+@media (max-width: 520px) { .amp-oct .amp-oct-p .amp-pf-row .in { flex-basis: 100%; } }   /* Schlüssel am Handy ganz lesbar, Knöpfe darunter */
 
+/* ── Weitere Benachrichtigungswege (07.12.2026, Pro „notify“) ── */
+.amp-ntc-r { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.amp-ntc-r > svg { flex: none; color: var(--accent); }
+.amp-ntc-r.off > svg { color: var(--muted); }
+.amp-ntc-n { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.amp-ntc-n b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.amp-ntc-n small { color: var(--muted); overflow-wrap: anywhere; }
+.amp-ntc-n small.warn-t, .amp-ntc .warn-t { color: var(--warn, #b45309); }
+.amp-ntc-b { display: flex; gap: 6px; flex: none; }
+.amp-ntc-f { margin-top: 14px; padding: 14px; border: 1px solid var(--line-2); border-radius: var(--r, 14px); display: flex; flex-direction: column; gap: 10px; }
+.amp-ntc-f h3 { margin: 0; }
+.amp-ntc-f .fld { margin: 0; }
+.amp-ntc-ty { flex-wrap: wrap; }
+.amp-ntc-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.amp-ntc-chats { display: flex; flex-wrap: wrap; gap: 6px; }
+.amp-ntc .danger { color: var(--err, #b42318); margin-left: auto; }
+@media (max-width: 520px) { .amp-ntc-r { flex-wrap: wrap; } .amp-ntc-b { width: 100%; padding-left: 30px; } }
+/* ── Geplanter Start (07.12.2026, Pro „sched“) ── */
+.amp-sch { margin: 12px 0 4px; }
+.amp-sch-b { margin: 8px 0 0 28px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.amp-sch-b .hint { margin: 0; }
+.amp-sch-b .warn-t { color: var(--warn, #b45309); }
+.amp-sch-t { max-width: 260px; }
+.amp-schl h2 { margin-bottom: 4px; }
+.amp-sch-r { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.amp-sch-n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.amp-sch-n small { display: block; color: var(--muted); }
+.amp-sch-r.fail .amp-sch-n small { color: var(--warn, #b45309); }
+.amp-sch-r.done { opacity: .75; }
+@media (max-width: 520px) { .amp-sch-b { margin-left: 0; } .amp-sch-t { max-width: 100%; width: 100%; } }
+
+/* ── Druckwarteschlange (07.12.2026, Pro „queue“, nur Agent): Druckdialog, Seite #pqueue, Leiste in der Übersicht ── */
+.amp-q-pick { display: flex; flex-direction: column; gap: 6px; }
+.amp-q-pick .chk span small { margin-left: 4px; }
+.amp-q-pick .warn-t, .amp-q .warn-t { color: var(--warn, #b45309); }
+.amp-q-cnt { display: flex; align-items: center; gap: 10px; margin: 0; }
+.amp-q-cnt span { margin: 0; }
+.amp-q-cnt .in { width: 90px; }
+.amp-q-lead { margin-top: 0; }
+.amp-q-box h2, .amp-qbar h2 { margin-bottom: 4px; }
+.amp-q-r { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.amp-q-box h2 + .amp-q-r { border-top: 0; }
+.amp-q-n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.amp-q-n small { display: block; color: var(--muted); }
+.amp-q-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.amp-q-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--muted); }
+.amp-q-pr.ready .amp-q-dot { background: #16a34a; }
+.amp-q-pr.busy .amp-q-dot { background: var(--accent, #0f766e); }
+.amp-q-pr.clear .amp-q-dot { background: #d97706; }
+.amp-q-pr.clear .amp-q-n small { color: var(--warn, #b45309); }
+.amp-q-pr.pause, .amp-q-pr.off { opacity: .7; }
+.amp-q-job .amp-thumb { width: 52px; height: 52px; flex: none; border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--soft, #f1f1ef); }
+.amp-q-job .amp-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.amp-q-job .amp-thumb svg { width: 24px; height: 24px; }
+.amp-q-job.go .amp-q-n small:first-of-type { color: #16a34a; }
+.amp-q-job.hold .amp-q-n small:first-of-type { color: var(--warn, #b45309); }
+.amp-q-job.done { opacity: .7; }
+.amp-q-on { font-size: .85em; }
+/* Etappe 2: Fassungen je Druckermodell (wartet / wird geslict / bereit / passt nicht) */
+.amp-q-n small.amp-q-v { font-size: .85em; display: flex; align-items: center; gap: 6px; }
+.amp-q-v i { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--muted); }
+.amp-q-v.ready i { background: #16a34a; }
+.amp-q-v.slicing i { background: var(--accent, #0f766e); animation: amp-q-pulse 1.2s ease-in-out infinite; }
+.amp-q-n small.amp-q-v.err { color: var(--warn, #b45309); }
+.amp-q-v.err i { background: #dc2626; }
+@keyframes amp-q-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .amp-q-v.slicing i { animation: none; } }
+.amp-q-rs { color: var(--accent, #0f766e); }
+.amp-qbar .amp-qb-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.amp-qbar .amp-qb-h .hint { flex: 1; margin: 0; }
+@media (max-width: 520px) {
+  .amp-q-r { flex-wrap: wrap; }
+  .amp-q-acts { width: 100%; justify-content: flex-start; padding-left: 20px; }
+  .amp-q-job .amp-q-acts { padding-left: 62px; }
+}
+
+/* Slicer-Seite Schritt 5: „Später starten“ + „In die Warteschlange“ (07.12.2026, ampSliceWire) */
+#psend .amp-slx-off { display: none !important; }
+#psend div.amp-slx { margin: 12px 0 6px; }
+#psend div.amp-slx .amp-sch + .amp-sch { margin-top: 4px; }
+/* Eigene Kameras je Drucker (Pro „extcam“, 07.12.2026, Community #76) — ⋯ → Kameras */
+.amp-xc-l { list-style: none; margin: 8px 0; padding: 0; }
+.amp-xc-r { padding: 10px 0; border-bottom: 1px solid var(--line, rgba(0, 0, 0, .08)); }
+.amp-xc-r .fld { display: block; margin-bottom: 8px; }
+.amp-xc-r .fld > span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 3px; }
+.amp-xc-r .in { width: 100%; box-sizing: border-box; }
+.amp-xc-a { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.amp-xc-help { margin: 12px 0 4px; }
+.amp-xc-help summary { cursor: pointer; font-weight: 600; }
+.amp-xc-none { margin: 6px 0 10px; }

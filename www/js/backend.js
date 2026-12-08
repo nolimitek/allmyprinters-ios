@@ -1369,10 +1369,12 @@ async function mrSync(p, force) {
     entry.ttg_map = [0];
   }
 
+  if (!entry.busy) L.spd = null;   // Pause zwischen zwei Drucken gesehen → der nächste ist neu, auch wenn er gleich heißt
   if (entry.busy) {
     const prog = +(ds.progress ?? vs.progress ?? 0), dur = +(ps.print_duration || 0);
     const fn = ps.filename || '';
-    const md = await meta(p, L, fn);
+    if (!L.spd || L.spd.fn !== fn || dur + 60 < L.spd.dur) metaDrop(L, fn);   // neuer Druck: Datei kann gleich heißen und anders sein
+    const md = await meta(p, L, fn, { size: +vs.file_size || 0 });
     let est = +(md.estimated_time || 0); if (est <= 0) est = +(vs.total_time || 0);
     const rt = +(vs.remain_time || 0);
     // Anteil nur über den Druckteil der Datei: Vorschaubilder vorn und Einstellungen hinten gehören nicht dazu
@@ -1450,19 +1452,31 @@ function finish(p, entry, L) {
   L.entry = entry; L.at = now();
 }
 
-async function meta(p, L, fn) {
+// Metadaten + Bild je Datei gemerkt. Gleicher Name heißt nicht gleiche Datei (05.12.2026, Chris U1: Platte 3 einer 3MF gedruckt, Karte zeigte
+// Bild und Restzeit von Platte 1 — die Platten heißen beim Senden alle nach dem Modell). Deshalb: nach dem Hochladen und bei jedem neuen
+// Druck verwerfen (metaDrop), und chk { size, modified } (virtual_sdcard / Dateiliste) gegen die Metadaten prüfen. Nach einem Fehler
+// nach 30 s noch einmal (vorher blieb ein gescheiterter Abruf bis zum Neustart leer: kein Bild, keine Restzeit).
+function metaDrop(L, fn) { if (L && fn) { delete L.meta[fn]; delete L.thumbs[fn]; if (L.metaAt) delete L.metaAt[fn]; } }
+async function meta(p, L, fn, chk) {
   if (!fn) return {};
-  if (L.meta[fn]) return L.meta[fn];
+  const at = L.metaAt || (L.metaAt = {}), c = L.meta[fn];
+  if (c) {
+    const stale = !!chk && ((chk.size > 0 && +c.size > 0 && +c.size !== chk.size && c._sz !== chk.size) || (chk.modified > 0 && +c.modified > 0 && Math.abs(+c.modified - chk.modified) > 1));
+    if (!stale && !(c._miss && Date.now() - (at[fn] || 0) > 30000)) return c;
+    metaDrop(L, fn);
+  }
   let md = {};
-  try { md = await mrGet(p, '/server/files/metadata?' + qs({ filename: fn })); } catch (e) { md = {}; }
-  L.meta[fn] = md;
+  try { md = await mrGet(p, '/server/files/metadata?' + qs({ filename: fn })); } catch (e) { md = { _miss: 1 }; }
+  if (!md || typeof md !== 'object') md = {};
+  if (chk && chk.size > 0 && +md.size > 0 && +md.size !== chk.size) md._sz = chk.size;   // weicht auch frisch ab (Drucker zählt anders): so lassen
+  L.meta[fn] = md; at[fn] = Date.now();
   // Vorschaubild: das größte, über die Brücke als data:-Adresse (die Oberfläche darf den Drucker nicht selbst fragen)
   const th = (md.thumbnails || []).slice().sort((a, b) => (b.width || 0) - (a.width || 0))[0];
   if (th && th.relative_path && !L.thumbs[fn]) {
     const dir = fn.includes('/') ? fn.slice(0, fn.lastIndexOf('/') + 1) : '';
     native('http', { url: mrUrl(p, '/server/files/gcodes/' + (dir + th.relative_path).split('/').map(encodeURIComponent).join('/')), binary: true, timeout: 6000, max: 600000,
                      headers: p.key ? { 'X-Api-Key': p.key } : {} })
-      .then(r => { if (r.status === 200 && r.b64) L.thumbs[fn] = 'data:image/png;base64,' + r.b64; }).catch(() => {});
+      .then(r => { if (r.status === 200 && r.b64 && L.meta[fn] === md) L.thumbs[fn] = 'data:image/png;base64,' + r.b64; }).catch(() => {});
   }
   return md;
 }
@@ -1622,7 +1636,8 @@ function camMagic(h) {
   return 'x' + [0, 1, 2, 3].map(i => (c(i) || 0).toString(16).padStart(2, '0')).join('');
 }
 /** Adresse fürs Protokoll: nur Port + Pfad, Sitzungs-Token (/live/<token>) ausgeblendet. */
-const camShort = u => { try { const x = new URL(u); return (x.port || '80') + x.pathname.replace(/\/live\/[^/]+/, '/live/*'); } catch (e) { return '?'; } };
+// vid: = Einzelbilder per ffmpeg (07.12.2026) → „v“ davor; rtsp(s): Port 554/322, nie Zugangsdaten (eigene Kameras, #76)
+const camShort = u => { const v = /^vid:/.test(u); try { const x = new URL(String(u).replace(/^vid:/, '')); return (v ? 'v' : '') + (/^rtsps?:/.test(x.protocol) ? 'rtsp' : '') + (x.port || (x.protocol === 'rtsp:' ? '554' : x.protocol === 'rtsps:' ? '322' : '80')) + x.pathname.replace(/\/live\/[^/]+/, '/live/*'); } catch (e) { return '?'; } };
 /**
  * Quellen kurz prüfen (64 Byte): FLV-Kopf, MJPEG = multipart, Einzelbild = JPEG. retry = einmal nach 1,2 s nachfassen (gkcam braucht nach
  * startCapture einen Moment). Einzelbilder dürfen länger brauchen (KX-Bridge holt das Bild erst beim Drucker). res = Ergebnis je Adresse.
@@ -1685,7 +1700,41 @@ function vuList(r, def) {
   const vu = r && /^https?:\/\/[^\s]+$/i.test(String(r.VideoUrl || '')) ? String(r.VideoUrl) : r && /^[\w.-]+:\d+\//.test(String(r.VideoUrl || '')) ? 'http://' + r.VideoUrl : null;
   return vu && vu !== def ? [{ kind: 'mjpeg', url: vu }, { kind: 'mjpeg', url: def }] : [{ kind: 'mjpeg', url: def }];
 }
+// ── Eigene Kameras je Drucker (07.12.2026, Community #76 Chad: Tapo-Kameras mit RTSP, User: „ja und pro“) ─────────────────────
+// Pro „extcam“, nur im Agenten (die App allein spielt kein RTSP). p.cams = [{ id, name, url, def }]. RTSP/RTSPS: als H.264 über ffmpeg → FLV
+// (wie Bambu X1), dahinter als Rückfall Einzelbilder über ffmpeg (vid:, geht auch mit H.265 und in Ansichten ohne H.264). http(s): kurz
+// angesehen → FLV, MJPEG oder Einzelbild. „Standard“ steht vor den Kameras des Druckers — damit nehmen auch Benachrichtigungen,
+// Home Assistant und die Überwachung diese Kamera (sie nehmen immer die erste Quelle).
+const XCAM_MAX = 4;
+const xcamOk = () => typeof window.AMP_AGENT_ALLOWS === 'function' && !!window.AMP_AGENT_ALLOWS('extcam');
+const xcamUrlOk = u => /^(rtsps?|https?):\/\/[^\s/?#]+/i.test(u);
+async function xcamSources(p) {
+  const out = [];
+  await Promise.all((Array.isArray(p.cams) ? p.cams : []).slice(0, XCAM_MAX).map(async (c, i) => {
+    const u = String(c.url || ''), base = { name: String(c.name || ''), own: 1, def: !!c.def };
+    if (!xcamUrlOk(u)) return;
+    let list;
+    if (/^rtsps?:/i.test(u)) list = [{ ...base, kind: 'flv', url: u }, { ...base, kind: 'mjpeg', url: 'vid:' + u }];
+    else {
+      let kind = 'mjpeg';
+      try {
+        const r = await native('http', { url: u, timeout: 2500, max: 64, binary: true });
+        const head = b64head(r.b64), type = String(r.type || '').toLowerCase();
+        kind = head.startsWith('FLV') ? 'flv' : type.startsWith('multipart/') ? 'mjpeg' : head.charCodeAt(0) === 0xFF && head.charCodeAt(1) === 0xD8 ? 'snap' : 'mjpeg';
+      } catch (e) { /* nicht erreichbar: trotzdem als MJPEG versuchen, die Oberfläche meldet es */ }
+      list = kind === 'flv' ? [{ ...base, kind, url: u }, { ...base, kind: 'mjpeg', url: 'vid:' + u }] : [{ ...base, kind, url: u }];
+    }
+    out[i] = list;
+  }));
+  return out.filter(Boolean).flat();
+}
 async function camSources(p, force) {
+  const own = xcamOk() && Array.isArray(p.cams) && p.cams.length ? xcamSources(p) : null;
+  if (!own) return camSourcesDev(p, force);
+  const [dev, mine] = await Promise.all([camSourcesDev(p, force).catch(() => []), own]);
+  return [...mine.filter(s => s.def), ...dev, ...mine.filter(s => !s.def)];
+}
+async function camSourcesDev(p, force) {
   const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
   if (kindOf(p) === 'sdcp') {
     // Kamera bei jedem Öffnen einschalten (Cmd 386), MJPEG unter :3031/video; amp_cam_off schaltet sie danach wieder ab,
@@ -1709,6 +1758,13 @@ async function camSources(p, force) {
   const busy429 = (ok, res) => { if (!ok.length && res.some(x => /=http429$/.test(x))) L.camWhy = 'busy'; };
   // Anycubic LAN: video startCapture → S1/Kobra 3 FLV unter :18088/flv, Kobra 4/X melden eine Adresse je Sitzung (/live/<token>)
   if (kindOf(p) === 'acl') {
+    // Hält der Agent selbst gerade einen Strom zu dieser Kamera (Ansicht, Home Assistant, Überwachung), die Kamera NICHT neu starten:
+    // stopCapture schnitt ihn ab, und die Kobra X vergibt nur wenige Plätze → „429“ bis zum Neustart des Druckers (Denny #77, 08.12.2026).
+    // Dann die zuletzt gefundenen Quellen weiter nutzen. Nur im Agenten (AMP_AGENT_ALLOWS); die App fragt nicht.
+    if (typeof window.AMP_AGENT_ALLOWS === 'function' && L.acCams && L.acCams.length) {
+      const held = ((await native('cam_open', { host: p.host, port: acPort(p, 'cam', 18088) }).catch(() => null)) || {}).n || 0;
+      if (held) { L.camWhy = null; return L.acCams; }
+    }
     await acSend(p, 'video', 'stopCapture').catch(() => {});
     await new Promise(z => setTimeout(z, 600));
     const t0 = Date.now(); await acSend(p, 'video', 'startCapture').catch(() => {});
@@ -1731,7 +1787,7 @@ async function camSources(p, force) {
     // Rinkhals kann die Kamera übernehmen (mjpg-streamer statt gkcam) — dann liefert der Anycubic-Weg kein FLV mehr (09.11.2026, Denny:
     // S1/S1 Max im LAN-Modus ohne Bild, über Rinkhals geht es). Rückfall: Rinkhals' Moonraker auf demselben Drucker (7125)
     const { ok, res } = await camProbe([...rtsp, flv, ...await mrCamCands(p, acPort(p, 'mr', 7125))]);
-    if (ok.length) return ok;
+    if (ok.length) { L.acCams = ok; return ok; }
     busy429(ok, res);
     // Nichts gefunden: fürs „Problem melden“ festhalten, was der Drucker auf startCapture gesagt hat (Kobra X im LAN-Modus ungeklärt)
     const S = ((await native('live_state', { key: acKey(p) }).catch(() => ({}))).state) || {}, V = S.video || {};
@@ -1744,7 +1800,7 @@ async function camSources(p, force) {
     if (ru2 && ru2 !== ru && /^https?:\/\//.test(ru2)) lateC.push({ kind: 'flv', url: fix(ru2), retry: true });
     if (lateC.length) {
       const late = await camProbe(lateC);
-      if (late.ok.length) return late.ok;
+      if (late.ok.length) { L.acCams = late.ok; L.camWhy = null; return late.ok; }
     }
     const vi = (S.video_at || 0) >= t0 - 500 ? `${S.video_action || '?'}{${Object.keys(V).slice(0, 8).join(',')}}${u || u2 ? ' ' + camShort(fix(u || u2)) : ''}` : 'no_report';
     diag({ a: 'cam', p: 'acl', m: p.model || '', err: 'none', d: 'video:' + vi + ' ' + res.join(' ') });
@@ -3362,6 +3418,17 @@ function addrWhy(raw) {
   if (host.includes(':')) return /^\[?[0-9a-f:]+\]?$/i.test(host) ? '' : 'not_addr';   // IPv6
   return ADDR_REMOTE.test(host) ? 'remote' : 'name';
 }
+/**
+ * Kein Drucker unter der eingetippten IP: antwortet dort überhaupt ein Gerät? (05.12.2026, Meldung #54: seit 26.11. nie gefunden, Text sprach
+ * nur von Klipper.) 'quiet' = nichts antwortet (falsche IP, anderes Netz: Gäste-WLAN, VPN, mobile Daten), 'device' = ein Gerät antwortet
+ * (Antwort oder schnelle Abweisung), aber kein Drucker, den die App kennt (LAN-Modus aus, anderes Gerät). Eine Abweisung, die lange
+ * dauert, ist meist „Gerät nicht da“ (iOS meldet beides als cannotConnectToHost) → 'quiet'.
+ */
+async function probeReach(host, port) {
+  const t0 = Date.now();
+  try { await native('http', { url: `http://${host.includes(':') && !host.startsWith('[') ? '[' + host + ']' : host}:${port}/`, timeout: 3000, max: 16 }); return 'device'; }
+  catch (e) { const m = String((e && e.message) || ''); return /^(timeout|unreachable|dns)$/.test(m) || Date.now() - t0 > 1500 ? 'quiet' : 'device'; }
+}
 function diagHost(h) {
   const m = /^\s*(https?):\/\//i.exec(String(h || '')), rest = String(h || '').trim().replace(/^https?:\/\//i, '').replace(/[\/?#].*$/, ''), pt = /:(\d{1,5})$/.exec(rest);
   return [m ? m[1].toLowerCase() : '', !rest ? 'empty' : /^\d{1,3}(\.\d{1,3}){3}(:|$)/.test(rest) ? 'ip' : 'name', pt ? 'port ' + pt[1] : ''].filter(Boolean).join(' ');
@@ -3929,6 +3996,7 @@ const SEND = {
     if (up.status >= 400) fail('upload_' + up.status);
     let fname = name;
     try { const r = JSON.parse(up.text); fname = (r.result || r).item ? (r.result || r).item.path : name; } catch (e) {}
+    metaDrop(live[p.id], fname);   // überschrieben: Bild, Zeit und Gramm der alten Datei gelten nicht mehr
     if (!start) return fname;
     if (wake) { await mrWakeWait(p, wake); await busyChk(); }
     const unmap = isU1(p) && opts && opts.map ? await u1Map(p, opts.map) : null;
@@ -4624,22 +4692,27 @@ function deviceId() {
   }
   return db.settings.device;
 }
-const sliceHdr = () => ({ 'X-AMP-Device': deviceId() });
+const sliceHdr = dev => ({ 'X-AMP-Device': dev || deviceId() });
+// Hintergrund-Slicen der Warteschlange (Etappe 2, 07.12.2026): eigene Kennung – der Slicer nimmt je Gerät nur einen offenen Auftrag an,
+// so blockiert das Nachslicen für andere Druckermodelle nie das eigene Slicen (und umgekehrt). Fest abgeleitet: Gerätekennung rückwärts.
+const qDev = () => deviceId().split('').reverse().join('');
+// Nur an unseren Slicer (nie an einen eigenen): signierter Plan des Agenten → Pro-Tagesgrenze (07.12.2026, Slicer 1.0.18). In der App fehlt AMP_PLAN_TOKEN → nichts.
+const ourHdr = () => { const t = typeof window.AMP_PLAN_TOKEN === 'function' ? window.AMP_PLAN_TOKEN() : ''; return t ? { 'X-AMP-Plan': t } : {}; };
 const _fetch = window.fetch.bind(window);
-async function server(a, q = {}, body = null) {
+async function server(a, q = {}, body = null, dev = null) {
   const { url, own } = slicer();
   if (own) {
     let r;
     try {
-      r = body ? await native('http', { url, method: 'POST', headers: { ...sliceHdr(), 'Content-Type': 'application/json' }, body: JSON.stringify({ a, ...body }), timeout: 30000 })
-               : await native('http', { url: slcUrl({ a, ...q }, url), headers: sliceHdr(), timeout: 30000 });
+      r = body ? await native('http', { url, method: 'POST', headers: { ...sliceHdr(dev), 'Content-Type': 'application/json' }, body: JSON.stringify({ a, ...body }), timeout: 30000 })
+               : await native('http', { url: slcUrl({ a, ...q }, url), headers: sliceHdr(dev), timeout: 30000 });
     } catch (e) { fail('slicer_own'); }
     try { return JSON.parse(r.text); } catch (e) { return { error: 'http_' + r.status }; }
   }
   let r;
   try {
-    r = body ? await _fetch(url, { method: 'POST', headers: { ...sliceHdr(), 'Content-Type': 'application/json' }, body: JSON.stringify({ a, ...body }) })
-             : await _fetch(slcUrl({ a, ...q }, url), { headers: sliceHdr() });
+    r = body ? await _fetch(url, { method: 'POST', headers: { ...sliceHdr(dev), ...ourHdr(), 'Content-Type': 'application/json' }, body: JSON.stringify({ a, ...body }) })
+             : await _fetch(slcUrl({ a, ...q }, url), { headers: { ...sliceHdr(dev), ...ourHdr() } });
   } catch (e) { fail('nonet'); }
   const d = await r.json().catch(() => ({ error: 'http_' + r.status }));
   return d;
@@ -4647,7 +4720,7 @@ async function server(a, q = {}, body = null) {
 /** Vorschau (binär). Eigener Slicer über den Android-Teil — der entpackt gzip schon, wie der Browser auch. */
 async function slcPreview(job) {
   const { url, own } = slicer();
-  if (!own) return _fetch(slcUrl({ a: 'preview', job }, url), { headers: sliceHdr() });
+  if (!own) return _fetch(slcUrl({ a: 'preview', job }, url), { headers: { ...sliceHdr(), ...ourHdr() } });
   const r = await native('http', { url: slcUrl({ a: 'preview', job }, url), headers: sliceHdr(), binary: true, max: 96 << 20, timeout: 60000 });
   const bin = Uint8Array.from(atob(r.b64 || ''), c => c.charCodeAt(0));
   return new Response(bin, { status: r.status, headers: { 'Content-Type': r.type || 'application/octet-stream' } });
@@ -4745,6 +4818,10 @@ async function sliceForm(fd) {
   const sm = String(fd.get('slot_mat') || '').trim(); fd.delete('slot_mat');
   const pick = /^[\w+ .\/-]{1,30}$/.test(sm) ? { index: +fd.get('slot'), material: sm } : null;
   fd.set('printer_json', JSON.stringify(printerJson(p, live[p.id] && live[p.id].entry, pick)));
+  return slcPostForm(fd);
+}
+/** Slice-Anfrage (FormData mit printer_json) an den Slicer; dev = andere Gerätekennung (Hintergrund-Slicen der Warteschlange). */
+async function slcPostForm(fd, dev = null) {
   const { url, own } = slicer();
   if (own) {
     // Felder in Reihenfolge (Namen dürfen sich wiederholen), Dateien erst an den Android-Teil, dann ein Upload
@@ -4754,15 +4831,76 @@ async function sliceForm(fd) {
         if (v instanceof Blob) { const token = await slcStash(v); toks.push(token); files.push({ token, field: k, filename: v.name || 'model' }); }
         else fieldList.push([k, String(v)]);
       }
-      const r = await native('upload', { url, headers: sliceHdr(), fieldList, files, timeout: 600000 });
+      const r = await native('upload', { url, headers: sliceHdr(dev), fieldList, files, timeout: 600000 });
       try { return JSON.parse(r.text); } catch (e) { return { error: r.status === 413 ? 'too_big' : 'http_' + r.status }; }
     } catch (e) { return { error: 'slicer_own' }; }
     finally { toks.forEach(token => native('fileDrop', { token }).catch(() => {})); }
   }
   try {
-    const r = await _fetch(url, { method: 'POST', headers: sliceHdr(), body: fd });
+    const r = await _fetch(url, { method: 'POST', headers: { ...sliceHdr(dev), ...ourHdr() }, body: fd });   // der Auftrag selbst – hier zählt die Grenze
     return await r.json().catch(() => ({ error: r.status === 413 ? 'too_big' : 'http_' + r.status }));
   } catch (e) { return { error: 'nonet' }; }
+}
+/**
+ * Warteschlange, Etappe 2 (07.12.2026, nur Agent; User: „das bau, das ist gut so“): dieselbe Slice-Anfrage für ein anderes Druckermodell.
+ * fd = die gemerkte Anfrage an den Slicer (queue.js, mit printer_json des Druckers, für den geslict wurde), printer = Zieldrucker,
+ * map = Zuordnung „Filament → Fach“ aus dem Mehrfarb-Schritt. Die Wahl im Slicer IST der Farbwunsch: Die Fächer des Ziels werden durch
+ * die gewählten Filamente ersetzt (virtuelle Fächer 0…n-1 mit Material + Farbe wie gewählt) – welches echte Fach druckt, entscheidet die
+ * Warteschlange beim Start (fit, Material/Farbe). Eigene Gerätekennung (qDev). Läuft bis zum fertigen G-Code (höchstens 30 min).
+ * → { ok, file, meta, plan, key } | { error: tools|no_profile|no_printer|busy|bed|fit|slice|map|timeout|…, detail }
+ */
+async function qSlice({ fd, printer, map }) {
+  const p = db.printers.find(x => x.id === printer);
+  if (!p || p.kind === 'cloud' || !fd || typeof fd.get !== 'function') return { error: 'no_printer' };
+  const prof = await profileOf(p).catch(() => p.prof || null);
+  if (!prof || !prof.vendor || !prof.machine) return { error: 'no_profile' };
+  let src = {}; try { src = JSON.parse(String(fd.get('printer_json') || '{}')); } catch (e) {}
+  const sl = Array.isArray(src.slots) ? src.slots : [];
+  const num = v => (v === null || v === undefined || String(v).trim() === '' ? NaN : +v);
+  const want = [];   // gewählte Fächer des ursprünglichen Druckers, in Reihenfolge
+  const add = v => { const i = num(v); if (i >= 0 && sl.some(s => s.index === i) && !want.includes(i)) want.push(i); };
+  add(fd.get('slot')); fd.getAll('fslot[]').forEach(add); Object.values(map || {}).forEach(add);
+  const e = (live[p.id] && (live[p.id].good || live[p.id].entry)) || {};
+  const box = (e.slots || []).filter(s => !s.single), cap = box.length || 1;
+  if (want.length > cap) return { error: 'tools', need: want.length, have: cap };
+  const vm = {}; want.forEach((i, k) => { vm[i] = k; });
+  const vs = want.map((i, k) => { const s = sl.find(x => x.index === i) || {}; return { index: k, label: String(k + 1), material: s.material || null, color: s.color || null, single: !box.length, filled: true }; });
+  const pj = { id: p.id, kind: kindOf(p), name: p.name, model: p.model || '', vendor: prof.vendor, machine: prof.machine, slots: vs, ttg: [] };
+  const tr = v => { const i = num(v); return i >= 0 && i in vm ? String(vm[i]) : v; };
+  const f2 = new FormData();
+  for (const [k, v] of fd.entries()) {
+    if (k === 'printer_json') continue;
+    if (v instanceof Blob) { f2.append(k, v, v.name || 'model'); continue; }
+    f2.append(k, k === 'printer' ? 'moonraker:' + p.id : k === 'slot' || k === 'fslot[]' ? tr(v) : String(v));
+  }
+  f2.set('printer_json', JSON.stringify(pj));
+  const dev = qDev();
+  const r = await slcPostForm(f2, dev);
+  if (!r || r.error || !r.job) return { error: r && r.error === 'queue_full' ? 'busy' : (r && r.error) || 'slice', detail: r && r.detail ? String(r.detail).slice(0, 120) : '' };
+  if (r.mapping) {
+    // Mehrfarb-3MF: je Projekt-Filament das virtuelle Fach der ursprünglichen Wahl; ohne Wahl (vorher einfarbig) wie der Slicer vorschlägt
+    const m2 = {};
+    for (const f of r.mapping.fils || []) { const o = map && map[f.ext] != null ? vm[+map[f.ext]] : undefined; m2[f.ext] = o != null ? o : ((r.mapping.auto || {})[f.ext] ?? 0); }
+    const x = await server('map', {}, { job: r.job, map: m2, printer: pj }, dev).catch(er => ({ error: er.code || 'nonet' }));
+    if (!x || x.error) return { error: 'map', detail: String((x && x.error) || '') };
+  }
+  const t0 = Date.now();
+  let j = null;
+  for (;;) {
+    await new Promise(z => setTimeout(z, 2500));
+    j = await server('job', { job: r.job }, null, dev).catch(() => null);
+    if (j && j.status === 'done') break;
+    if (j && (j.status === 'error' || (j.error && j.error !== 'nonet'))) {
+      return j.job_bed ? { error: 'bed' } : j.job_fit ? { error: 'fit' } : { error: 'slice', detail: String(j.job_error || j.error || '').slice(0, 120) };
+    }
+    if (Date.now() - t0 > 30 * 60e3) return { error: 'timeout' };
+  }
+  const dl = await native('download', { url: slcUrl({ a: 'gcode', job: r.job }), headers: sliceHdr(dev), name: (j.name || 'print') + '.gcode' });
+  if (dl.status !== 200 || !dl.token) return { error: 'send', detail: 'download ' + (dl.status || 0) };
+  const file = { token: dl.token, name: dl.name, size: dl.size };
+  let meta = null; try { meta = await fileMeta(file); } catch (er) { meta = null; }
+  if (meta && !meta.thumb && typeof j.thumb === 'string' && /^data:image\//.test(j.thumb)) meta.thumb = j.thumb;
+  return { ok: true, file, meta, plan: Array.isArray(j.plan) ? j.plan : null, key: prof.vendor + '|' + prof.machine };
 }
 /** Verbindungstest für Einstellungen → Slicer: antwortet dort ein AllMyPrinters Slicer, passt die Schnittstelle? */
 // Funktionen der App, die einen neueren Container brauchen (10.11.2026): Container meldet sie unter ?a=version → features.
@@ -6038,9 +6176,38 @@ const A = {
   async print_map(inp) {
     const sj = (db.slicejobs || {})[inp.job]; const p = sj && db.printers.find(x => x.id === sj.printer);
     if (!p) return { error: 'no_printer' };
-    return server('map', {}, { job: inp.job, map: inp.map, printer: printerJson(p, live[p.id] && live[p.id].entry) });
+    const r = await server('map', {}, { job: inp.job, map: inp.map, printer: printerJson(p, live[p.id] && live[p.id].entry) });
+    // Zuordnung merken: die Warteschlange slict damit für andere Druckermodelle nach (Etappe 2, 07.12.2026)
+    if (r && r.ok && inp.map && typeof inp.map === 'object') { sj.map = Object.fromEntries(Object.entries(inp.map).slice(0, 32).map(([k, v]) => [String(k).slice(0, 4), +v])); persist(); }
+    return r;
+  },
+  // Warteschlange, Etappe 2 (nur Agent, queue.js): Nachslicen für ein anderes Druckermodell + Profil je Drucker (gleiches Profil = gleiche Datei)
+  async amp_qslice(inp) { return qSlice(inp); },
+  async amp_qslice_key(inp) {
+    const out = {};
+    for (const id of (Array.isArray(inp.printers) ? inp.printers : []).slice(0, 50)) {
+      const p = db.printers.find(x => x.id === id);
+      const prof = p ? await profileOf(p).catch(() => p.prof || null) : null;
+      out[id] = prof && prof.vendor && prof.machine ? prof.vendor + '|' + prof.machine : '';
+    }
+    return { keys: out };
   },
   async print_send(inp) { return sliceSend(inp); },
+  // „Später starten“ / „In die Warteschlange“ nach dem Slicen (Agent, 07.12.2026): geslicte Datei als Druckdatei – Zuordnung (plan) und Einstellungen wie beim Senden
+  async amp_slice_token(inp) {
+    const s = (db.slicejobs || {})[inp.job];
+    if (!s) return { error: 'not_found' };
+    const j = await server('job', { job: inp.job });
+    if (j.error || j.status !== 'done') return { error: j.error || 'not_ready' };
+    const dl = await native('download', { url: slcUrl({ a: 'gcode', job: inp.job }), headers: sliceHdr(), name: (j.name || 'print') + '.gcode' });
+    if (dl.status !== 200 || !dl.token) return { error: 'send', detail: 'download ' + (dl.status || 0) };
+    const file = { token: dl.token, name: dl.name, size: dl.size };
+    let meta = null; try { meta = await fileMeta(file); } catch (e) { meta = null; }
+    if (meta && !meta.thumb && typeof j.thumb === 'string' && /^data:image\//.test(j.thumb)) meta.thumb = j.thumb;
+    const libs = [].concat(s.lib || [], s.plate || []);
+    return { ok: true, file, meta, printer: s.printer || null, lib: libs.length > 1 ? libs : libs[0] || null, plan: Array.isArray(j.plan) && j.plan.length ? j.plan : null, map: s.map || null,
+             level: typeof s.level === 'boolean' ? s.level : null, vib: s.vib === true, flow: s.flow === true, tl: s.tl === true };
+  },
   /** Reicht die Spule? für eine fertige G-Code-Datei (Druckansicht #gcode): Gramm je Werkzeug → Fach wie beim Abbuchen in printSend */
   // ── Dateien am Drucker (24.11.2026, Community #57 Sebastian S.: „auf die schon hochgeladenen Dateien zugreifen, um sie direkt zu
   // starten“). Nur Klipper/Moonraker: /server/files/list (gcodes), neueste zuerst; Zeit, Gramm und Vorschaubild aus den Metadaten
@@ -6053,7 +6220,7 @@ const A = {
     const all = (Array.isArray(list) ? list : []).filter(f => f && typeof f.path === 'string' && /\.(gcode|gco|g)$/i.test(f.path) && !/(^|\/)\./.test(f.path))
       .sort((a, b) => (+b.modified || 0) - (+a.modified || 0));
     const files = all.slice(0, 100), top = files.slice(0, 30);
-    for (let i = 0; i < top.length; i += 4) await Promise.all(top.slice(i, i + 4).map(f => meta(p, L, f.path).catch(() => ({}))));
+    for (let i = 0; i < top.length; i += 4) await Promise.all(top.slice(i, i + 4).map(f => meta(p, L, f.path, { size: +f.size || 0, modified: +f.modified || 0 }).catch(() => ({}))));
     // Vorschaubilder kommen über die Brücke nach — kurz warten
     const want = top.filter(f => ((L.meta[f.path] || {}).thumbnails || []).length);
     for (let i = 0; i < 12 && want.some(f => !L.thumbs[f.path]); i++) await new Promise(z => setTimeout(z, 250));
@@ -6165,6 +6332,39 @@ const A = {
     const why = w => String(w || '').split('; ').map(t => t.replace(/^.*?: /, '')).join('; ').slice(0, 64);
     diag({ a: 'cam_play', p: kindOf(p), m: p.model || '', err: 'no_picture', d: list.map(x => String(x.kind || '?').slice(0, 6) + ' ' + camShort(String(x.url || '')) + (x.why ? '=' + why(x.why) : '')).join(' ') });
     return { ok: true };
+  },
+  /**
+   * Kamera aus Sicht der Oberfläche (05.12.2026, Meldungen #37/#48/#53 vom iPhone: „Kamera geht nicht“, im Protokoll nichts):
+   * open = Quellen gefunden (bzw. keine), live = erstes Bild (mit Bildgröße, 0x0 = schwarz), still = Bild steht → neu verbinden,
+   * closed = ohne Bild geschlossen (nach s Sekunden), open_err = Abfrage gescheitert. Nur Art + Port/Pfad, keine Adresse.
+   */
+  async amp_cam_log(inp) {
+    const p = db.printers.find(x => x.id === inp.printer);
+    if (!p) return { ok: false };
+    const ev = String(inp.ev || '').replace(/[^a-z_]/g, '').slice(0, 16) || '?';
+    const list = (Array.isArray(inp.list) ? inp.list : []).slice(0, 6).map(x => String((x && x.kind) || '?').slice(0, 6) + ' ' + camShort(String((x && x.url) || '')));
+    const ex = [inp.wh ? String(inp.wh).replace(/[^0-9x]/g, '').slice(0, 11) : '', inp.s != null ? Math.max(0, Math.round(+inp.s || 0)) + 's' : '', inp.why ? String(inp.why).slice(0, 24) : '',
+                inp.mse === false ? 'nomse' : ''].filter(Boolean);   // nomse: Ansicht spielt kein H.264 (z. B. OrcaSlicer-Gerätetab, #77)
+    diag({ a: 'cam_ui', p: kindOf(p), m: p.model || '', err: ev, d: [...list, ...ex].join(' ') || (ev === 'open' ? 'none' : '') });
+    return { ok: true };
+  },
+  /** Eigene Kameras eines Druckers (Pro „extcam“, server.js prüft die Weiche). Adressen mit Zugangsdaten bleiben im Agenten bzw.
+   *  gehen nur an die eigene Oberfläche (wie Zugangscodes). */
+  async amp_xcam_get(inp) {
+    const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
+    return { cams: (Array.isArray(p.cams) ? p.cams : []).map(c => ({ id: c.id, name: c.name, url: c.url, def: !!c.def })), max: XCAM_MAX };
+  },
+  async amp_xcam_set(inp) {
+    const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
+    if (p.kind === 'cloud') fail('cloud');
+    const list = (Array.isArray(inp.cams) ? inp.cams : []).slice(0, XCAM_MAX).map((c, i) => ({
+      id: str(c && c.id, 20) || uuid().slice(0, 8), name: str(c && c.name, 40) || ('Cam ' + (i + 1)), url: str(c && c.url, 500) || '', def: !!(c && c.def),
+    }));
+    for (const c of list) if (!xcamUrlOk(c.url)) fail('url');
+    let one = false; for (const c of list) { if (c.def && !one) one = true; else c.def = false; }   // höchstens eine Standard-Kamera
+    if (list.length) p.cams = list; else delete p.cams;
+    persist();
+    return { ok: true, n: list.length };
   },
   async amp_cam(inp) {
     const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
@@ -6304,8 +6504,8 @@ const A = {
     // Bambu im LAN: MQTT-Port 8883 offen → Access Code (und Seriennummer) fragt der Dialog
     if (!port || +port === 8883) { const o = await native('tcpcheck', { host, port: 8883 }).catch(() => ({})); if (NET_BLOCKED.includes(o.code)) return { found: null, blocked: o.code, win: o.os === 'win32' }; if (o.open) return { found: { host, port: 8883, kind: 'bambu', name: 'Bambu Lab', model: null, need_code: true } }; }
     // nichts gefunden: verweigert das Betriebssystem die Verbindung? (dann liegt es nicht an der Adresse)
-    const o = await native('tcpcheck', { host, port: +port || 80, timeout: 2000 }).catch(() => ({}));
-    return NET_BLOCKED.includes(o.code) ? { found: null, blocked: o.code, win: o.os === 'win32' } : { found: null, why: why === 'name' ? 'name' : '' };
+    const [o, reach] = await Promise.all([native('tcpcheck', { host, port: +port || 80, timeout: 2000 }).catch(() => ({})), why === 'name' ? '' : probeReach(host, +port || 80)]);
+    return NET_BLOCKED.includes(o.code) ? { found: null, blocked: o.code, win: o.os === 'win32' } : { found: null, why: why === 'name' ? 'name' : reach };
   },
   // ── Hersteller-Konten (nur im Agenten, nur lesend; 19.11.2026) ──
   async cloud_list() {
@@ -6594,7 +6794,8 @@ const A = {
     if (text.length < 5) fail('text');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(inp.email || '').trim())) fail('email');   // Pflicht seit 25.11.2026 (sonst keine Antwort möglich)
     let src = 'app'; try { if ((await native('info', {})).agent) src = 'agent'; } catch (e) {}
-    const body = { text, email: String(inp.email || '').trim().slice(0, 200), lang: db.settings.lang || '', src, ...(await diagReport(inp.inc || {}, inp.printer || '')) };
+    const model = String(inp.model || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80);   // getippt, wenn noch kein Drucker angelegt ist (05.12.2026)
+    const body = { text, email: String(inp.email || '').trim().slice(0, 200), lang: db.settings.lang || '', src, ...(model ? { model } : {}), ...(await diagReport(inp.inc || {}, inp.printer || '')) };
     const r = await fetch(REPORT, { method: 'POST', headers: { 'Content-Type': 'application/json', ...sliceHdr() }, body: JSON.stringify(body) }).catch(() => null);
     if (!r) fail('offline');
     const d = await r.json().catch(() => ({}));
