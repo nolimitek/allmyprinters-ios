@@ -1,0 +1,26 @@
+macOS 15.7.9 x86_64
+OK   ffmpeg: Testfilm erzeugt
+OK   ffmpeg: Einzelbilder als MJPEG (  130008 B)
+OK   ffmpeg: Graustufen 64×48 (3072 B)
+OK   ffmpeg: https (Secure Transport)
+OK   ffmpeg: Signatur gültig
+Version 0.25.3, Update auf 0.25.3.1
+OK   install.sh läuft durch
+OK   Agent antwortet (/health 0.25.3)
+OK   Agent läuft als Benutzer, nicht als root
+OK   launchd: Dienst läuft
+OK   Verknüpfung in /Applications
+OK   Oberfläche /www/index.html
+OK   /health meldet printing (Wach halten)
+OK   FFmpeg mitinstalliert
+OK   Update 0.25.3 → 0.25.3.1 über signierte Versionsliste (16s)
+OK   Neustart des Dienstes: wieder da mit 0.25.3.1
+OK   genau ein Agent-Prozess (1)
+OK   erneut installieren (Aktualisieren)
+OK   nach erneutem Installieren: 0.25.3.1 (Update bleibt)
+OK   Datenordner da
+OK   entfernen
+OK   nach dem Entfernen: Port frei
+OK   Dienst-Datei und Verknüpfung weg
+OK   Daten bleiben, Programm weg
+OK   kein Agent-Prozess mehr

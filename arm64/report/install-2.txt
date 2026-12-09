@@ -1,0 +1,10 @@
+Setting up AllMyPrinters Agent for macOS.
+Downloading version 0.25.3 (arm64) …
+                                                                           0.6%########                                                                  11.9%#####################                                                     29.9%#################################                                         46.4%###########################################                               60.6%#######################################################                   77.3%###################################################################       94.3%######################################################################## 100.0%
+macOS will now ask for your Mac password to set up the background service (nothing appears while you type).
+Starting agent …
+
+✓ Done – AllMyPrinters Agent is running: 0.25.3.1
+  Open:        http://localhost:8090
+  Logs:        /Users/runner/Library/Logs/AllMyPrinters
+  Uninstall:   curl -fsSL https://allmyprinters.com/mac | sh -s -- --uninstall
