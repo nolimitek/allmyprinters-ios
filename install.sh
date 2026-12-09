@@ -71,7 +71,7 @@ main() {
 
   # Ab hier Administratorrechte (Dienst einrichten)
   say "$(t sudo)"
-  sudo -v </dev/tty 2>/dev/null || sudo -v || die "$(t nosudo)"
+  { sudo -v </dev/tty; } 2>/dev/null || sudo -v || die "$(t nosudo)"
 
   # Laufenden Dienst anhalten; ist der Port dann noch belegt, läuft dort etwas anderes (z. B. der Agent in Docker)
   WAS=0; [ -f "$PLIST" ] && WAS=1
@@ -152,8 +152,8 @@ main() {
 }
 
 uninstall() {
-  say "$(t sudo)"
-  sudo -v </dev/tty 2>/dev/null || sudo -v || die "$(t nosudo)"
+  say "$(t sudo_rm)"
+  { sudo -v </dev/tty; } 2>/dev/null || sudo -v || die "$(t nosudo)"
   sudo launchctl bootout system/$LABEL </dev/null >/dev/null 2>&1
   sudo rm -f "$PLIST"
   sudo rm -rf "$LINK"
@@ -188,6 +188,12 @@ t() {
     es:sudo) echo "macOS te pedirá ahora la contraseña de tu Mac para instalar el servicio en segundo plano (no se ve nada al escribir)." ;;
     it:sudo) echo "macOS ora chiede la password del Mac per installare il servizio in background (mentre scrivi non compare nulla)." ;;
     nl:sudo) echo "macOS vraagt nu om het wachtwoord van je Mac om de achtergronddienst in te stellen (tijdens het typen zie je niets)." ;;
+    de:sudo_rm) echo "Zum Entfernen des Hintergrunddienstes fragt macOS nach deinem Mac-Passwort (bei der Eingabe erscheinen keine Zeichen)." ;;
+    en:sudo_rm) echo "macOS will ask for your Mac password to remove the background service (nothing appears while you type)." ;;
+    fr:sudo_rm) echo "macOS va demander le mot de passe de ton Mac pour supprimer le service en arrière-plan (rien ne s’affiche pendant la saisie)." ;;
+    es:sudo_rm) echo "macOS te pedirá la contraseña de tu Mac para quitar el servicio en segundo plano (no se ve nada al escribir)." ;;
+    it:sudo_rm) echo "macOS chiede la password del Mac per rimuovere il servizio in background (mentre scrivi non compare nulla)." ;;
+    nl:sudo_rm) echo "macOS vraagt om het wachtwoord van je Mac om de achtergronddienst te verwijderen (tijdens het typen zie je niets)." ;;
     de:wait) echo "Agent startet …" ;; en:wait) echo "Starting agent …" ;; fr:wait) echo "Démarrage de l’agent …" ;;
     es:wait) echo "Iniciando el agente …" ;; it:wait) echo "Avvio dell’agente …" ;; nl:wait) echo "Agent start …" ;;
     de:done) echo "Fertig – AllMyPrinters Agent läuft:" ;; en:done) echo "Done – AllMyPrinters Agent is running:" ;;
