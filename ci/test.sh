@@ -28,12 +28,12 @@ codesign -v "$FF" 2>/dev/null; ok $? "ffmpeg: Signatur gültig"
 
 # ── Installation ──
 BASE=${AMP_MAC_BASE:-}
-if [ -z "$BASE" ] || ! curl -fsS -o "$T/install.txt" "$BASE/install.txt"; then
+if [ -z "$BASE" ] || ! curl -fsS -o "$T/install.txt" "$BASE/install.txt?t=$(date +%s)"; then
   echo "---- keine Test-Installation unter $BASE (übersprungen)" | tee -a "$REP"
   exit 0
 fi
 V1=$(awk '$1=="version"{print $2}' "$T/install.txt")
-V2=$(curl -fsS "$BASE/next.txt" 2>/dev/null || true)
+V2=$(curl -fsS "$BASE/next.txt?t=$(date +%s)" 2>/dev/null || true)
 echo "Version $V1, Update auf ${V2:-–}" | tee -a "$REP"
 H() { curl -fs --max-time 3 http://127.0.0.1:8090/health; }
 VER() { H | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'; }

@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -299,6 +300,9 @@ func updater() {
 
 var updMu sync.Mutex
 
+// Version wird Ordnername (base/app/<v>) → nur Ziffern und Punkte
+var verRe = regexp.MustCompile(`^\d{1,5}(\.\d{1,9}){2,3}$`)
+
 func checkUpdate() (string, error) {
 	updMu.Lock()
 	defer updMu.Unlock()
@@ -307,7 +311,11 @@ func checkUpdate() (string, error) {
 		return "", errors.New("kein Update-Schlüssel")
 	}
 	c := http.Client{Timeout: 30 * time.Second}
-	r, err := c.Get(manifestURL)
+	u := manifestURL // ?t=: an zwischengespeicherten Kopien (Cloudflare) vorbei
+	if !strings.Contains(u, "?") {
+		u += fmt.Sprintf("?t=%d", time.Now().Unix()/600)
+	}
+	r, err := c.Get(u)
 	if err != nil {
 		return "", err
 	}
@@ -325,7 +333,7 @@ func checkUpdate() (string, error) {
 		return "", errors.New("Signatur der Versionsliste ungültig")
 	}
 	var m manifest
-	if err := json.Unmarshal(pl, &m); err != nil || m.Product != "agent-mac" || m.Version == "" || !(strings.HasPrefix(m.Zip, "https://") || strings.HasPrefix(m.Zip, "http://127.0.0.1:")) {
+	if err := json.Unmarshal(pl, &m); err != nil || m.Product != "agent-mac" || !verRe.MatchString(m.Version) || !(strings.HasPrefix(m.Zip, "https://") || strings.HasPrefix(m.Zip, "http://127.0.0.1:")) {
 		return "", errors.New("Versionsliste unbrauchbar")
 	}
 	mu.Lock()
