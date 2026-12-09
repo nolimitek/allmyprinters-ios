@@ -1,0 +1,75 @@
+# AllMyPrinters Agent für macOS (09.12.2026): FFmpeg (LGPL) für Apple Silicon + Intel bauen, dann auf beiden prüfen
+# (ci/test.sh: FFmpeg wie der Agent, Installation/Update/Neustart/Entfernen mit install.sh gegen die Testdateien auf allmyprinters.com).
+# Ergebnisse (FFmpeg-Archive, Berichte) landen im Zweig ci-mac. Öffentliches Repo: keine Geheimnisse, nichts Persönliches.
+name: mac
+on:
+  push:
+    branches: [mac]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: mac
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, os: macos-15 }
+          - { arch: x86_64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: out/ffmpeg
+          key: ffmpeg-${{ matrix.arch }}-${{ hashFiles('ci/build-ffmpeg.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true' && matrix.arch == 'x86_64'
+        run: brew install nasm
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: sh ci/build-ffmpeg.sh out/ffmpeg
+      - name: test
+        env:
+          AMP_MAC_BASE: https://allmyprinters.com/download/mac/test
+        run: sh ci/test.sh out/ffmpeg out/report
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ matrix.arch }}
+          path: |
+            out/ffmpeg/ffmpeg
+            out/ffmpeg/COPYING.LGPLv2.1
+            out/ffmpeg/LICENSE.md
+            out/ffmpeg/VERSION
+            out/ffmpeg/license.txt
+            out/ffmpeg/otool.txt
+            out/report/
+  publish:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: res
+      - name: ci-mac
+        run: |
+          set -e
+          mkdir pub
+          for a in arm64 x86_64; do
+            d=res/mac-$a; mkdir -p pub/$a
+            if [ -f $d/ffmpeg/ffmpeg ]; then
+              chmod +x $d/ffmpeg/ffmpeg
+              tar -czf pub/$a/ffmpeg-$a.tar.gz -C $d/ffmpeg ffmpeg COPYING.LGPLv2.1 LICENSE.md VERSION
+              (cd pub/$a && sha256sum ffmpeg-$a.tar.gz > ffmpeg-$a.sha256)
+              cp $d/ffmpeg/license.txt $d/ffmpeg/otool.txt pub/$a/ 2>/dev/null || true
+            fi
+            [ -d $d/report ] && cp -r $d/report pub/$a/report || true
+          done
+          echo "${{ github.sha }} ${{ needs.build.result }}" > pub/STATUS
+          cd pub && git init -q && git checkout -q -b ci-mac && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "mac ${{ github.sha }} ${{ needs.build.result }}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-mac
