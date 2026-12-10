@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import Darwin
+import CryptoKit
 
 /// Bambu-Upload: implizites FTPS (990). Bambu (vsftpd mit require_ssl_reuse) verlangt, dass der Datenkanal die TLS-Sitzung des
 /// Steuerkanals wiederverwendet. Network.framework lässt das nicht steuern → Secure Transport (von Apple als veraltet markiert,
@@ -63,6 +64,124 @@ enum Ftps {
         if !done.hasPrefix("226") && !done.hasPrefix("250") { throw BErr("IllegalStateException", "FTP STOR: \(done) (\(st.prefix(40)))") }
         _ = try? cmd("QUIT")
         return remote
+    }
+}
+
+/// P2S/H2/X2D ohne USB-Stick (09.12.2026): Datei in den internen Speicher (eMMC) über den TLS-Dienst auf Port 6000
+/// („BambuTunnelLocal“, nachgelesen in ClusterM open-bamboo-networking research §6.4, eigene Umsetzung — gleicher Ablauf wie
+/// agent/src/live.js tunnelUpload und BambuIO.tunnelUpload auf Android). Start danach per MQTT mit url „brtc://emmc/<name>“.
+/// Rahmen 16 Byte little-endian: Länge, Kennung (Byte 6 Unterkanal, Byte 7 Richtung), Zähler, 0. Fehler: „tunnel_…“ in msg.
+enum BambuTunnel {
+    static let login: UInt32 = 0x0101013f, loginAck: UInt32 = 0x0001013f, ctrl: UInt32 = 0x0102013f, ctrlIn: UInt32 = 0x0002013f
+
+    static func upload(host: String, code: String, file: URL, name: String, port: Int, storage: String, progress: @escaping (Int64, Int64) -> Void) throws -> String {
+        let total = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let md5 = try md5Hex(file)
+        let s = try TlsSock(host: host, port: port, timeoutMs: 8000)
+        defer { s.close() }
+        try s.startTLS(peerID: "tun-\(host):\(port)")
+        s.timeout = 15
+        var seq = UInt32.random(in: 0..<0x3fffffff)
+        func le(_ v: UInt32) -> Data { var x = v.littleEndian; return Data(bytes: &x, count: 4) }
+        func u32(_ d: Data, _ at: Int) -> UInt32 { d.subdata(in: d.startIndex + at..<d.startIndex + at + 4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }.littleEndian }
+        func frame(_ magic: UInt32, _ payload: Data) throws {
+            var h = Data(); h.append(le(UInt32(payload.count))); h.append(le(magic)); h.append(le(seq)); h.append(le(0)); seq &+= 1
+            try s.write(h); if !payload.isEmpty { try s.write(payload) }
+        }
+        func readFrame() throws -> (UInt32, Data) {
+            let h = try s.readBytes(16); let len = Int(u32(h, 0)), magic = u32(h, 4)
+            if len > 4 * 1048576 { throw BErr("IllegalStateException", "tunnel_proto frame \(len)") }
+            return (magic, len > 0 ? try s.readBytes(len) : Data())
+        }
+        func json(_ p: Data) -> [String: Any]? {
+            var end = p.count
+            if let r = p.range(of: Data("\n\n".utf8)) { end = r.lowerBound - p.startIndex }
+            return (try? JSONSerialization.jsonObject(with: p.prefix(end))) as? [String: Any]
+        }
+        func num(_ j: [String: Any], _ k: String) -> Int { (j[k] as? NSNumber)?.intValue ?? -1 }
+        // Antwort auf (cmdtype, sequence); fremde/alte Rahmen überlesen, Zwischenstände (result 1) nur wenn gewollt
+        func reply(_ cmd: Int, _ sq: Int, interim: Bool = false) throws -> [String: Any] {
+            for _ in 0..<200 {
+                let (m, p) = try readFrame(); if m != ctrlIn { continue }
+                guard let j = json(p), num(j, "cmdtype") == cmd, num(j, "sequence") == sq else { continue }
+                if num(j, "result") == 1 && !interim { continue }
+                return j
+            }
+            throw BErr("IllegalStateException", "tunnel_proto no reply \(cmd)")
+        }
+        // JSON-Zeichenkette mit Anführungszeichen (Dateiname kann Sonderzeichen enthalten)
+        func q(_ v: String) -> String {
+            let d = (try? JSONSerialization.data(withJSONObject: [v], options: [])) ?? Data("[\"\"]".utf8)
+            return String(String(decoding: d, as: UTF8.self).dropFirst().dropLast())
+        }
+        func rpc(_ cmd: Int, _ sq: Int, _ req: String, _ bin: Data? = nil) throws {
+            var d = Data("{\"mtype\":12289,\"cmdtype\":\(cmd),\"sequence\":\(sq),\"req\":\(req)}".utf8)
+            if let b = bin { d.append(Data("\n\n".utf8)); d.append(b) }
+            try frame(ctrl, d)
+        }
+        // 1. Anmeldung: „bblp“ und Zugangscode je auf 8 Byte mit NUL aufgefüllt → Bestätigung (meist 4 Null-Bytes)
+        var lg = Data(count: 16)
+        lg.replaceSubrange(0..<4, with: Data("bblp".utf8))
+        let c8 = Data(code.utf8).prefix(8); lg.replaceSubrange(8..<(8 + c8.count), with: c8)
+        try frame(login, lg)
+        let a: (UInt32, Data)
+        do { a = try readFrame() } catch { throw BErr("IllegalStateException", "tunnel_login \(error)") }
+        if a.0 != loginAck || (a.1.count >= 4 && u32(a.1, 0) != 0) { throw BErr("IllegalStateException", "tunnel_login \(String(a.0, radix: 16))") }
+        // 2. Befehlskanal einrichten (mtype 12291), wie der Dateiweg von Bambu Studio (t_av 0)
+        let pid = String(UUID().uuidString.prefix(8)).lowercased()
+        try frame(ctrl, Data("{\"sequence\":0,\"mtype\":12291,\"req\":{\"t_av\":0,\"mtype\":12289,\"peer_t\":3,\"pid\":\"\(pid)\",\"ver\":\"02.07.00.55\"}}".utf8))
+        var ok = false
+        for _ in 0..<20 {
+            let fr = try readFrame()
+            guard let j = json(fr.1), num(j, "mtype") == 12291 else { continue }
+            if num(j, "result") != 0 { throw BErr("IllegalStateException", "tunnel_proto setup \(num(j, "result"))") }
+            ok = true; break
+        }
+        if !ok { throw BErr("IllegalStateException", "tunnel_proto no setup ack") }
+        // 3. Speicherorte (cmdtype 7); ohne Antwort weiter — der Upload sagt es dann selbst
+        try rpc(7, 1, "{\"peer\":\"studio\",\"api_version\":2}")
+        s.timeout = 6
+        do {
+            let ab = try reply(7, 1)
+            let up = (ab["reply"] as? [Any]) ?? ((ab["reply"] as? [String: Any]).flatMap { ($0["upload_storage"] as? [Any]) ?? ($0["storage"] as? [Any]) })
+            if let u = up, !u.isEmpty, !u.contains(where: { "\($0)" == storage }) { throw BErr("IllegalStateException", "tunnel_no_emmc \(u)") }
+        } catch let e as BErr where e.msg.hasPrefix("tunnel_no_emmc") || e.msg == "closed" { throw e }
+        catch { /* ohne Antwort weiter */ }
+        s.timeout = 20
+        // 4. Upload anmelden: result 1 = los, 19 = gibt es schon → trotzdem senden (überschreibt; vorher NICHT löschen)
+        try rpc(5, 2, "{\"type\":\"model\",\"storage\":\(q(storage)),\"path\":\(q(name)),\"total\":\(total)}")
+        let ini = try reply(5, 2, interim: true)
+        let r0 = num(ini, "result")
+        if r0 != 1 && r0 != 19 { throw BErr("IllegalStateException", r0 == 20 ? "tunnel_full" : "tunnel_\(r0)") }
+        let kib = min(1024, max(1, ((ini["reply"] as? [String: Any])?["chunk_size"] as? NSNumber)?.intValue ?? 255))
+        let frag = kib * 1024
+        // 5. Alle Stücke hintereinander OHNE Zwischenlesen (P2S: sonst -9203); letztes Stück mit MD5 der ganzen Datei (klein)
+        let fh = try FileHandle(forReadingFrom: file); defer { try? fh.close() }
+        var off: Int64 = 0, i = 0
+        repeat {
+            let n = Int(min(Int64(frag), total - off))
+            let b = n > 0 ? fh.readData(ofLength: n) : Data()
+            if b.count != n { throw BErr("IllegalStateException", "file_gone") }
+            let last = off + Int64(n) >= total
+            try rpc(5, 2, "{\"frag_id\":\(i),\"offset\":\(off),\"size\":\(n)" + (last ? ",\"file_md5\":\"\(md5)\"" : "") + "}", b)
+            off += Int64(n); i += 1; progress(off, total)
+        } while off < total
+        // 6. Eine Schlussantwort: result 0 = gespeichert
+        s.timeout = 120
+        let fin = try reply(5, 2)
+        let r1 = num(fin, "result")
+        if r1 != 0 { throw BErr("IllegalStateException", r1 == 20 ? "tunnel_full" : "tunnel_\(r1)") }
+        return name
+    }
+
+    private static func md5Hex(_ file: URL) throws -> String {
+        let fh = try FileHandle(forReadingFrom: file); defer { try? fh.close() }
+        var m = Insecure.MD5()
+        while true {
+            let c = fh.readData(ofLength: 65536); if c.isEmpty { break }
+            m.update(data: c)
+        }
+        return m.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }
 
@@ -165,6 +284,14 @@ final class TlsSock {
             if n < 0 { throw BErr(errno == EAGAIN ? "SocketTimeoutException" : "IOException", errno == EAGAIN ? "Read timed out" : "read \(errno)") }
         }
         rbuf.append(contentsOf: buf[0..<n])
+    }
+
+    /// Genau n Bytes lesen (Bambu Port 6000: Rahmenkopf + Nutzdaten)
+    func readBytes(_ n: Int) throws -> Data {
+        while rbuf.count < n { try fill() }
+        let out = Data(rbuf.prefix(n))
+        rbuf = Data(rbuf.dropFirst(n))
+        return out
     }
 
     func readLine() throws -> String {

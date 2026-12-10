@@ -151,14 +151,26 @@ async function init() {
   // 0.6.2: vor 0.6.2 aus Spoolman übernommene Spulen auf Spoolmans Nummer umstellen (einmal; neue Übernahmen machen es selbst)
   if (!db.settings.sm_ids) { db.settings.sm_ids = 1; if (smRenumber()) diag({ a: 'spoolman', d: 'renumber' }); persist(); }
   setTimeout(() => { davBackup(false).catch(() => {}); }, 20000);   // tägliche Sicherung aufs NAS (falls eingerichtet)
+  setTimeout(() => { catAuto(); }, 45000); setInterval(() => { catAuto(); }, 6 * 3600e3);   // Filamentkatalog: einmal am Tag (09.12.2026)
 }
 const boot = () => ready || (ready = init());
 
 // ── Filamentkatalog (SpoolmanDB, liegt in der App) ─────────────────────────
+// Aktualisieren (09.12.2026, Mockup 6): allmyprinters.com baut catalog.json täglich aus SpoolmanDB (gleiche Nummern, Spulen verweisen
+// per fm_filament_id darauf); „Jetzt aktualisieren“ bzw. automatisch einmal am Tag lädt sie und legt sie als „catalog“ ab (native save).
+// Bringt ein App-/Agent-Update einen neueren Stand mit, gilt der mitgelieferte.
+const CAT_URL = 'https://allmyprinters.com/api/catalog.json', CAT_META = 'https://allmyprinters.com/api/catalog-meta.json';
 let CAT = null;
+const catOk = j => !!j && Array.isArray(j.vendors) && Array.isArray(j.items) && j.items.length > 5000 && j.items.every(r => Array.isArray(r) && Number.isInteger(r[0]) && r[0] > 0 && r[0] < OWN_BASE);
+async function catRaw() {
+  const base = await (await fetch('data/catalog.json')).json();
+  let mine = null;
+  try { const tx = (await native('load', { key: 'catalog' })).text; if (tx) { const j = JSON.parse(tx); if (catOk(j)) mine = j; } } catch (e) {}
+  return mine && String(mine.v || '') > String(base.v || '') ? { raw: mine, from: 'update' } : { raw: base, from: 'app' };
+}
 async function catalog() {
   if (CAT) return CAT;
-  const raw = await (await fetch('data/catalog.json')).json();
+  const { raw, from } = await catRaw();
   const vend = new Map(raw.vendors.map(([id, name, es]) => [id, { id, name, empty_spool_g: es }]));
   const items = raw.items.map(r => {
     const v = vend.get(r[1]) || { name: '?' };
@@ -166,8 +178,41 @@ async function catalog() {
              colors: r[5] ? r[5].split(',').map(h => '#' + h) : null, diameter: r[6], density: r[7], weight_g: r[8], spool_weight_g: r[9],
              extruder_temp: r[10], bed_temp: r[11], finish: r[12], source: 'spoolmandb', mine: false };
   });
-  CAT = { vendors: [...vend.values()], items, byId: new Map(items.map(i => [i.id, i])) };
+  CAT = { vendors: [...vend.values()], items, byId: new Map(items.map(i => [i.id, i])), v: String(raw.v || ''), from };
   return CAT;
+}
+async function catInfo() {
+  const c = await catalog(), s = db.settings, l = s.cat_latest || null;
+  return { n: c.items.length, vendors: c.vendors.length, v: c.v, from: c.from, auto: s.cat_auto !== false, checked: s.cat_checked || null,
+           latest: l && l.v ? l : null, newer: !!(l && l.v && String(l.v) > c.v) };
+}
+/** Stand auf allmyprinters.com nachsehen (klein: Datum, Anzahl) */
+async function catCheck() {
+  let r = null; try { r = await native('http', { url: CAT_META + '?t=' + Date.now(), timeout: 15000 }); } catch (e) {}
+  if (!r || r.status !== 200) fail('cat_net');
+  let m = null; try { m = JSON.parse(r.text); } catch (e) {}
+  if (!m || !m.v) fail('cat_net');
+  db.settings.cat_latest = { v: String(m.v).slice(0, 20), n: +m.n || 0 }; db.settings.cat_checked = now(); persist();
+  return db.settings.cat_latest;
+}
+async function catUpdate() {
+  let r = null; try { r = await native('http', { url: CAT_URL + '?t=' + Date.now(), timeout: 90000, max: 30 * 1024 * 1024 }); } catch (e) {}
+  if (!r || r.status !== 200) fail('cat_net');
+  let j = null; try { j = JSON.parse(r.text); } catch (e) {}
+  if (!catOk(j) || !j.v) fail('cat_bad');
+  const cur = await catalog();
+  if (String(j.v) <= cur.v) { db.settings.cat_checked = now(); persist(); return false; }   // nichts Neueres
+  await native('save', { key: 'catalog', text: r.text });
+  CAT = null;
+  db.settings.cat_latest = { v: String(j.v), n: j.items.length }; db.settings.cat_checked = now(); persist();
+  return true;
+}
+/** Einmal am Tag automatisch (Schalter, Standard an): erst den kleinen Stand, nur bei Neuem die ganze Datei */
+async function catAuto() {
+  const s = db.settings;
+  if (s.cat_auto === false) return;
+  if (s.cat_checked && Date.now() - Date.parse(String(s.cat_checked).replace(' ', 'T') + 'Z') < 20 * 3600e3) return;
+  try { const m = await catCheck(); if (String(m.v) > (await catalog()).v) await catUpdate(); } catch (e) {}
 }
 // Eigene Filamente (filament_save) bekommen Nummern ab 10.000.000, damit sie nie mit dem Katalog zusammenstoßen
 const OWN_BASE = 10000000;
@@ -1246,8 +1291,17 @@ async function mrSync(p, force) {
     L.objects = MR_OBJ.filter(o => lst.includes(o) && (qidi || !['save_variables', 'multi_color_controller'].includes(o)))
       .concat(lst.filter(o => o.startsWith('AFC_lane ') || (o.startsWith('AFC_stepper ') && lst.includes('AFC')) || (qidi && /^(heater_generic|aht20_f) heater_box\d$/.test(o))).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
       // Weitere Köpfe (Snapmaker U1: extruder1–3, IDEX) — für die Düsentemperatur des aktiven Kopfs
-      .concat(lst.filter(o => /^extruder\d+$/.test(o)));
+      .concat(lst.filter(o => /^extruder\d+$/.test(o)))
+      // Kammerheizung (QIDI chamber/hot, Creality chamber_heater) — für „Temperatur live“ im Agenten (09.12.2026)
+      .concat(HEAT_ON ? lst.filter(o => MR_CHAMBER.test(o)) : [])
+      .concat(XOBJ_ON && lst.includes('exclude_object') ? ['exclude_object'] : []);
     L.qidi = qidi;
+    // Höchstwerte je Heizung (Klipper lehnt höhere Ziele ab) — einmal je Abgleich der Objekte, Rinkhals hat kein configfile
+    if (HEAT_ON) mrGet(p, '/printer/objects/query?configfile=settings', 8000).then(r => {
+      const cs = (((r || {}).status || {}).configfile || {}).settings || {}, mx = {};
+      for (const [k, v] of Object.entries(cs)) if (v && +v.max_temp > 0 && (/^extruder\d*$/.test(k) || k === 'heater_bed' || MR_CHAMBER.test(k))) mx[k.replace(/^heater_generic /, '')] = +v.max_temp;
+      L.hMax = mx;
+    }).catch(() => {});
     // Snapmaker U1: Filament je Kopf entladen (27.11.2026, u1Unload) — Firmware-Makro AUTO_FEEDING, Stand je Kopf in filament_feed left/right
     L.unl = lst.includes('gcode_macro AUTO_FEEDING'); L.feedObj = lst.filter(o => /^filament_feed \S+$/.test(o));
     // Lüfter und Licht (12.11.2026): Bauteillüfter, frei schaltbare Lüfter, Licht-Ausgänge und LEDs (Abfrage getrennt, mrCtl)
@@ -1272,6 +1326,14 @@ async function mrSync(p, force) {
   // (echter U1 auf 3DSEARCH: toolhead.extruder „extruder1“, extruder PARKED 44 °C; Meldung 11.11.2026 „Düsentemperatur fehlt nach Druckstart“)
   const axName = String((st.toolhead || {}).extruder || ''), nozzle = (/^extruder\d+$/.test(axName) && st[axName]) || st.extruder;
   if (nozzle || st.heater_bed) entry.temps = { nozzle: Math.round((nozzle || {}).temperature || 0), bed: Math.round((st.heater_bed || {}).temperature || 0) };
+  if (HEAT_ON) {
+    const mx = L.hMax || {}, ex = Object.keys(st).filter(k => /^extruder\d*$/.test(k) && st[k] && typeof st[k] === 'object').sort((a, b) => a.localeCompare(b, 'en', { numeric: true })), H = [];
+    ex.forEach((k, i) => H.push(heatMk(k, 'noz', st[k].temperature, st[k].target, mx[k] || 300, ex.length > 1 ? i + 1 : 0)));
+    if (st.heater_bed) H.push(heatMk('heater_bed', 'bed', st.heater_bed.temperature, st.heater_bed.target, mx.heater_bed || 120));
+    for (const o of (L.objects || []).filter(o => MR_CHAMBER.test(o))) if (st[o]) { const n = o.slice(15); H.push(heatMk(n, 'cha', st[o].temperature, st[o].target, mx[n] || 70)); }
+    entry.heat = heatOverlay(L, H);
+  }
+  if (XOBJ_ON && entry.busy && st.exclude_object) { const xo = st.exclude_object; entry.xobj = xobjOf(L, (xo.objects || []).map(o => ({ name: o.name, poly: o.polygon, c: o.center })), xo.excluded_objects, xo.current_object); }
   if (pstate === 'error' && ps.message) entry.print_error = String(ps.message).slice(0, 200);
   // Rinkhals meldet beim Drucken das Orca-Profil der Datei → genaues Modell, wenn wir es noch nicht kennen
   if ((!p.model || p.model === 'Anycubic Kobra') && vs.printer_settings_id) {
@@ -1862,7 +1924,14 @@ async function camSourcesDev(p, force) {
   } else cand.push(...await mrCamCands(p, p.port || 7125));
   for (const f of kindOf(p) === 'octoprint' ? [base + '/webcam/?action=stream', base + ':8080/?action=stream'] : []) cand.push({ kind: 'mjpeg', url: f });
   for (const f of kindOf(p) === 'octoprint' ? [base + '/webcam/?action=snapshot', base + ':8080/?action=snapshot'] : []) cand.push({ kind: 'snap', url: f });
+  // Snapmaker U1 Originalfirmware 2.1.2 (Meldung #59, 10.12.2026): Moonraker meldet die Kamera jetzt selbst, mit dem Einzelbild
+  // /server/files/camera/monitor.jpg. Dort liegt nach dem Einschlafen das letzte Bild weiter → wir zeigten es als „LIVE“ und weckten nie
+  // (Wecken lief nur, wenn Moonraker keine Kamera meldete). Solche Quellen jetzt genauso: vorher wecken, als wake markieren (Ansicht weckt
+  // alle 10 s nach, Cache-Zweig oben beim Wiederöffnen), Standbild-Prüfung.
+  const u1mon = isU1(p) && cand.some(c => U1_MON.test(c.url));
+  if (u1mon) { for (const c of cand) if (U1_MON.test(c.url)) c.wake = true; await u1CamWake(p, true); }
   let { ok, res } = await camProbe(cand);
+  if (u1mon && ok.some(c => c.wake)) await u1CamFresh(p, true);
   // Snapmaker U1 mit Originalfirmware: Moonraker meldet keine Kamera → aufwecken und Einzelbild nehmen (Extended-Firmware meldet ihre Kamera,
   // dann bleibt es beim normalen Weg oben)
   if (!ok.length && isU1(p)) {
@@ -2006,6 +2075,7 @@ async function u1Unload(p, inp) {
   return { ok: true };
 }
 const u1CamUrl = p => `http://${p.host}:${p.port || 7125}/server/files/camera/monitor.jpg`;
+const U1_MON = /\/server\/files\/camera\/monitor\.jpg(\?|$)/i;
 /**
  * Kommen wirklich neue Bilder? (01.12.2026, Meldung #48) Das Einzelbild bleibt nach dem Einschlafen liegen — wir zeigten es als „LIVE“.
  * Der U1 schreibt es etwa jede Sekunde neu, also muss sich „Last-Modified“ ändern; bleibt es ~18 s gleich, steht das Bild. Nicht am Bildinhalt
@@ -2068,7 +2138,7 @@ async function dj(p, method, path, body, timeout = 6000) {
 // Anycubic LAN task_settings.vibration_compensation/flow_calibration (kobra-connect mqtt-commands.md), Bambu project_file vibration_cali/
 // flow_cali (+ extrude_cali_flag), Flashforge AD5X/Creator 5 flowCalibration (ff-5mp-api AD5X-/Creator5-Parameter; 5M/5M Pro nicht belegt).
 // Snapmaker U1 (25.11.2026): SET_PRINT_PREFERENCES vor dem Start (u1Prefs) — Vibrationsausgleich, Flusskalibrierung, dazu Zeitraffer (tl)
-const calOf = p => { const k = kindOf(p); return k === 'acl' || k === 'bambu' ? { vib: true, flow: true } : k === 'flashforge' && /AD5X|Creator 5/i.test(p.model || '') ? { vib: false, flow: true } : isU1(p) ? { vib: true, flow: true, tl: true } : null; };
+const calOf = p => { const k = kindOf(p); return k === 'acl' || k === 'bambu' ? { vib: !(k === 'bambu' && /\bP2S\b/.test(p.model || '')), flow: true } : k === 'flashforge' && /AD5X|Creator 5/i.test(p.model || '') ? { vib: false, flow: true } : isU1(p) ? { vib: true, flow: true, tl: true } : null; };
 // Häkchen „Bett vor dem Druck nivellieren“ (Startbefehl trägt die Wahl): Anycubic LAN auto_leveling (17.11.2026), Elegoo CC2 printer_check (21.11.2026)
 // Hinweis „Flashforge noch in der Testphase“ (22.11.2026, User). Creator 5 / 5 Pro seit 0.19.5 ohne: am echten C5 Pro bestätigt
 // (#30/#31, 22.11.2026: Kopf 1, anderer Kopf, zweifarbig, ohne Nivellieren). AD5X, 5M und die übrigen behalten ihn (kein bestätigter Druck).
@@ -2176,6 +2246,12 @@ async function opSync(p, force) {
     entry.agent.klippy = 'ready';
     const tp = pr.temperature || {};
     entry.temps = { nozzle: Math.round((tp.tool0 || {}).actual || 0), bed: Math.round((tp.bed || {}).actual || 0) };
+    if (HEAT_ON) {
+      const tools = Object.keys(tp).filter(k => /^tool\d+$/.test(k)).sort(), H = tools.map((k, i) => heatMk(k, 'noz', tp[k].actual, tp[k].target, 300, tools.length > 1 ? i + 1 : 0));
+      if (tp.bed) H.push(heatMk('bed', 'bed', tp.bed.actual, tp.bed.target, 120));
+      if (tp.chamber) H.push(heatMk('chamber', 'cha', tp.chamber.actual, tp.chamber.target, 80));
+      entry.heat = heatOverlay(L, H);
+    }
   }
   if (!L.version) { try { const v = await dj(p, 'GET', '/api/version'); L.version = v.server || v.text || ''; } catch (e) { L.version = ''; } }
   entry.stats = { prints: null, hours: null, fw: L.version ? 'OctoPrint ' + L.version : null };
@@ -2355,6 +2431,18 @@ async function c5Meta(file) {
  *  home_flag Bit 8/9 sind in Zwischenmeldungen gelöscht (Bambuddy). true = fehlt, false = steckt, null = nicht gemeldet (29.11.2026, Druckstart 200: P2S) */
 const bbNoSd = pr => { const v = pr ? pr.sdcard : undefined; if (v === undefined || v === null || v === '') return null;
   return typeof v === 'string' ? !/^(true|1|normal)$|HAS_SDCARD_NORMAL/i.test(v) : !v; };
+/**
+ * Interner Speicher über Port 6000 (09.12.2026): P2S, H2D/H2D Pro/H2S/H2C, X2D, H3C haben eMMC + USB, FTPS 990 sieht nur den USB-Stick.
+ * Merkmal print.fun Bit 31 (is_support_brtc) oder fun2 Bit 0 (Druck aus eMMC); meldet der Drucker beides nicht, nach Modell.
+ * Nie P1/A1/A2L — dort liegt auf Port 6000 der Kamerastrom (falsche Anmeldung schließt ihn).
+ */
+const BBL_BRTC = /\b(P2S|H2D|H2S|H2C|X2D|H3C)\b/;
+const bbBit = (v, b) => { try { return v !== undefined && v !== null && v !== '' && (BigInt('0x' + String(v)) & (1n << BigInt(b))) !== 0n; } catch (e) { return false; } };
+const bbBrtc = (p, pr) => !BBL_CAM6000.test(p.model || '') && (bbBit(pr && pr.fun, 31) || bbBit(pr && pr.fun2, 0) || BBL_BRTC.test(p.model || ''));
+/** Kann diese App/dieser Agent über Port 6000 hochladen? (native info.bbtunnel: Agent ab 0.25.2, Apps ab der nächsten Version) */
+const bbTunOk = async () => { try { return !!(await native('info', {})).bbtunnel; } catch (e) { return false; } };
+/** Weg des letzten Bambu-Uploads je Drucker ('ftp' | 'brtc') — für die Druckstart-Rückmeldung (det „store:brtc“ auch bei ok) */
+const bbVia = {};
 /** Entwicklermodus? print.fun Bit 29 gesetzt = Drucker verlangt signierte Befehle (kein Entwicklermodus). */
 const bbDevMode = pr => { try { return pr.fun === undefined ? null : !(BigInt('0x' + String(pr.fun)) & 0x20000000n); } catch (e) { return null; } };
 async function bbSync(p, force) {
@@ -2378,7 +2466,9 @@ async function bbSync(p, force) {
   entry.busy = ['RUNNING', 'PAUSE', 'PREPARE', 'SLICING'].includes(gs);
   entry.temps = { nozzle: Math.round(+pr.nozzle_temper || 0), bed: Math.round(+pr.bed_temper || 0) };
   entry.ctl = bbCtl(p, L, pr, entry.busy);
-  entry.amp_nosd = bbNoSd(pr) === true;
+  if (HEAT_ON) { L.bbPr = pr; entry.heat = heatOverlay(L, bbHeat(p, pr)); }
+  // Ohne Medium, aber interner Speicher über Port 6000 möglich → kein Hinweis „USB-Stick nötig“ (09.12.2026)
+  entry.amp_nosd = bbNoSd(pr) === true && !(bbBrtc(p, pr) && await bbTunOk());
   const dev = bbDevMode(pr);
   // Hinweis „Entwicklermodus ist aus“: nach einer echten Ablehnung immer; nach dem Merkmal (fun-Bit) nur, solange ein Druck trotz „aus“
   // nicht schon geklappt hat (H2C 25.11.2026: 2× abgewiesen, ob das Bit dort stimmt, ist unbelegt — bb_bitbad lernt es)
@@ -2443,6 +2533,7 @@ async function sdSync(p, force) {
   entry.busy = cs.includes(1) || (ps > 0 && !SD_DONE.includes(ps));
   entry.temps = { nozzle: Math.round(+S_.TempOfNozzle || 0), bed: Math.round(+S_.TempOfHotbed || 0) };
   entry.ctl = sdCtl(p, L, S_, entry.busy);
+  if (HEAT_ON) entry.heat = heatOverlay(L, [heatMk('n', 'noz', S_.TempOfNozzle, S_.TempTargetNozzle, 320), heatMk('bed', 'bed', S_.TempOfHotbed, S_.TempTargetHotbed, 110)]);
   const at = (st.state || {}).Attributes || {};
   entry.stats = { prints: null, hours: null, fw: at.FirmwareVersion || null };
   if (!p.model && at.MachineName) { p.model = 'Elegoo ' + String(at.MachineName).replace(/^Elegoo\s*/i, ''); persist(); }
@@ -2480,6 +2571,15 @@ function canvasInto(p, entry, cv) {
 //    über api_register, Befehle {id, method, params}, Vollstatus 1002 + Deltas 6000, Upload PUT :80/upload in 1-MiB-Stücken (elegoo-link-SDK) ──
 const ccPort = (p, k, d) => (p.ports && p.ports[k]) || d;
 const ccKey = p => 'cc_' + p.id;
+/** Dateiname für den CC2 (09.12.2026, Druckstart 739/740: Hochladen 2× mit HTTP 400 abgelehnt, 4 Farben aus unserem Slicer, Windows-Agent 0.26.1;
+ *  davor eigene Datei mit 1 Farbe ok, am Hochladen nichts geändert seit 0.25.3). Vermutet: Zeichen oder Länge im Kopf X-File-Name — belegt ist es
+ *  nicht. printSend lässt Buchstaben, Ziffern, _ . - Leerzeichen ( ) + durch; hier nur noch A–Z a–z 0–9 . _ - und höchstens 60 Zeichen vor der Endung. */
+function ccName(name) {
+  const s = String(name || ''), m = /\.([A-Za-z0-9]{1,6})$/.exec(s);
+  let ext = m ? m[1].toLowerCase() : 'gcode'; if (ext === 'gco' || ext === 'g') ext = 'gcode';
+  const base = (m ? s.slice(0, m.index) : s).replace(/[^A-Za-z0-9._-]+/g, '_').replace(/_{2,}/g, '_').replace(/^[._-]+/, '').slice(0, 60).replace(/[._-]+$/, '');
+  return (base || 'print') + '.' + ext;
+}
 const ccOpen = p => native('live_open', { kind: 'cc2', key: ccKey(p), host: p.host, serial: p.serial || '', code: p.code || '', port: ccPort(p, 'mqtt', 1883) });
 /** Befehl schicken; Live.kt vergibt die id und hält 2 s Abstand (der CC2 verwirft Antworten, wenn Anfragen dicht folgen). */
 const ccSend = (p, method, params) => native('live_send', { key: ccKey(p), payload: JSON.stringify({ method, params: params || {} }) });
@@ -2521,6 +2621,7 @@ async function ccSync(p, force) {
   entry.busy = ph.busy;
   entry.temps = { nozzle: Math.round(+(S_.extruder || {}).temperature || 0), bed: Math.round(+(S_.heater_bed || {}).temperature || 0) };
   entry.ctl = ccCtl(p, L, S_, entry.busy);
+  if (HEAT_ON) entry.heat = heatOverlay(L, [heatMk('n', 'noz', (S_.extruder || {}).temperature, (S_.extruder || {}).target, 300), heatMk('bed', 'bed', (S_.heater_bed || {}).temperature, (S_.heater_bed || {}).target, 110)]);
   const at = (st.state || {}).attributes || {};
   entry.stats = { prints: null, hours: null, fw: (at.software_version || {}).ota_version || null };
   if (!p.model && at.machine_model) { p.model = 'Elegoo ' + String(at.machine_model).replace(/^Elegoo\s*/i, ''); persist(); }
@@ -2561,6 +2662,21 @@ async function crSync(p, force) {
   entry.busy = busy;
   entry.temps = { nozzle: Math.round(+S.nozzleTemp || 0), bed: Math.round(+(S.bedTemp0 ?? S.bedTemp) || 0) };
   entry.ctl = crCtl(p, L, S, entry.busy);
+  if (HEAT_ON) {
+    const H = [heatMk('n', 'noz', S.nozzleTemp, S.targetNozzleTemp, +S.maxNozzleTemp || 300), heatMk('bed', 'bed', S.bedTemp0 ?? S.bedTemp, S.targetBedTemp0 ?? S.targetBedTemp, +S.maxBedTemp || 100)];
+    // Kammerheizung nur K2-Familie (K1C meldet targetBoxTemp, hat aber keine Heizung — ha_creality_ws)
+    if (/\bK2\b/i.test(p.model || '') && S.boxTemp !== undefined) H.push(heatMk('cha', 'cha', S.boxTemp, S.targetBoxTemp, +S.maxBoxTemp || 60));
+    entry.heat = heatOverlay(L, H);
+  }
+  if (XOBJ_ON && busy) {
+    // Objektliste kommt nur auf Nachfrage (wie ha_creality_ws): beim Druckstart gleich, dann alle 10 s
+    if (!L.crObjAt || Date.now() - L.crObjAt > 10000 || L.crObjBusy !== busy) { L.crObjAt = Date.now(); crGet(p, { reqPrintObjects: 1 }).catch(() => {}); }
+    const js = v => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch (e) { return null; } };
+    const ol = js(S.objects);
+    if (Array.isArray(ol) && L.crObjFile === S.printFileName) entry.xobj = xobjOf(L, ol.map(o => ({ name: o.name, poly: o.polygon, c: o.center })), js(S.excluded_objects) || [], S.current_object || '');
+    else if (Array.isArray(ol) && L.crObjAt && Date.now() - L.crObjAt > 1500) L.crObjFile = S.printFileName;   // erste Antwort zu diesem Druck abwarten
+  }
+  L.crObjBusy = busy;
   const fw = (/DWIN sw ver:([^;]+)/.exec(String(S.modelVersion || '')) || [])[1] || (/printer sw ver:([^;]+)/.exec(String(S.modelVersion || '')) || [])[1] || S.printerVersion || null;
   entry.stats = { prints: S.totalJob != null ? +S.totalJob : null, hours: S.totalUsageTime != null ? Math.round(+S.totalUsageTime / 3600) : null, fw };
   // Modellcode, den wir früher nicht kannten (F016 = K2 SE, #90), auch bei schon gespeicherten Druckern nachziehen
@@ -2648,6 +2764,7 @@ async function ffSync(p, force) {
   entry.busy = busy;
   entry.temps = { nozzle: Math.round(+(d.rightTemp ?? (d.nozzleTemps || [])[0]) || 0), bed: Math.round(+d.platTemp || 0) };
   entry.ctl = ffCtl(p, L, d, busy);
+  if (HEAT_ON) entry.heat = heatOverlay(L, ffHeat(p, d));
   entry.stats = { prints: null, hours: null, fw: d.firmwareVersion || null };
   if (!p.model) { const m = ffModel(d.pid); if (m) { p.model = m; persist(); } }
   // IFS (AD5X, Creator 5): 4 Fächer, slotId ab 1
@@ -2742,6 +2859,7 @@ async function acSync(p, force) {
   if (L.acBusy !== ph.busy) acSend(p, 'multiColorBox', 'getInfo').catch(() => {});   // Druckanfang/-ende: aktives Fach sofort neu
   L.acBusy = ph.busy;
   entry.temps = { nozzle: Math.round(+(tp.curr_nozzle_temp ?? tp.nozzle_temp ?? 0) || 0), bed: Math.round(+(tp.curr_hotbed_temp ?? tp.hotbed_temp ?? 0) || 0) };
+  if (HEAT_ON) { const mx = acHeatMax(p.model || ''); entry.heat = heatOverlay(L, [heatMk('n', 'noz', tp.curr_nozzle_temp ?? tp.nozzle_temp, tp.target_nozzle_temp, mx[0]), heatMk('bed', 'bed', tp.curr_hotbed_temp ?? tp.hotbed_temp, tp.target_hotbed_temp, mx[1])]); }
   // Licht und Lüfter kommen nicht von selbst → nachfragen (wie anycubic_ha_local QUERY_TYPES)
   // Nach dem (Neu-)Verbinden fehlen beide Berichte → gleich fragen (höchstens alle 3 s), sonst alle 30 s
   if (!L.acCtlAt || Date.now() - L.acCtlAt > (S.light && S.fan ? 30000 : 3000)) { L.acCtlAt = Date.now(); acSend(p, 'light', 'query').catch(() => {}); acSend(p, 'fan', 'query').catch(() => {}); }
@@ -3212,6 +3330,127 @@ async function spdSet(p, L, inp) {
   return { ok: true };
 }
 
+// ── Temperatur live setzen (09.12.2026, Wunsch #95 / SimplyPrint-Vergleich; User: „alles andere machen wir im Agenten“) ─────────
+// entry.heat = [{id, k: 'noz'|'bed'|'cha', n (Kopf 1…; 0 = einzige Düse), side ('r'|'l' bei Bambu H2D/H2C), cur, tgt, max}] — nur im
+// Agenten (FM.agent), nur wo der Befehl bekannt ist (Recherche 09.12.2026): Klipper SET_HEATER_TEMPERATURE, Bambu M104/M140 bzw.
+// set_nozzle_temp/set_bed_temp/set_ctt, Creality nozzleTempControl/bedTempControl/boxTempControl, Elegoo CC1 403 / CC2 1028,
+// Anycubic print/update, Flashforge temperatureCtl_cmd, OctoPrint /api/printer/tool|bed|chamber. PrusaLink kennt keinen Befehl.
+// Setzen: printer_cmd {cmd:'temp', id, t}; 0 = aus. Gilt sofort, auch im Druck (der nächste Druck setzt seine eigenen Werte).
+const HEAT_ON = !!(window.FM && FM.agent);
+const hNum = v => (v === undefined || v === null || v === '' || !Number.isFinite(+v)) ? null : Math.round(+v);
+const heatMk = (id, k, cur, tgt, max, n, side) => ({ id: String(id), k, n: n || 0, ...(side ? { side } : {}), cur: hNum(cur), tgt: hNum(tgt), max: Math.round(max) });
+/** Bambu: neue Firmware packt Ist (unteres Wort) und Ziel (oberes Wort) in eine Zahl (ha-bambulab models.py). */
+const bbPack = v => Number.isFinite(+v) ? { cur: (+v) & 0xFFFF, tgt: ((+v) >>> 16) & 0xFFFF } : null;
+const BB_CHAMBER = /\b(X1E|H2D|H2S|H2C|H3C|X2D)\b/;
+const MR_CHAMBER = /^heater_generic (chamber\w*|hot|enclosure\w*)$/i;
+function bbHeat(p, pr) {
+  const H = [], dev = pr.device || {}, ex = ((dev.extruder || {}).info || []).filter(x => x && (x.id === 0 || x.id === 1) && x.temp !== undefined);
+  if (ex.length > 1) for (const x of ex.sort((a, b) => a.id - b.id)) { const t = bbPack(x.temp); H.push(heatMk('n' + x.id, 'noz', t.cur, t.tgt, 320, x.id + 1, x.id ? 'l' : 'r')); }
+  else H.push(heatMk('n', 'noz', pr.nozzle_temper, pr.nozzle_target_temper, 320));
+  const bd = bbPack(((dev.bed || {}).info || {}).temp);
+  H.push(bd ? heatMk('bed', 'bed', bd.cur, bd.tgt, 120) : heatMk('bed', 'bed', pr.bed_temper, pr.bed_target_temper, 120));
+  if (BB_CHAMBER.test(p.model || '')) { const c = bbPack(((dev.ctc || {}).info || {}).temp); H.push(c ? heatMk('cha', 'cha', c.cur, c.tgt, /X1E/.test(p.model) ? 60 : 65) : heatMk('cha', 'cha', pr.chamber_temper, null, /X1E/.test(p.model) ? 60 : 65)); }
+  return H;
+}
+/** Anycubic: Höchstwerte je Modell (Anycubic-Slicer-Web setting_list), sonst wie anycubic_ha_local 300/120. */
+const acHeatMax = m => /Kobra S1/i.test(m) ? [320, 120] : /Kobra 3 Max/i.test(m) ? [260, 90] : /Kobra 3/i.test(m) ? [300, 110] : /Kobra 2 (Plus|Max)/i.test(m) ? [260, 90] : /Kobra 2/i.test(m) ? [260, 110] : [300, 120];
+/** Flashforge: Creator 5 (vier Düsen, Kammer nur C5 Pro) bzw. 5M/5M Pro/AD5X (eine Düse, kein Kammerheizer). */
+function ffHeat(p, d) {
+  const H = [], c5 = /Creator 5/i.test(p.model || '');
+  if (c5) {
+    const cur = d.nozzleTemps || [], tgt = d.nozzleTargetTemps || [];
+    for (let i = 0; i < Math.max(1, cur.length); i++) H.push(heatMk('n' + i, 'noz', cur[i], tgt[i], 300, cur.length > 1 ? i + 1 : 0));
+  } else H.push(heatMk('n0', 'noz', d.rightTemp, d.rightTargetTemp, 265));
+  H.push(heatMk('bed', 'bed', d.platTemp, d.platTargetTemp, 100));
+  if (c5 && /Pro/i.test(p.model || '') && +d.chamberTemp > -50) H.push(heatMk('cha', 'cha', d.chamberTemp, d.chamberTargetTemp, 80));
+  return H;
+}
+async function heatSet(p, inp) {
+  const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
+  const h = (((L.entry || {}).heat) || []).find(x => x.id === String(inp.id || ''));
+  if (!HEAT_ON || !h) fail('cmd');
+  const v = Math.round(+inp.t);
+  if (inp.t === '' || inp.t === null || inp.t === undefined || !Number.isFinite(v) || v < 0 || v > h.max) fail('temp_range');
+  const kind = kindOf(p), seq = () => String(Date.now() % 100000);
+  if (kind === 'moonraker') {
+    // Steht der Drucker in einem M109/M190 (Warten auf Temperatur), kommt die Antwort erst danach — Klipper führt den Befehl trotzdem aus
+    await mrPost(p, '/printer/gcode/script', { script: `SET_HEATER_TEMPERATURE HEATER=${h.id} TARGET=${v}` }, 10000)
+      .catch(e => { if (!/timeout|abort/i.test(String((e && e.message) || ''))) throw e; });
+  } else if (kind === 'bambu') {
+    const pr = (L.bbPr || {}), bb = o => native('live_send', { key: 'bb_' + p.id, payload: JSON.stringify({ print: Object.assign({ sequence_id: seq() }, o) }) });
+    if (h.k === 'noz') await bb(h.side ? { command: 'set_nozzle_temp', extruder_index: h.n - 1, target_temp: v } : { command: 'gcode_line', param: `M104 S${v}\n` });
+    else if (h.k === 'bed') await bb(bbBit(pr.fun, 39) ? { command: 'set_bed_temp', temp: v } : { command: 'gcode_line', param: `M140 S${v}\n` });
+    else await bb({ command: 'set_ctt', ctt_val: v });
+  } else if (kind === 'creality') {
+    await crSet(p, h.k === 'noz' ? { nozzleTempControl: v } : h.k === 'bed' ? { bedTempControl: { num: 0, val: v } } : { boxTempControl: v });
+  } else if (kind === 'sdcp') {
+    await sdSend(p, 403, h.k === 'noz' ? { TempTargetNozzle: v } : { TempTargetHotbed: v });
+  } else if (kind === 'cc2') {
+    await ccSend(p, 1028, h.k === 'noz' ? { extruder: v } : { heater_bed: v });
+  } else if (kind === 'acl') {
+    await acSend(p, 'print', 'update', { taskid: L.acTask || '-1', settings: h.k === 'noz' ? { target_nozzle_temp: v } : { target_hotbed_temp: v } });
+    setTimeout(() => acSend(p, 'info', 'query').catch(() => {}), 1500);
+  } else if (kind === 'flashforge') {
+    // 5M/AD5X: -200 = unverändert, -100 = aus; Creator 5: 0 = aus, negativ = unverändert (ff-5mp-api-ts TempControl)
+    const c5 = /Creator 5/i.test(p.model || '');
+    const args = c5 ? { nozzles: [0, 1, 2, 3].map(i => h.k === 'noz' && h.id === 'n' + i ? v : -1), platform: h.k === 'bed' ? v : -1, chamber: h.k === 'cha' ? v : -1 }
+      : { rightNozzle: h.k === 'noz' ? (v || -100) : -200, leftNozzle: -200, platform: h.k === 'bed' ? (v || -100) : -200, chamber: -200 };
+    await ffPost(p, '/control', { payload: { cmd: 'temperatureCtl_cmd', args } });
+  } else if (kind === 'octoprint') {
+    if (h.k === 'noz') await dj(p, 'POST', '/api/printer/tool', { command: 'target', targets: { [h.id]: v } });
+    else await dj(p, 'POST', h.k === 'bed' ? '/api/printer/bed' : '/api/printer/chamber', { command: 'target', target: v });
+  } else fail('cmd');
+  // Sofort anzeigen (die Drucker melden das neue Ziel teils erst Sekunden später)
+  (L.heatWant || (L.heatWant = {}))[h.id] = { v, at: Date.now() };
+  h.tgt = v;
+  return { ok: true, t: v };
+}
+// ── Objekte im laufenden Druck überspringen (09.12.2026, SimplyPrint-Vergleich; nur im Agenten) ────────────────────────────
+// entry.xobj = {objs: [{n (Name wie im Drucker), poly [[x,y]…] (Grundriss in Bett-Koordinaten, falls gemeldet), c [x,y], ex, cur}]}
+// nur während eines Drucks mit mindestens zwei Objekten. Klipper: Objekt exclude_object (objects/excluded_objects/current_object),
+// Befehl EXCLUDE_OBJECT NAME=… — braucht [exclude_object] im Drucker und Objekt-Marken im G-Code (OrcaSlicer „Objekte beschriften“).
+// Creality K1/K2/Hi (WebSocket 9999): get reqPrintObjects → objects (JSON-Text), excluded_objects, current_object; set excludeObjects.
+// Creality lehnt das gerade gedruckte Objekt ab; das letzte übrige Objekt sperren wir überall (dann wäre es ein Abbruch).
+// Bambu (fun-Bit 49, braucht Objektliste aus der 3MF) und Anycubic (Antwortformat unbekannt) folgen erst mit einem Tester.
+const XOBJ_ON = HEAT_ON;
+function xobjOf(L, list, excl, cur) {
+  const W = L.xWant || {}, ex = new Set([].concat(excl || []).map(String));
+  const objs = (list || []).filter(o => o && o.name).slice(0, 200).map(o => {
+    const n = String(o.name).slice(0, 120);
+    const poly = Array.isArray(o.poly) ? o.poly.filter(q => Array.isArray(q) && Number.isFinite(+q[0]) && Number.isFinite(+q[1])).slice(0, 48).map(q => [Math.round(+q[0] * 10) / 10, Math.round(+q[1] * 10) / 10]) : [];
+    const c = Array.isArray(o.c) && Number.isFinite(+o.c[0]) ? [Math.round(+o.c[0] * 10) / 10, Math.round(+o.c[1] * 10) / 10] : null;
+    return { n, poly, c, ex: ex.has(n) || (!!W[n] && Date.now() - W[n] < 15000), cur: !!cur && String(cur) === n };
+  });
+  return objs.length > 1 ? { objs } : null;
+}
+async function xobjSkip(p, inp) {
+  const L = live[p.id] || {}, x = (L.entry || {}).xobj, name = String(inp.name || '');
+  const o = x && x.objs.find(y => y.n === name);
+  if (!XOBJ_ON || !o) fail('cmd');
+  if (o.ex) return { ok: true };
+  if (x.objs.filter(y => !y.ex).length <= 1) fail('xobj_last');
+  const kind = kindOf(p);
+  if (kind === 'moonraker') {
+    if (!/^[^\s"';]+$/.test(name)) fail('cmd');
+    await mrPost(p, '/printer/gcode/script', { script: `EXCLUDE_OBJECT NAME=${name}` }, 10000)
+      .catch(e => { if (!/timeout|abort/i.test(String((e && e.message) || ''))) throw e; });
+  } else if (kind === 'creality') {
+    if (o.cur) fail('xobj_cur');
+    await crSet(p, { excludeObjects: [name] });
+    setTimeout(() => crGet(p, { reqPrintObjects: 1 }).catch(() => {}), 1500);
+  } else fail('cmd');
+  (L.xWant || (L.xWant = {}))[name] = Date.now();
+  o.ex = true;
+  diag({ a: 'xobj', p: kind, m: p.model || '', err: 'ok', d: x.objs.filter(y => !y.ex).length + '/' + x.objs.length });
+  return { ok: true };
+}
+/** Gerade gesetzte Ziele 8 s lang vor älteren Berichten schützen (wie ctlOverlay). */
+function heatOverlay(L, H) {
+  const W = L.heatWant || {};
+  for (const h of H || []) { const w = W[h.id]; if (w && Date.now() - w.at < 8000) h.tgt = w.v; }
+  return H;
+}
+
 /** Lüfter bzw. Licht schalten (printer_cmd fan/light). */
 async function ctlSet(p, inp) {
   const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
@@ -3589,6 +3828,8 @@ async function syncOne(p, force) {
 }
 async function printers(inp) {
   const res = await Promise.all(db.printers.map(p => syncOne(p, !!inp.force)));
+  // Gruppe je Drucker (09.12.2026, #76) — die Reihenfolge ist die von db.printers (amp_porder), überall gleich (Übersicht, Kameras, Dialoge)
+  res.forEach((e, i) => { if (e) e.grp = db.printers[i].grp || ''; });
   persist();
   await jtLoad();
   for (const e of res) if (e && e.job && !e.job.img) { const img = jtGet(e.id, e.job.name || e.job.title); if (img) { e.job.img = img; e.job.img_render = true; } }
@@ -3598,6 +3839,7 @@ async function printers(inp) {
   const booked = db.usage.some(isPrintUse);
   return {
     connections: db.printers.length ? [{ provider: 'moonraker', last_sync_at: now(), error: null, printers: res }] : [],
+    porder: db.settings.porder_own ? 'own' : 'state',
     spools: sp, onboard: { hidden: !!db.settings.onboard_hidden, booked }, unbooked: null, maint: mtTasks().filter(x => x.state !== 'ok'), consent_missing: [], consent_cc: {},
   };
 }
@@ -3981,6 +4223,18 @@ const gchkStr = r => !r ? null : r.skip ? 'skip_' + r.skip + ':1' : Object.entri
 // ── Ende G-Code-Prüfung ──
 
 /** Hochladen + Starten je Treiber → Dateiname auf dem Drucker. */
+/** Fertige .gcode.3mf an Bambu (10.12.2026, Druckstarts A1 vom iPhone): project_file braucht den Pfad der Platte, die in der Datei
+ *  steckt. Bambu Studio/Orca legen beim Export einer einzelnen Platte nur Metadata/plate_N.gcode hinein (N = Plattennummer) und
+ *  schicken selbst plate_N — mit festem plate_1.gcode findet der Drucker nichts. Niedrigste Platte wie AMPMesh.gcodeOf. */
+async function bbPlateParam(file) {
+  try {
+    if (window.AMPMesh && AMPMesh.platePath) {
+      const pth = await AMPMesh.platePath(await (await _fetch((window.AMP_BASE || '') + '/file?t=' + encodeURIComponent(file.token))).blob());
+      if (pth) return pth;
+    }
+  } catch (e) { /* unlesbar → wie bisher */ }
+  return 'Metadata/plate_1.gcode';
+}
 const SEND = {
   async moonraker(p, file, name, start, plan, opts) {
     const busyChk = async () => {
@@ -3993,7 +4247,7 @@ const SEND = {
     if (start && !wake) await busyChk();
     const up = await native('upload', { url: mrUrl(p, '/server/files/upload'), token: file.token, filename: name, fields: { root: 'gcodes' }, timeout: 600000,
                                         headers: p.key ? { 'X-Api-Key': p.key } : {} });
-    if (up.status >= 400) fail('upload_' + up.status);
+    if (up.status >= 400) failUp('upload_' + up.status, up);
     let fname = name;
     try { const r = JSON.parse(up.text); fname = (r.result || r).item ? (r.result || r).item.path : name; } catch (e) {}
     metaDrop(live[p.id], fname);   // überschrieben: Bild, Zeit und Gramm der alten Datei gelten nicht mehr
@@ -4042,7 +4296,7 @@ const SEND = {
   async bambu(p, file, name, start, plan, opts = {}) {
     const st = await native('live_state', { key: 'bb_' + p.id }).catch(() => ({}));
     const pr = (st.state || {}).print || {};
-    if (!st.connected) fail('unreach');
+    if (!st.connected) failConn(st);
     // Stand vor dem Start: FAILED/print_error bleiben nach einem abgebrochenen Druck stehen (Ruhezustand) — nur Änderungen zählen
     const g0 = String(pr.gcode_state || '').toUpperCase(), e0 = +pr.print_error || 0;
     // Entwicklermodus (26.11.2026): nicht mehr vorab sperren — das Merkmal ist nicht bei jedem Modell belegt (H2C, Druckstarts 25.11.).
@@ -4058,16 +4312,32 @@ const SEND = {
     const used = (plan || []).filter(x => x.g > 0);
     // Fertiges Bambu-/Orca-Projekt (.gcode.3mf) unverändert; sonst verpacken samt slice_info/Projektdaten/Vorschaubild
     const pk = /\.3mf$/i.test(name) ? file : await native('make3mf', { token: file.token, name: remote, extra: bbExtra(p, used, slots, plan && plan.time_s, file.plate_png) });
-    // Port 990 schreibt nur auf USB-Stick/SD-Karte; ohne Medium antwortet der Drucker 553 (Bambuddy print_storage.py, Prüfung 11.11.2026)
-    await native('ftps', { token: pk.token, host: p.host, code: p.code || '', remote: '/' + remote, port: bbPort(p, 'ftps', 990) })
+    // Port 990 schreibt nur auf USB-Stick/SD-Karte; ohne Medium antwortet der Drucker 553 (Bambuddy print_storage.py, Prüfung 11.11.2026).
+    // 09.12.2026: P2S/H2/X2D ohne Medium → interner Speicher über Port 6000 (native bbtunnel), Start dann mit brtc://emmc/<name>.
+    // Meldet der Drucker „kein Medium“, gleich dorthin; sonst erst FTPS (USB-Stick wie bisher) und nur nach 553/452/552 umsteigen.
+    const brtc = bbBrtc(p, pr) && await bbTunOk();
+    let via = 'ftp';
+    const tunnel = ftpDet => native('bbtunnel', { token: pk.token, host: p.host, code: p.code || '', name: remote, port: bbPort(p, 'tun', bbPort(p, 'cam', 6000)) })
+      .then(() => { via = 'brtc'; })
+      .catch(e => {
+        const tx = `${(e && e.message) || ''} ${(e && e.msg) || ''} ${(e && e.data && e.data.msg) || ''}`, t = /\btunnel_[a-z0-9_]+/.exec(tx);
+        const x = new Error(t && t[0] === 'tunnel_full' ? 'emmc_full' : 'emmc_failed'); x.code = x.message;
+        x.detail = `${ftpDet ? ftpDet + ' ' : ''}tun=${t ? t[0].slice(7) : (startDet(e) || 'err').replace(/\s+/g, '_')}`.slice(0, 110); throw x;
+      });
+    if (brtc && bbNoSd(pr) === true) await tunnel('');
+    else await native('ftps', { token: pk.token, host: p.host, code: p.code || '', remote: '/' + remote, port: bbPort(p, 'ftps', 990) })
       .catch(e => {
         // 552/452 = Medium voll (29.11.2026). det: Antwort des Druckers + ob er ein Medium meldet (sd=0 fehlt, 1 steckt, - nicht gemeldet)
         const tx = `${(e && e.message) || ''} ${(e && e.msg) || ''} ${(e && e.data && e.data.msg) || ''}`, m = /\b553\b[^\r\n]{0,50}|\bSTOR: (?:452|552)\b[^\r\n]{0,50}/.exec(tx);
         if (!m) throw e;
-        const sd = bbNoSd(pr), x = new Error('no_medium'); x.code = 'no_medium'; x.detail = `ftp=${m[0].replace(/^STOR: /, '').trim()} sd=${sd === null ? '-' : sd ? 0 : 1}`; throw x;
+        const sd = bbNoSd(pr), det = `ftp=${m[0].replace(/^STOR: /, '').trim()} sd=${sd === null ? '-' : sd ? 0 : 1}`;
+        if (brtc) return tunnel(det.replace(/^ftp=(\d{3}).*?( sd=.)$/, 'ftp=$1$2'));
+        const x = new Error('no_medium'); x.code = 'no_medium'; x.detail = det; throw x;
       });
-    // MD5 der ganzen hochgeladenen Datei in Großbuchstaben, wie der SimplyPrint Client (beobachtet 16.11.2026) und BambuStudio
-    const md5 = start ? String((await native('md5', { token: pk.token }).catch(() => ({}))).md5 || '').toUpperCase() : '';
+    // MD5 der ganzen hochgeladenen Datei in Großbuchstaben, wie der SimplyPrint Client (beobachtet 16.11.2026) und BambuStudio.
+    // Interner Speicher: leer wie Bambuddy (dort mit P2S/H2C über Port 6000 bestätigt) — Studio schickt „from_sd_card“.
+    bbVia[p.id] = via;
+    const md5 = start && via === 'ftp' ? String((await native('md5', { token: pk.token }).catch(() => ({}))).md5 || '').toUpperCase() : '';
     if (pk !== file) native('fileDrop', { token: pk.token }).catch(() => {});
     if (!start) return remote;
     // ams_mapping: eine Stelle je Filament der Datei (Filament-ID − 1), Wert = AMS-Fach (ams_id*4+slot, AMS HT = ams_id, A2L lokal 0–3), −1 = unbenutzt
@@ -4084,11 +4354,12 @@ const SEND = {
     });
     const useAms = !ext && fil.length > 0;
     const sid = String(Math.floor(Math.random() * 2e9));
-    const cmd = { print: { sequence_id: sid, command: 'project_file', param: 'Metadata/plate_1.gcode', subtask_name: base,
+    const cmd = { print: { sequence_id: sid, command: 'project_file', param: pk === file ? await bbPlateParam(file) : 'Metadata/plate_1.gcode', subtask_name: base,
       // url „ftp://<name>“ (zwei Schrägstriche) wie der SimplyPrint Client im Betrieb — vorher „ftp:///“ (Widerspruch aus der Prüfung 11.11.2026)
-      url: 'ftp://' + remote, file: remote, md5, project_id: '0', profile_id: '0', task_id: '0', subtask_id: '0', job_id: 0,
-      // flow_cali/vibration_cali: Häkchen vor dem Druck (21.11.2026), ohne Angabe wie bisher aus
-      bed_type: 'auto', bed_leveling: true, flow_cali: !!opts.flow, vibration_cali: !!opts.vib, layer_inspect: false, timelapse: false,
+      // brtc://emmc/<name> = Datei im internen Speicher (Port 6000) — ftp:// findet sie dort nicht (open-bamboo-networking §8.8.1)
+      url: (via === 'brtc' ? 'brtc://emmc/' : 'ftp://') + remote, file: remote, md5, project_id: '0', profile_id: '0', task_id: '0', subtask_id: '0', job_id: 0,
+      // flow_cali/vibration_cali: Häkchen vor dem Druck (21.11.2026), ohne Angabe wie bisher aus. P2S kann keinen Vibrationsausgleich (Bambuddy)
+      bed_type: 'auto', bed_leveling: true, flow_cali: !!opts.flow, vibration_cali: !!opts.vib && !/\bP2S\b/.test(p.model || ''), layer_inspect: false, timelapse: false,
       // Neuere Drucker (P2S …) entscheiden nach diesen Zahlen und kalibrieren sonst trotzdem (ha-bambulab; Prüfung 11.11.2026)
       auto_bed_leveling: 1, extrude_cali_flag: opts.flow ? 1 : 0,
       use_ams: useAms, ams_mapping: useAms ? map : [-1] } };
@@ -4140,7 +4411,7 @@ const SEND = {
   async sdcp(p, file, name, start, plan) {
     const st = await native('live_state', { key: 'sd_' + p.id }).catch(() => ({}));
     const S_ = (st.state || {}).Status || {};
-    if (!st.connected) fail('unreach');
+    if (!st.connected) failConn(st);
     if (start && ([].concat(S_.CurrentStatus || []).includes(1) || ((+(S_.PrintInfo || {}).Status || 0) > 0 && !SD_DONE.includes(+(S_.PrintInfo || {}).Status)))) fail('printer_busy');
     const fname = name.replace(/\s+/g, '_').replace(/\.(gco|g)$/i, '.gcode');
     const md5 = (await native('md5', { token: file.token })).md5;
@@ -4194,7 +4465,7 @@ const SEND = {
   },
   async acl(p, file, name, start, plan, opts = {}) {
     let st = await native('live_state', { key: acKey(p) }).catch(() => ({}));
-    if (!st.connected) fail('unreach');
+    if (!st.connected) failConn(st);
     // „busy“ ohne Auftrag (ACE trocknet, Filament wird geladen) zählt auch: ein Start dann wird mit 10101 abgelehnt und kann den
     // Auftragsstand des Druckers durcheinanderbringen (anycubic_ha_local, Test am S1 Max; Prüfung 11.11.2026)
     if (start && (acPhase(st.state || {}).busy || String(((st.state || {}).info || {}).state || '') === 'busy')) fail('printer_busy');
@@ -4282,7 +4553,7 @@ const SEND = {
   },
   async creality(p, file, name, start, plan) {
     const st = await native('live_state', { key: crKey(p) }).catch(() => ({}));
-    if (!st.connected) fail('unreach');
+    if (!st.connected) failConn(st);
     const S = st.state || {};
     // deviceState 7 = Referenzfahrt (ha_creality_ws), 10/11 = Filament laden/entladen (F022) — CrealityPrint startet dann nicht
     if (start && (CR_BUSY.includes(+S.state) || [1, 7, 10, 11].includes(+S.deviceState))) fail('printer_busy');
@@ -4444,15 +4715,15 @@ const SEND = {
     // Die Oberfläche sieht weiter „printer_busy“ (e.message), nur e.code unterscheidet: vorher gemeldet / Upload 429 / Startbefehl 1009
     const busy = w => { const e = new Error('printer_busy'); e.code = 'busy_' + w; throw e; };
     const st = await native('live_state', { key: ccKey(p) }).catch(() => ({}));
-    if (!st.connected || !st.registered) fail('unreach');
+    if (!st.connected || !st.registered) failConn(st);
     if (start && ccPhase((st.state || {}).status || {}).busy) busy('check');
-    const fname = name.replace(/\s+/g, '_').replace(/\.(gco|g)$/i, '.gcode');
+    const fname = ccName(name);
     const md5 = (await native('md5', { token: file.token })).md5;
     // Alle Stücke über EINE Keep-Alive-Verbindung (neue TCP-Verbindung je Stück → ab dem 4. Stück 429); nach 429 nie wiederholen (zerstört die Datei)
     const up = await native('putChunks', { url: `http://${p.host}:${ccPort(p, 'http', 80)}/upload`, token: file.token, chunk: 1048576,
                                            headers: { 'X-File-Name': fname, 'X-File-MD5': md5, 'X-Token': p.code || '123456' } }).catch(e => ({ status: 0, text: e.message }));
     if (up.status === 429) busy('upload');
-    if (up.status !== 200 || up.ec) fail(up.status === 401 || up.ec === 1000 ? 'login' : up.ec ? 'upload_ec' + up.ec : 'upload_' + up.status);
+    if (up.status !== 200 || up.ec) failUp(up.status === 401 || up.ec === 1000 ? 'login' : up.ec ? 'upload_ec' + up.ec : 'upload_' + up.status, up);
     if (!start) return fname;
     const slots = live[p.id] && live[p.id].entry ? live[p.id].entry.slots : [];
     const slot_map = (plan || []).filter(x => x.g > 0 && !(slots.find(z => z.index === x.slot) || {}).single).map((x, i) => ({ t: x.tool ?? i, canvas_id: Math.floor(x.slot / 4), tray_id: x.slot % 4 }));
@@ -4606,7 +4877,8 @@ async function printSend(inp, onProgress) {
   }   // #84: Sendefehler standen nicht im Protokoll; #25: Text des Android-Teils mit
   finally { if (keep) clearInterval(keep); }
   if (img) await jtPut(p.id, fname || name, img).catch(() => {});
-  if (!inp.start) return { ok: true, started: false, file: fname, again };
+  const store = kindOf(p) === 'bambu' && bbVia[p.id] === 'brtc' ? 'brtc' : '';
+  if (!inp.start) return { ok: true, started: false, file: fname, again, store };
   // Abbuchen nach Plan: Werkzeug → Fach (ttg_map, sonst gleiche Nummer), ein Kopf → aktive Spule
   const md = inp.meta || { weights: [], colors: [], types: [] };
   const entry = L && L.entry;
@@ -4652,7 +4924,7 @@ async function printSend(inp, onProgress) {
   if (!early) db.jobs.push(j);
   if (L) { L.histAt = 0; }
   persist(true);
-  return { ok: true, started: true, job: j.id, file: fname, again };
+  return { ok: true, started: true, job: j.id, file: fname, again, store };
 }
 
 // ── Slicen über OrcaSlicer: Container „AllMyPrinters Slicer“ (10.11.2026) ──────────────
@@ -4956,6 +5228,28 @@ let startInfo = null;
 /** sj: Eintrag des Slicer-Auftrags (merkt Kennung + Versuche) oder null bei einer fertigen Datei (je Start eine neue Kennung). */
 /** Technischer Grund für die Druckstart-Meldung (27.11.2026, User: „bau Sachen ein, damit wir mehr sehen, warum was nicht funktioniert“):
  *  eigene Angaben (e.detail: Zustände, Codes) bzw. die Fehlermeldung — Adressen, Rechner-, Datei- und Seriennamen werden ersetzt. */
+/** Nur erkennbare technische Begriffe aus einem Freitext (Druckerantwort, Fehlermeldung) — Adressen, Datei- und Rechnernamen bleiben draußen. */
+function detToks(raw) {
+  const m = String(raw || '').replace(/\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b/g, ' ').replace(/\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b/gi, ' ');
+  const toks = m.match(/\b(E[A-Z]{3,}|[1-5]\d\d|http_\d{3}|timeout|timed out|refused|reset|closed|hang up|handshake|certificate|tls|ssl|mqtt|ftps?|socket|unreachable|denied|not found|verify failed|no route|not_connected|not_registered|no_serial|no connack|access_code|file_gone|stream ended|unable to open|not ready|shutdown|klippy|not supported|extension|no space|disk full|storage full|too_many_clients|register|no_pong|closed|invalid|busy)\b/gi) || [];
+  return [...new Set(toks.map(x => x.toLowerCase()))].join(' ').slice(0, 80);
+}
+/** „nicht erreichbar“ mit Grund (09.12.2026, User nach CC2 upload_400/unreach ohne Angabe): Verbindung, Anmeldung (CC2) und das Kurzwort der
+ *  Live-Verbindung (closed, too_many_clients, register, no_pong …) — nie Adressen. */
+function failConn(st) {
+  const e = new Error('unreach'); e.code = 'unreach'; st = st || {};
+  const er = String(st.err || ''), w = /^[A-Za-z_]{2,30}$/.test(er) ? er.toLowerCase() : detToks(er);
+  e.detail = 'conn=' + (st.connected ? 1 : 0) + ('registered' in st ? ' reg=' + (st.registered ? 1 : 0) : '') + (w ? ' ' + w : '');
+  throw e;
+}
+/** Hochladen abgelehnt mit Grund: HTTP-Status, Fehlernummer des Druckers (CC2 error_code) und erkennbare Begriffe aus seiner Antwort. */
+function failUp(code, up) {
+  const e = new Error(code); e.code = code; up = up || {};
+  let ec = up.ec, m = '';
+  try { const j = JSON.parse(up.text || ''); if (ec === undefined || ec === -1) ec = j.error_code; m = (j.error && (j.error.message || j.error)) || j.message || ''; } catch (x) { m = up.text || ''; }
+  e.detail = 'http=' + (up.status || 0) + (ec !== undefined && ec !== null && ec !== -1 && /^-?\d{1,6}$/.test(String(ec)) ? ' ec=' + ec : '') + ((t => t ? ' ' + t : '')(detToks(m)));
+  throw e;
+}
 function startDet(e) {
   if (!e) return '';
   // eigene Angaben (state=… ack=… seen=…): bereinigt übernehmen
@@ -4969,7 +5263,7 @@ function startDet(e) {
   const raw = [e.message === e.code ? '' : e.message, e.msg, e.data && e.data.msg].filter(Boolean).join(' ');
   if (!raw) return '';
   const m = String(raw).replace(/\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b/g, ' ').replace(/\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b/gi, ' ');
-  const toks = m.match(/\b(E[A-Z]{3,}|[1-5]\d\d|http_\d{3}|timeout|timed out|refused|reset|closed|hang up|handshake|certificate|tls|ssl|mqtt|ftps?|socket|unreachable|denied|not found|verify failed|no route|not_connected|not_registered|no_serial|no connack|access_code|file_gone|stream ended)\b/gi) || [];
+  const toks = m.match(/\b(E[A-Z]{3,}|[1-5]\d\d|http_\d{3}|timeout|timed out|refused|reset|closed|hang up|handshake|certificate|tls|ssl|mqtt|ftps?|socket|unreachable|denied|not found|verify failed|no route|not_connected|not_registered|no_serial|no connack|access_code|file_gone|stream ended|unable to open|not ready|shutdown|klippy|not supported|extension|no space|disk full|storage full|too_many_clients|register|no_pong|closed|invalid|busy)\b/gi) || [];
   return [...new Set(toks.map(x => x.toLowerCase()))].join(' ').slice(0, 120);
 }
 async function startReport(sj, p, res, plan, via, chkP, det) {
@@ -4988,7 +5282,7 @@ async function startReport(sj, p, res, plan, via, chkP, det) {
                    // Nur echte Codes (unreach, printer_busy, upload_404 …). Freitext von Node/Android kann eine Adresse enthalten
                    // („connect ECONNREFUSED 192.168.…“) → dann nur „other“
                    r: /^[A-Za-z0-9_]{1,40}$/.test(String(res || '')) ? String(res).toLowerCase() : 'other' };
-    if (det && (body.r !== 'ok' || /^again:[a-z0-9_]{1,40}$/.test(String(det)))) body.det = String(det).slice(0, 120);   // 27.11.2026: technischer Grund (startDet, schon bereinigt)
+    if (det && (body.r !== 'ok' || /^(again:[a-z0-9_]{1,40}|store:brtc)$/.test(String(det)))) body.det = String(det).slice(0, 120);   // 27.11.2026: technischer Grund (startDet, schon bereinigt)
     // G-Code-Prüfung (ab 0.24.0): nur Regelname + Anzahl („tc_heat:48“), leer = unauffällig — nie etwas aus der Datei
     if (chkP) { const c = gchkStr(await Promise.race([chkP, new Promise(z => setTimeout(() => z({ skip: 'time' }), GCHK_MS + 5000))]).catch(() => null)); if (c !== null) body.chk = c; }
     // Nebenbei, ohne Warten und ohne Fehlermeldung: Drucken darf daran nie hängen
@@ -5028,7 +5322,7 @@ async function sliceSend(inp) {
     sj[inp.job] = { ...(sj[inp.job] || {}), [inp.start ? 'sent' : 'uploaded']: now() };
     if (inp.start && (sj[inp.job].lib || sj[inp.job].plate)) libLink([].concat(sj[inp.job].lib || [], sj[inp.job].plate || []), r.started ? r.job : null, p.name);
     persist();
-    if (inp.start) startReport(sj[inp.job], p, r.started ? 'ok' : 'not_started', j.plan, via, pin._chk, r.again ? 'again:' + r.again : null);
+    if (inp.start) startReport(sj[inp.job], p, r.started ? 'ok' : 'not_started', j.plan, via, pin._chk, r.again ? 'again:' + r.again : r.store ? 'store:' + r.store : null);
     return { ok: true, pending: false, kept: null, started: r.started };
   } catch (e) {
     if (e.message === 'plate_check') return { error: 'plate_check', img: e.img || null };   // Platte nicht leer? → Oberfläche fragt nach
@@ -5427,6 +5721,10 @@ const A = {
     return { vendors: c.vendors.map(v => ({ id: v.id, name: v.name, empty_spool_g: v.empty_spool_g, n: n[v.id] || 0 })),
              materials: Object.entries(mats).sort((a, b) => b[1] - a[1]).map(([material, n]) => ({ material, n })) };
   },
+  async catalog_info() { return catInfo(); },
+  async catalog_check() { await catCheck(); return catInfo(); },
+  async catalog_update() { const got = await catUpdate(); return { ...(await catInfo()), got }; },
+  async catalog_auto(inp) { db.settings.cat_auto = !!inp.on; persist(); if (inp.on) catAuto(); return catInfo(); },
   async catalog(inp) {
     const c = await catalog();
     let items = c.items.concat(db.filaments);
@@ -5437,10 +5735,13 @@ const A = {
     if (q) { const ws = q.slice(0, 80).split(/\s+/); items = items.filter(i => { const h = (i.vendor + ' ' + i.material + ' ' + i.name).toLowerCase(); return ws.every(w => h.includes(w)); }); }
     const use = {};
     for (const s of db.spools) if (!s.archived_at && s.fm_filament_id) use[s.fm_filament_id] = (use[s.fm_filament_id] || 0) + 1;
-    items = items.map(i => ({ ...i, in_use: use[i.id] || 0 }))
+    items = items.map(i => ({ ...i, in_use: use[i.id] || 0 }));
+    if (inp.mine) items = items.filter(i => i.in_use > 0);   // „Nur, was ich habe“ (09.12.2026)
+    const nmine = items.filter(i => i.in_use > 0).length;
+    items = items
       .sort((a, b) => b.in_use - a.in_use || a.vendor.localeCompare(b.vendor) || a.material.localeCompare(b.material) || a.name.localeCompare(b.name) || (a.diameter !== 1.75) - (b.diameter !== 1.75) || (a.weight_g !== 1000) - (b.weight_g !== 1000));
     const page = Math.max(0, +inp.page || 0);
-    return { items: items.slice(page * 60, page * 60 + 60), total: items.length, page };
+    return { items: items.slice(page * 60, page * 60 + 60), total: items.length, page, nmine };
   },
   async filament_save(inp) {
     const vendor = str(inp.vendor, 100) || fail('vendor'), material = str(inp.material, 30) || fail('material'), name = str(inp.name, 120) || fail('name');
@@ -5514,7 +5815,18 @@ const A = {
     persist(); return { ok: true };
   },
   async spool_move(inp) { const s = own(inp.id); s.location = str(inp.location, 60); addLocation(s.location); return reply(s.id); },
-  async locations() { return { locations: locations().map(l => ({ id: l.id, name: l.name, n: db.spools.filter(s => !s.archived_at && s.location === l.name).length })) }; },
+  async locations() { return { locations: locations().map(l => ({ id: l.id, name: l.name, n: db.spools.filter(s => !s.archived_at && s.location === l.name).length, img: l.img || '' })) }; },
+  /** Foto je Lagerort (09.12.2026, Mockup 5): { id, b64 } (data:image/…, die Oberfläche verkleinert vorher) oder { id, remove } — liegt wie das Druckerfoto in den Daten */
+  async location_photo(inp) {
+    const l = db.locations.find(x => x.id === +inp.id) || fail('not_found');
+    if (inp.remove) delete l.img;
+    else {
+      const b = String(inp.b64 || '');
+      if (!/^data:image\/(jpeg|png|webp);base64,/.test(b) || b.length > 450e3) fail('bad_file');
+      l.img = b;
+    }
+    persist(); return { ok: true };
+  },
   async location_save(inp) {
     const name = str(inp.name, 60) || fail('name');
     if (inp.id) {
@@ -5980,6 +6292,24 @@ const A = {
   async since() { return { since: null }; },
   async mk_ask() { return { job: null }; },
   async printers(inp) { return printers(inp); },
+  /**
+   * Drucker sortieren und gruppieren (09.12.2026, Community #76 Chad: „is it possible to reorder the printers?“). ids = neue Reihenfolge
+   * (fehlende hinten dran, unbekannte ignoriert), groups = {id: Name} (leer = ohne Gruppe), own = Übersicht immer in dieser Reihenfolge
+   * (sonst wie bisher: druckende zuerst, innerhalb einer Stufe diese Reihenfolge). Gilt überall, wo Drucker aufgelistet werden.
+   */
+  async amp_porder(inp) {
+    const ids = Array.isArray(inp.ids) ? inp.ids.map(String) : [];
+    const pos = id => { const i = ids.indexOf(String(id)); return i < 0 ? 1e6 : i; };
+    db.printers = db.printers.map((p, i) => ({ p, i })).sort((a, b) => (pos(a.p.id) - pos(b.p.id)) || (a.i - b.i)).map(x => x.p);
+    const g = inp.groups && typeof inp.groups === 'object' ? inp.groups : null;
+    if (g) for (const p of db.printers) if (Object.prototype.hasOwnProperty.call(g, p.id)) {
+      const v = String(g[p.id] || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (v) p.grp = v; else delete p.grp;
+    }
+    if (inp.own !== undefined) db.settings.porder_own = !!inp.own;
+    persist(true);
+    return { ok: true, order: db.printers.map(p => p.id), own: !!db.settings.porder_own };
+  },
   async jobs(inp) { return jobsOut(inp); },
   async slot_assign(inp) { return slotAssign(inp); },
   async slot_unassign(inp) { const sl = db.slots.find(s => s.id === +inp.slot_id) || fail('not_found'); sl.spool_id = null; persist(); return { ok: true }; },
@@ -6098,7 +6428,9 @@ const A = {
       persist();
       return { ok: true };
     }
-    if (inp.cmd === 'fan' || inp.cmd === 'light' || inp.cmd === 'speed') return ctlSet(p, inp);   // Lüfter und Licht (12.11.2026), Geschwindigkeit (21.11.2026)
+    if (inp.cmd === 'fan' || inp.cmd === 'light' || inp.cmd === 'speed') return ctlSet(p, inp);
+    if (inp.cmd === 'temp') return heatSet(p, inp);   // Temperatur live (09.12.2026, nur Agent)
+    if (inp.cmd === 'skip') return xobjSkip(p, inp);   // Objekt überspringen (09.12.2026, nur Agent)   // Lüfter und Licht (12.11.2026), Geschwindigkeit (21.11.2026)
     if (inp.cmd === 'unload') { if (kindOf(p) !== 'moonraker') fail('cmd'); return u1Unload(p, inp); }   // Snapmaker U1: Filament je Kopf entladen (27.11.2026)
     if (inp.cmd === 'macro' || inp.cmd === 'out') { if (kindOf(p) !== 'moonraker') fail('cmd'); return inp.cmd === 'macro' ? mrMacro(p, inp) : mrOut(p, inp); }   // Klipper-Makros und Schaltausgänge (29.11.2026, #66)
     if (inp.cmd === 'power') { if (kindOf(p) !== 'moonraker') fail('cmd'); return mrPwrSet(p, inp); }   // Moonraker-Stromschalter (27.11.2026, #64)
@@ -6694,7 +7026,7 @@ const A = {
     let r;
     try { r = await printSend(inp, inp._progress); }
     catch (e) { if (inp.start && e.message !== 'plate_check') startReport(null, p, e.code || e.message, plan, 'file', inp._chk, startDet(e)); throw e; }
-    if (inp.start) startReport(null, p, r && r.started ? 'ok' : 'not_started', plan, 'file', inp._chk, r && r.again ? 'again:' + r.again : null);
+    if (inp.start) startReport(null, p, r && r.started ? 'ok' : 'not_started', plan, 'file', inp._chk, r && r.again ? 'again:' + r.again : r && r.store ? 'store:' + r.store : null);
     if (inp.lib && r && r.started) { libLink(inp.lib, r.job, (db.printers.find(x => x.id === inp.printer) || {}).name); persist(); }
     return r;
   },

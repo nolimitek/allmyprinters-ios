@@ -56,6 +56,8 @@ enum News {
             let id = (x["id"] as? NSNumber)?.intValue ?? 0
             if id <= 0 { continue }
             maxId = max(maxId, id)
+            // 10.12.2026: Einträge mit "ios": false (Admin: „Nicht auf dem iPhone“, z. B. wenn Pro vorkommt) meldet das iPhone nicht
+            if (x["ios"] as? Bool) == false { continue }
             let at = iso.date(from: x["at"] as? String ?? "") ?? .distantPast
             if last >= 0 && id > last && Date().timeIntervalSince(at) < 14 * 86400 { fresh.append(x) }
         }

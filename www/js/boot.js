@@ -10,6 +10,9 @@
   const S = Object.assign(base, window.AMP_I18N_X.en, window.AMP_I18N_X[lang]);
   // Eigene iOS-App (25.11.2026): Texte ohne „Android/Google“ (amp-i18n.js AMP_I18N_IOS); AMPNative setzt der iOS-Shim vor dem Laden
   let ios = false; try { ios = !!(window.AMPNative && AMPNative.platform === 'ios'); } catch (e) {}
+  // Beide Handy-Apps (10.12.2026): Texte ohne „AllMyPrinters Pro“ (amp-i18n.js AMP_I18N_APP)
+  let app = false; try { app = !!window.AMPNative; } catch (e) {}
+  if (app && window.AMP_I18N_APP) Object.assign(S, window.AMP_I18N_APP.en, window.AMP_I18N_APP[lang]);
   if (ios && window.AMP_I18N_IOS) Object.assign(S, window.AMP_I18N_IOS.en, window.AMP_I18N_IOS[lang]);
   let cur = 'EUR';
   try { cur = localStorage.getItem('amp_cur') || (lang === 'en' && /US/.test(navigator.language) ? 'USD' : 'EUR'); } catch (e) {}

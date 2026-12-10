@@ -487,6 +487,8 @@
     return { gz, info: { tris: r.nt, src_tris: n, dec, dims: dims.map(v => Math.round(v * 10) / 10), bed, virt, ...(gl.length > 1 ? { cols: gl.map(g => g.c).slice(0, 8) } : {}) } };
   }
 
+  /** G-Code-Platten einer 3MF (Metadata/plate_N.gcode), nach N aufsteigend */
+  const plateKeys = z => [...z.entries.keys()].filter(k => /^Metadata\/plate_\d+\.gcode$/i.test(k)).sort((x, y) => parseInt(x.replace(/\D+/g, ''), 10) - parseInt(y.replace(/\D+/g, ''), 10));
   window.AMPMesh = {
     async build(blob, ext) {
       let src;
@@ -508,10 +510,13 @@
     },
     /** Fertig geslicte 3MF (.gcode.3mf aus Bambu Studio/OrcaSlicer, 24.11.2026)? Nur das Inhaltsverzeichnis lesen → schnell. */
     async isSliced(blob) { const z = await zipOpen(blob); return [...z.entries.keys()].some(k => /^Metadata\/plate_\d+\.gcode$/i.test(k)); },
+    /** Pfad des G-Codes der ersten Platte in einer fertigen 3MF (z. B. „Metadata/plate_2.gcode“, wenn Bambu Studio nur Platte 2
+     *  exportiert hat) oder null (10.12.2026: Bambu-Start schickte immer plate_1.gcode). Liest nur das Inhaltsverzeichnis. */
+    async platePath(blob) { return (plateKeys(await zipOpen(blob))[0]) || null; },
     /** Text des G-Codes der ersten Platte (Metadata/plate_N.gcode) oder null, wenn keiner drin ist (dann ist es ein Modell-3MF). */
     async gcodeOf(blob) {
       const z = await zipOpen(blob);
-      const ks = [...z.entries.keys()].filter(k => /^Metadata\/plate_\d+\.gcode$/i.test(k)).sort((x, y) => parseInt(x.replace(/\D+/g, ''), 10) - parseInt(y.replace(/\D+/g, ''), 10));
+      const ks = plateKeys(z);
       if (!ks.length) return null;
       return z.entries.get(ks[0]).usize > 300 * 1048576 ? '' : ((await z.text(ks[0])) || '');
     },

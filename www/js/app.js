@@ -643,7 +643,7 @@ async function editSpool(s, preset, opts = {}) {
 
 // ── Ansicht: Katalog ───────────────────────────────────────────────────────
 const cat = { q: '', vendor: '', material: '', diameter: '', page: 0, items: [], total: 0 };
-async function viewCatalog() {
+async function viewCatalog_3ds() {
   const fc = await facets();
   view.innerHTML = `<h1>${t('spools_h')}</h1>${spoolTabs('catalog')}<p class="lead">${t('catalog_lead', { n: nf.format(fc.vendors.reduce((a, v) => a + +v.n, 0)), v: fc.vendors.length })}</p>
   <div class="bar">
@@ -663,7 +663,7 @@ async function viewCatalog() {
   $('#own').addEventListener('click', ownFilament);
   loadCat();
 }
-async function loadCat() {
+async function loadCat_3ds() {
   const d = await get('catalog', { q: cat.q, vendor: cat.vendor, material: cat.material, diameter: cat.diameter, page: cat.page }).catch(fail);
   if (!d) return;
   cat.items = cat.page ? cat.items.concat(d.items) : d.items; cat.total = d.total;
@@ -1310,7 +1310,7 @@ function drawPrinters() {
     ? ` <button type="button" class="btn sm pri" data-ob="adopt" style="margin-top:8px">${esc(t('adopt_short', { n: adN }))}</button>` : ''}</div>`;
   for (const prov of d.consent_missing || []) html += consentAsk(prov, d.consent_cc);
   const all = d.connections.flatMap(c => c.printers.map(p => ({ prov: c.provider, p })));
-  all.sort((a, b) => pRank(a.p) - pRank(b.p));   // stabil: innerhalb einer Stufe bleibt die Reihenfolge der Anschlüsse
+  all.sort(window.ampPSort ? ampPSort(d) : (a, b) => pRank(a.p) - pRank(b.p));   // stabil: innerhalb einer Stufe bleibt die Reihenfolge der Anschlüsse
   // Die Frage „Foto teilen?“ oben entfällt, wenn derselbe Druck schon als „Fertig vor …“ an seiner Karte steht
   const shown = all.filter(x => doneNow(x.p)).map(x => x.p.last.id);
   html += sinceHtml(d) + ob + (pv.ask && shown.includes(pv.ask.id) ? '' : askHtml());
@@ -1319,7 +1319,7 @@ function drawPrinters() {
   // Ein Kopf für alle Anschlüsse: Stand = ältester Abgleich, ein Knopf fragt alle ab; der Hersteller steht an der Karte
   const syncs = d.connections.map(c => c.last_sync_at).filter(Boolean).sort();
   html += `<div class="conn-bar pr-bar"><span>${t('pr_last_sync', { t: ago(syncs[0]) })}</span><span class="grow"></span>
-    <button class="btn sm" data-sync>${t('pr_refresh')}</button></div>`;
+    ${window.ampSortBtn ? ampSortBtn() : ''}<button class="btn sm" data-sync>${t('pr_refresh')}</button></div>`;
   for (const c of d.connections) {
     const pn = `<b>${esc(t('prov_' + c.provider))}:</b> `;
     // Bambu sperrt unseren Server (10.11.2026): kein „neu verbinden“, sondern sagen, was los ist, und den Weg übers Heimnetz zeigen
@@ -1332,7 +1332,8 @@ function drawPrinters() {
   }
   const fold = all.length >= 2;
   let colDirty = false;
-  for (const { prov, p } of all) {
+  for (const [gi, { prov, p }] of all.entries()) {
+    if (window.ampGrpHead) html += ampGrpHead(all, gi);
     // Pfeil an jeder Karte außer gesperrten; bereit/offline ist von sich aus zu (fm_pexp = aufgeklappt), der Rest offen (fm_pcol = zugeklappt)
     const k = prov + ':' + p.id, foldable = fold && pRank(p) < 3, ck = pColKey(prov, p);
     for (const x of pcol) if (x.startsWith(k + '#') && x !== ck) { pcol.delete(x); colDirty = true; }   // anderer Anlass → wieder offen
@@ -3075,10 +3076,10 @@ async function viewPrint() {
       <label class="fld"><span>${S.psd_supports}</span><select class="in" name="supports" id="psup"><option value="project" hidden>${S.psd_sup_project}</option><option value="off">${S.psd_sup_off}</option><option value="on">${S.psd_sup_on}</option></select></label>
     </div>
     ${xPanel()}
-    <div class="plevel" id="plevel" hidden><label class="chk row"><input type="checkbox" id="plevelchk"> <span>${S.psd_level}</span></label><input type="hidden" name="level" id="plevelval" value=""><p class="hint" id="plevelnote" hidden></p></div><div class="amp-cal-w" id="pcal" hidden></div>
+    <section class="amp-pre" id="ppre">${ampPreHead()}<div class="amp-opts"><div class="plevel" id="plevel" hidden>${ampOptTile('level', '<input type="checkbox" class="amp-sw" id="plevelchk">')}</div><div class="amp-cal-w" id="pcal" hidden></div></div><input type="hidden" name="level" id="plevelval" value=""><p class="hint" id="plevelnote" hidden></p></section>
     <datalist id="pqprojl">${(d.pq_projects || []).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
     <label class="fld pqmulti" id="pqmultiw" hidden><span>${esc(S.pq_add_proj)}</span><input class="in" id="pqproj2" list="pqprojl" maxlength="80"></label>
-    <div style="margin-top:16px"><button type="button" class="btn pri" id="pslice">${S.psd_slice_btn}</button></div><div class="status" id="pstatus" hidden></div><div class="pmap" id="pmap" hidden></div></section>
+    <div class="amp-slrow"><button type="button" class="btn pri" id="pslice">${S.psd_slice_btn}</button><span class="amp-pre-sum" id="ppresum"></span></div><div class="status" id="pstatus" hidden></div><div class="pmap" id="pmap" hidden></div></section>
   </form>
   <section class="step" id="pprev" hidden><div class="step-h"><b>4</b>${S.psd_preview}</div>
     <div class="viewer" id="pviewer"><div class="gl"><canvas></canvas><div class="zoom"><button type="button" data-z="1.25" aria-label="+">+</button><button type="button" data-z="0.8" aria-label="−">−</button></div></div>
@@ -3090,7 +3091,7 @@ async function viewPrint() {
       <div class="kpi"><span>${S.psd_cost}</span><b id="pcost">–</b></div><div class="kpi"><span>${S.psd_layers}</span><b id="players">–</b></div></div>
     <ul class="notes" id="pnotes"></ul></section>
   <section class="step" id="psend" hidden><div class="step-h"><b>5</b>${S.psd_send}</div>
-    <label class="chk"><input type="checkbox" id="pconfirm"> <span id="pconfirmtxt"></span></label><p class="hint">${S.psd_send_note}</p>
+    <label class="chk amp-confirm"><span class="amp-opt-ic">${ampOptSvg('plate')}</span><span class="amp-opt-t"><b>${esc(t('amp_confirm_h'))}</b><small id="pconfirmtxt"></small></span><input type="checkbox" class="amp-cfchk" id="pconfirm"></label><p class="hint amp-sendnote">${S.psd_send_note}</p>
     <div class="pkeep" id="pkeepw"><label class="chk"><input type="checkbox" id="pkeep" checked> <span>${esc(S.pf_keep)}</span></label>
       <p class="hint">${esc(t('pf_keep_note', { n: d.files_limit, s: d.files_sup }))}</p></div>
     <div class="pqadd" id="pqaddw"><label class="fld"><span>${esc(S.pq_add_proj)}</span><input class="in" id="pqproj" list="pqprojl" maxlength="80"></label></div>
@@ -3209,7 +3210,7 @@ async function viewPrint() {
     $('#pnote').hidden = !note; $('#pnote').textContent = note;
     renderProfile(false);
     renderMulti();
-    renderLevel(); if (window.ampRenderCal) ampRenderCal(printer());
+    renderLevel(); if (window.ampRenderCal) ampRenderCal(printer()); if (window.ampPreWire) ampPreWire($('#ppre'), $('#ppresum'));
     renderStls(); renderX();   // Fach je STL und Profilgrenzen hängen am Drucker
   }
   // Bett nivellieren: je Weg anders (ps_level_info in print_slice_lib.php) — die Wahl merkt sich der Browser je Drucker
@@ -4846,7 +4847,7 @@ function bindIO() {
 }
 
 // ── Ansicht: Lagerorte (Spulen per Ziehen verschieben) ─────────────────────
-async function viewLocations() {
+async function viewLocations_3ds() {
   await loadSpools();
   const locs = (await get('locations')).locations;
   const spoolsAt = n => st.spools.filter(s => !s.archived && (s.location || '') === n).sort(bySlot);
@@ -5625,6 +5626,9 @@ async function ampCloudPick(id, devices) {
 // Dateityp und lässt NUR diese zu; Endungen ohne bekannten Typ fallen weg. STL/3MF/G-Code haben meist keinen, ZIP schon → in der Bibliothek
 // war alles außer ZIP ausgegraut. Darum dort zusätzlich „jede Datei“; was nicht passt, meldet die App nach dem Wählen (lib_e_type/psd_err_type).
 const ampIDev = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || !!(window.AMPNative && AMPNative.platform === 'ios');
+/** Eigene iOS-App (auch im Agent-Modus, AMPNative vom iOS-Shim). 10.12.2026 (nach Apples Prüfung 3.2(f), User: „pass auf wegen der
+ *  iOS-App“): dort nie „Pro“, Abo oder Kauf — gesperrte Agent-Funktionen heißen neutral „nicht freigeschaltet“ (agent-i18n.js IOS). */
+const ampIOSApp = () => { try { return !!(window.AMPNative && AMPNative.platform === 'ios'); } catch (e) { return false; } };
 if (ampIDev) {
   document.addEventListener('click', e => {
     const i = e.target;
@@ -5879,20 +5883,22 @@ async function viewGcode() {
     const can = p && (relax || ((p.online || wake(p)) && !p.busy)) && !pr.busy && !pr.err;
     // Bett vor dem Druck nivellieren (17.11.2026, Wunsch YvonneOliver Community #39): Anycubic LAN, seit 21.11.2026 auch Elegoo CC2 (p.lvl),
     // Wahl je Drucker wie in der Druckansicht (psd_level_<key>)
+    let preH = '';   // Kacheln „Vor dem Druck“ (09.12.2026)
     if (p && (p.lvl || (p.agent && p.agent.backend === 'anycubic'))) {
       let on = true; try { const sv = localStorage.getItem('psd_level_moonraker:' + p.id); if (sv !== null) on = sv === '1'; } catch (e) { /* privates Fenster */ }
-      h += `<label class="chk row amp-lvl"><input type="checkbox" id="plvl"${on ? ' checked' : ''}> ${esc(t('psd_level'))}</label>`;
+      preH += ampOptTile('level', `<input type="checkbox" class="amp-sw" id="plvl"${on ? ' checked' : ''}>`);
     }
-    if (p && p.cal) h += ampCalHtml(p.cal, 'moonraker:' + p.id, false);
+    if (p && p.cal) preH += ampCalHtml(p.cal, 'moonraker:' + p.id, false);
+    if (preH) h += `<section class="amp-pre" id="ppre">${ampPreHead()}<div class="amp-opts">${preH}</div><p class="amp-pre-sum"></p></section>`;
     // Flashforge noch in der Testphase (22.11.2026, User: „Hinweis …, dass es eben noch in Testung ist und dass Fehler passieren können“);
     // Creator 5 / 5 Pro seit 0.19.5 ohne (am echten C5 Pro bestätigt, #30/#31) — wie backend ffBeta
     if (p && p.agent && p.agent.backend === 'flashforge' && !/creator\s*5/i.test(p.model || '')) h += `<div class="note amp-beta">${esc(t('amp_ff_beta'))}</div>`;
     // Bambu: Entwicklermodus aus / kein USB-Stick schon vor dem Senden sagen (29.11.2026) — nur Hinweis, gesperrt wird nicht
     if (p && p.amp_devmode === false && p.agent && p.agent.backend === 'bambu') h += `<div class="note warn-note amp-bbn">${esc(t('amp_bb_devmode'))}</div>`;
     if (p && p.amp_nosd) h += `<div class="note warn-note amp-bbn">${esc(t('amp_bb_nosd'))}</div>`;
-    if (AMP.agent && AMP.remote) h += ampSchHtml() + ampQHtml();   // „Später starten“ (Pro „sched“) + „In die Warteschlange“ (Pro „queue“), 07.12.2026
-    h += `<div id="pprog"></div><div class="amp-acts"><button type="button" class="btn pri" id="pgo"${can ? '' : ' disabled'}>${esc(t('amp_start_btn'))}</button>
-        <button type="button" class="btn" id="pup"${can ? '' : ' disabled'}>${esc(t('amp_upload_only'))}</button></div></section>`;
+    // „Wann drucken?“ (09.12.2026): Sofort / Später (Pro „sched“) / Warteschlange (Pro „queue“) / Nur hochladen — ein Knopf je Wahl
+    h += `<div class="amp-gcsend">${ampWhenHtml(!!(AMP.agent && AMP.remote), true)}<div id="pprog"></div><div class="amp-acts"><button type="button" class="btn pri" id="pgo"${can ? '' : ' disabled'}>${esc(t('amp_start_btn'))}</button>
+        <button type="button" class="btn" id="pup"${can ? '' : ' disabled'}>${esc(t('amp_upload_only'))}</button><span class="amp-sendinf"><small class="amp-wnow">${esc(t('amp_send_pause'))}</small></span></div></div></section>`;
   }
   view.innerHTML = h + models;
   $('#pother').onclick = pickFile;
@@ -5937,6 +5943,8 @@ async function viewGcode() {
   if (up) up.onclick = () => send(false);
   if (AMP.agent && AMP.remote) ampSchWire(md, () => send(true));
   if (AMP.agent && AMP.remote) ampQWire(md, ps, () => send(true));
+  ampWhenWire(view.querySelector('.amp-gcsend'));
+  ampPreWire($('#ppre'));
   // Häkchen gewechselt und ein Drucker ist belegt/aus → neu zeichnen (wählbar ja/nein, Knopf frei ja/nein)
   if (AMP.agent && AMP.remote && ps.some(x => x.busy || (!x.online && !(x.pwr && x.pwr.wake)))) {
     const m0 = !!(pr.sch || pr.q); let reT = 0;
@@ -6013,6 +6021,7 @@ async function viewSettings(group) {
         <p class="hint">${esc(t('amp_slc_howto'))} <a href="https://allmyprinters.com/${['de', 'en', 'fr', 'es', 'it', 'nl'].includes(LANG) ? LANG : 'en'}/slicer/install/" target="_blank" rel="noopener">allmyprinters.com/slicer/install</a></p>
       </div></section>
     ${AMP.agent && AMP.remote ? '<section class="card amp-card amp-oct" id="soct"></section>' : ''}
+    ${AMP.agent && AMP.remote ? '<section class="card amp-card amp-oct amp-mcp" id="smcp"></section>' : ''}
     <section class="card amp-card amp-costs"><h2>${esc(t('cost_h'))}</h2><p class="hint">${esc(t('cost_lead'))}</p><div id="scosts"></div></section>`],
     ['spools', `
     <section class="card amp-card amp-lowset"><h2>${esc(t('amp_low_h'))}</h2><p class="hint">${esc(t('amp_low_p'))}</p><div id="slow"></div></section>
@@ -6028,7 +6037,7 @@ async function viewSettings(group) {
     ${AMP.remote ? '<section class="card amp-card amp-remote" id="sremote"></section>' : ''}
     ${AMP.agent && AMP.remote ? '<section class="card amp-card amp-pw" id="spw"></section>' : ''}
     ${AMP.agent && AMP.remote ? '<section class="card amp-card amp-ha" id="sha"></section>' : ''}
-    ${AMP.agent && AMP.remote ? '<section class="card amp-card amp-plan" id="splan"></section>' : ''}`],
+    ${AMP.agent && AMP.remote && !ampIOSApp() ? '<section class="card amp-card amp-plan" id="splan"></section>' : ''}`],
     ['data', `
     <section class="card amp-card amp-libloc"><h2>${esc(t('amp_lib_loc_h'))}</h2><div id="slibloc"></div></section>
     <section class="card amp-card"><h2>${esc(t('amp_backup_h'))}</h2><p class="hint">${esc(t('amp_backup_p'))}</p>
@@ -6045,6 +6054,7 @@ async function viewSettings(group) {
   if (AMP.agent && AMP.remote) ampPwDraw();
   if (AMP.agent && AMP.remote) ampHaDraw();
   if (AMP.agent && AMP.remote) ampOctDraw();
+  if (AMP.agent && AMP.remote) ampMcpDraw();
   if (AMP.agent && AMP.remote) ampNtcDraw();
   if (AMP.agent && AMP.remote) ampPlanDraw();
   ampNotifDraw();
@@ -6346,7 +6356,8 @@ async function ampNewsLoad(force) {
   const r = await fetch(AMP_NEWS_URL() + '?t=' + Math.floor(Date.now() / 60000), { cache: 'no-store' });
   if (!r.ok) throw new Error('http_' + r.status);
   const d = await r.json();
-  ampNews = { items: Array.isArray(d.items) ? d.items.filter(x => x && +x.id > 0) : [], at: Date.now() };
+  // "ios": false (Admin: „Nicht auf dem iPhone“, 10.12.2026) → in der iOS-App nicht zeigen
+  ampNews = { items: Array.isArray(d.items) ? d.items.filter(x => x && +x.id > 0 && !(x.ios === false && ampIOSApp())) : [], at: Date.now() };
   return ampNews.items;
 }
 const ampNewsSeen = () => { try { return +localStorage.getItem('amp_news_seen') || 0; } catch (e) { return 0; } };
@@ -6365,7 +6376,7 @@ async function viewNews() {
       <p class="hint">${esc(new Date(x.at).toLocaleDateString(LANG, { dateStyle: 'long' }))}</p><h2>${esc(tx(x.t))}</h2><p class="amp-news-b">${esc(tx(x.b))}</p>
       ${/^https:\/\/[^\s"<>]+$/.test(x.u || '') ? `<p><a class="btn sm" href="${esc(x.u)}" target="_blank" rel="noopener">${esc(t('amp_news_more'))}</a></p>` : ''}</article>`).join('')
     : `<p class="hint">${esc(t('amp_news_empty'))}</p>`)
-    + `<p class="hint amp-news-rel"><a href="https://allmyprinters.com/${LANG}/releases/" target="_blank" rel="noopener">${esc(t('amp_rel_link'))}</a></p>`   // Versionen auf allmyprinters.com (15.11.2026)
+    + (ampIOSApp() ? '' : `<p class="hint amp-news-rel"><a href="https://allmyprinters.com/${LANG}/releases/" target="_blank" rel="noopener">${esc(t('amp_rel_link'))}</a></p>`)   // Versionen auf allmyprinters.com (15.11.2026); iPhone nicht (Versionshinweise nennen Pro, 10.12.2026)
     + (window.AMPNative ? `<p class="hint amp-news-set"><a href="#settings/alerts">${esc(t('amp_news_set'))}</a></p>` : '');
   // Passender Moment für die Android-Erlaubnis: wer hier liest, will Neues vermutlich auch gemeldet bekommen
   if (window.AMPNative) AMP.native('news', { op: 'state' }).then(st => {
@@ -6439,7 +6450,7 @@ async function ampPwDraw() {
   let s;
   try { s = await AMP.remote('auth_status'); } catch (e) { box.hidden = true; return; }
   if (s.ingress) { box.hidden = true; return; }
-  const forgot = s.win ? t('amp_pw_forgot_win', { f: s.file }) : t('amp_pw_forgot_docker');
+  const forgot = s.win ? t('amp_pw_forgot_win', { f: s.file }) : s.mac ? t('amp_pw_forgot_mac', { f: s.file }) : t('amp_pw_forgot_docker');   // Mac-Agent 09.12.2026
   box.innerHTML = `<h2>${esc(t('amp_pw_h'))}</h2><p class="hint">${esc(t('amp_pw_p'))}</p>` + (s.env
     ? `<div class="note">${esc(t('amp_pw_env'))}</div>`
     : `<p><b>${esc(t(s.set ? 'amp_pw_on' : 'amp_pw_off'))}</b></p>
@@ -6467,7 +6478,7 @@ async function ampHaDraw() {
   let s;
   try { s = await AMP.remote('ha_status'); } catch (e) { box.hidden = true; return; }
   if (!(await ampFeat('ha'))) { box.innerHTML = `<h2>${esc(t('amp_ha_h'))}</h2><p class="hint">${esc(t('amp_ha_p'))}</p>${ampProNote('ha')}`; return; }   // gehört zu Pro
-  const local = !window.AMP_BASE && !AMP.viaRemote && /^https?:$/.test(location.protocol);
+  const local = !window.AMP_BASE && !AMP.viaRemote && /^https?:$/.test(location.protocol) && location.pathname.startsWith('/www');   // nicht unter HA-Ingress
   const addr = local ? `http://${location.hostname}:${s.port}` : '';
   box.innerHTML = `<h2>${esc(t('amp_ha_h'))}</h2><p class="hint">${esc(t('amp_ha_p'))}</p>
       ${s.app ? `<div class="note">${esc(t('amp_ha_app'))}</div>` : ''}
@@ -6498,7 +6509,7 @@ async function ampOctDraw() {
   try { s = await AMP.remote('octo_status'); } catch (e) { box.hidden = true; return; }
   const head = `<h2>${esc(t('amp_oct_h'))}</h2><p class="hint">${esc(t('amp_oct_p'))}</p>`;
   if (!(await ampFeat('slicer'))) { box.innerHTML = head + ampProNote('slicer'); return; }   // gehört zu Pro
-  const local = !window.AMP_BASE && !AMP.viaRemote && /^https?:$/.test(location.protocol);
+  const local = !window.AMP_BASE && !AMP.viaRemote && /^https?:$/.test(location.protocol) && location.pathname.startsWith('/www');   // nicht unter HA-Ingress
   const row = (v, extra = '') => `<span class="amp-pf-row"><input class="in amp-ha-key" readonly value="${esc(v)}" spellcheck="false"><button type="button" class="btn sm" data-cp>${esc(t('amp_ha_copy'))}</button>${extra}</span>`;
   const ex = `http://${(s.ips || [])[0] || '192.168.1.20'}:${s.port}`;
   box.innerHTML = head
@@ -6523,10 +6534,70 @@ async function ampOctDraw() {
   }; });
 }
 
-// ── Weitere Benachrichtigungswege (07.12.2026, Pro „notify“, nur Agent): Discord, Telegram, ntfy, E-Mail, Webhook ──
+// ── KI-Assistent (08.12.2026, Pro „mcp“, nur Agent): Claude, ChatGPT & Co. über MCP (agent/src/mcp.js) ─────────────────────
+// Im Heimnetz: Adresse /mcp + Schlüssel (Claude Code, Claude Desktop über mcp-remote, LM Studio …). Von unterwegs: Connector-Adresse
+// https://allmyprinters.com/mcp, Anmeldung mit einem Code von hier (gilt 15 Min., bekommt die Rechte, die gerade eingestellt sind).
+// Ältere Agenten kennen mcp_* nicht → keine Karte.
+let ampMcpCode = null;   // { code, exp } zuletzt erzeugter Verbindungscode
+async function ampMcpDraw() {
+  const box = $('#smcp'); if (!box) return;
+  let s;
+  try { s = await AMP.remote('mcp_status'); } catch (e) { box.hidden = true; return; }
+  const head = `<h2>${esc(t('amp_mcp_h'))}</h2><p class="hint">${esc(t('amp_mcp_p'))}</p>`;
+  if (!s.on || !(await ampFeat('mcp'))) { box.innerHTML = head + ampProNote('mcp'); return; }
+  const local = !window.AMP_BASE && !AMP.viaRemote && /^https?:$/.test(location.protocol) && location.pathname.startsWith('/www');   // nicht unter HA-Ingress
+  const base = local ? location.protocol + '//' + location.host : `http://${(s.ips || [])[0] || '192.168.1.20'}:${s.port}`;
+  const url = base + '/mcp';
+  const row = (v, extra = '') => `<span class="amp-pf-row"><input class="in amp-ha-key" readonly value="${esc(v)}" spellcheck="false"><button type="button" class="btn sm" data-cp>${esc(t('amp_ha_copy'))}</button>${extra}</span>`;
+  const when = ms => ms ? new Date(ms).toLocaleString(LANG, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...HC }) : '–';
+  const code = ampMcpCode && ampMcpCode.exp > Date.now() ? ampMcpCode : null;
+  const cmd = `claude mcp add --transport http allmyprinters ${url} --header "Authorization: Bearer ${s.token}"`;
+  const desk = JSON.stringify({ mcpServers: { allmyprinters: { command: 'npx', args: ['-y', 'mcp-remote', url, '--allow-http', '--header', 'Authorization:Bearer ' + s.token] } } }, null, 2);
+  box.innerHTML = head
+    + `<label class="chk row"><input type="checkbox" id="smcpprint"${s.scope === 'print' ? ' checked' : ''}> <span>${esc(t('amp_mcp_print'))}</span></label><p class="hint">${esc(t('amp_mcp_print_p'))}</p>`
+    + `<label class="chk row"><input type="checkbox" id="smcpcam"${s.cam ? ' checked' : ''}> <span>${esc(t('amp_mcp_cam'))}</span></label>`
+    + `<h3>${esc(t('amp_mcp_remote_h'))}</h3><p class="hint">${esc(t('amp_mcp_remote_p'))}</p>`
+    + `<label class="fld"><span>${esc(t('amp_mcp_url'))}</span>${row('https://allmyprinters.com/mcp')}</label>`
+    + (code ? `<p class="note amp-mcp-code"><b>${esc(code.code)}</b> · ${esc(t('amp_mcp_code_exp', { t: when(code.exp) }))}</p>` : '')
+    + `<div class="amp-acts"><button type="button" class="btn" id="smcplink">${esc(t('amp_mcp_link'))}</button></div><p class="hint">${esc(t('amp_mcp_link_p'))}</p>`
+    + (s.grants.length ? `<h3>${esc(t('amp_mcp_grants'))}</h3><ul class="amp-mcp-list">${s.grants.map(g => `<li><span><b>${esc(g.name)}</b> · ${esc(t(g.scope === 'print' ? 'amp_mcp_scope_print' : 'amp_mcp_scope_safe'))}<br><span class="hint">${esc(t('amp_mcp_last', { d: when(g.last) }))}</span></span><button type="button" class="btn sm ghost" data-rev="${esc(g.id)}" data-n="${esc(g.name)}">${esc(t('amp_mcp_revoke'))}</button></li>`).join('')}</ul>` : '')
+    + `<h3>${esc(t('amp_mcp_local_h'))}</h3>`
+    + `<label class="fld"><span>${esc(t('amp_mcp_addr'))}</span>${row(url)}</label>`
+    + `<label class="fld"><span>${esc(t('amp_mcp_key'))}</span>${row(s.token, `<button type="button" class="btn sm ghost" id="smcpnew">${esc(t('amp_mcp_new'))}</button>`)}</label>`
+    + `<details class="amp-oct-how"><summary>${esc(t('amp_mcp_how_h'))}</summary><p class="hint">${esc(t('amp_mcp_how_code'))}</p>${row(cmd)}`
+    + `<p class="hint">${esc(t('amp_mcp_how_desktop'))}</p><textarea class="in amp-mcp-json" readonly rows="9" spellcheck="false">${esc(desk)}</textarea>`
+    + `<p class="hint">${esc(t('amp_mcp_how_other'))}</p></details>`
+    + `<p class="hint">${esc(t('amp_mcp_privacy'))}</p>`
+    + `<details class="amp-oct-how"><summary>${esc(t('amp_mcp_log_h'))}</summary>${s.log.length ? `<ul class="amp-mcp-log">${s.log.map(l => `<li>${esc(when(l.t))} · <b>${esc(l.tool)}</b> · ${esc(l.via === 'local' ? t('amp_mcp_via_local') : String(l.via).replace(/^remote:/, ''))}${l.ok ? '' : ` · <span class="err-t">${esc(l.e || '!')}</span>`}</li>`).join('')}</ul>` : `<p class="hint">${esc(t('amp_mcp_log_none'))}</p>`}</details>`;
+  box.querySelectorAll('input[readonly], textarea[readonly]').forEach(i => { i.onfocus = () => i.select(); });
+  box.querySelectorAll('[data-cp]').forEach(b => { b.onclick = async ev => {
+    ev.preventDefault();
+    const i = b.parentElement.querySelector('input');
+    try { await navigator.clipboard.writeText(i.value); } catch (e) { i.focus(); i.select(); try { document.execCommand('copy'); } catch (e2) {} }
+    toast(t('amp_oct_copied'));
+  }; });
+  const set = async b => { try { await AMP.remote('mcp_set', b); } catch (e) { fail(e); } ampMcpDraw(); };
+  $('#smcpprint').onchange = ev => set({ scope: ev.target.checked ? 'print' : 'safe' });
+  $('#smcpcam').onchange = ev => set({ cam: ev.target.checked });
+  $('#smcpnew').onclick = async ev => { ev.preventDefault(); if (!confirm(t('amp_mcp_new_q'))) return; try { await AMP.remote('mcp_new'); } catch (e) { fail(e); } ampMcpDraw(); };
+  $('#smcplink').onclick = async ev => {
+    ev.preventDefault();
+    try { const r = await AMP.remote('mcp_link', { scope: s.scope }); ampMcpCode = { code: r.code, exp: r.code_exp }; }
+    catch (e) { const m = String((e && e.message) || e); if (m === 'remote_off') { toast(t('amp_mcp_remote_off')); return; } if (/plan/.test(m)) { ampProHint('mcp'); return; } fail(e); return; }
+    ampMcpDraw();
+  };
+  box.querySelectorAll('[data-rev]').forEach(b => { b.onclick = async ev => {
+    ev.preventDefault();
+    if (!confirm(t('amp_mcp_revoke_q', { n: b.dataset.n }))) return;
+    try { await AMP.remote('mcp_revoke', { id: b.dataset.rev }); } catch (e) { fail(e); }
+    ampMcpDraw();
+  }; });
+}
+
+// ── Weitere Benachrichtigungswege (07.12.2026, Pro „notify“, nur Agent): Discord, Telegram, ntfy, Pushover (09.12.2026, #82), E-Mail, Webhook ──
 // Der Agent schickt dieselben Ereignisse wie ans Handy direkt an die eingerichteten Wege (agent/src/notify.js), nicht über allmyprinters.com.
-const AMP_NTC_T = { discord: 'Discord', telegram: 'Telegram', ntfy: 'ntfy', email: '', webhook: 'Webhook' };
-const AMP_NTC_E = ['bad_discord', 'bad_tg_token', 'bad_tg_chat', 'bad_url', 'bad_topic', 'bad_host', 'bad_from', 'bad_to', 'too_many'];
+const AMP_NTC_T = { discord: 'Discord', telegram: 'Telegram', ntfy: 'ntfy', pushover: 'Pushover', email: '', webhook: 'Webhook' };
+const AMP_NTC_E = ['bad_discord', 'bad_tg_token', 'bad_tg_chat', 'bad_url', 'bad_topic', 'bad_host', 'bad_from', 'bad_to', 'bad_po_user', 'bad_po_token', 'bad_po_device', 'too_many'];
 const ampNtcType = k => k === 'email' ? t('amp_ntc_t_email') : AMP_NTC_T[k] || k;
 const ampNtcErr = e => { const m = String((e && e.message) || e || ''); return AMP_NTC_E.includes(m) ? t('amp_ntc_e_' + m) : t('amp_ntc_e_other', { e: m || '?' }); };
 const ampNtcWhen = ms => new Date(ms).toLocaleString(LANG, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...HC });
@@ -6564,6 +6635,8 @@ function ampNtcForm(s, c) {
     + `<label class="fld"><span>${esc(t('amp_ntc_tg_chat'))}</span><span class="amp-pf-row"><input class="in" id="ntcf_chat" value="${esc(f.chat || '')}" autocomplete="off" spellcheck="false"><button type="button" class="btn sm" id="ntctg">${esc(t('amp_ntc_tg_find'))}</button></span></label><div id="ntctgl"></div>`;
   if (k === 'ntfy') x = fld('ntcf_server', 'amp_ntc_nt_server', f.server || 'https://ntfy.sh', ' inputmode="url"') + fld('ntcf_topic', 'amp_ntc_nt_topic', f.topic || 'amp-' + Math.random().toString(36).slice(2, 12))
     + sec('ntcf_token', 'amp_ntc_nt_token', f.token) + `<p class="hint">${esc(t('amp_ntc_nt_how'))}</p>`;
+  if (k === 'pushover') x = `<p class="hint">${esc(t('amp_ntc_po_how'))}</p>` + fld('ntcf_user', 'amp_ntc_po_user', f.user, ' maxlength="30"') + sec('ntcf_token', 'amp_ntc_po_token', f.token)
+    + fld('ntcf_device', 'amp_ntc_po_device', f.device, ' maxlength="120"');
   if (k === 'email') x = `<p class="hint">${esc(t('amp_ntc_em_how'))}</p><div class="amp-ntc-2">` + fld('ntcf_host', 'amp_ntc_em_host', f.host, ' placeholder="smtp.example.com"')
     + `<label class="fld"><span>${esc(t('amp_ntc_em_sec'))}</span><select class="in" id="ntcf_sec">${['ssl', 'starttls', 'none'].map(v => `<option value="${v}"${(f.sec || 'starttls') === v ? ' selected' : ''}>${esc(t('amp_ntc_sec_' + v))}</option>`).join('')}</select></label>`
     + fld('ntcf_port', 'amp_ntc_em_port', f.port || '', ' inputmode="numeric" placeholder="587"') + `</div><div class="amp-ntc-2">` + fld('ntcf_user', 'amp_ntc_em_user', f.user) + sec('ntcf_pass', 'amp_ntc_em_pass', f.pass) + `</div>`
@@ -6584,7 +6657,7 @@ function ampNtcWire(s) {
   const c = ampNtcEdit, v = id => { const el = $('#' + id); return el ? el.value : undefined; };
   const read = () => {
     const cfg = {};
-    for (const k of ['url', 'token', 'chat', 'server', 'topic', 'host', 'port', 'sec', 'user', 'pass', 'from', 'to', 'secret']) { const x = v('ntcf_' + k); if (x !== undefined) cfg[k] = x; }
+    for (const k of ['url', 'token', 'chat', 'server', 'topic', 'host', 'port', 'sec', 'user', 'pass', 'from', 'to', 'secret', 'device']) { const x = v('ntcf_' + k); if (x !== undefined) cfg[k] = x; }
     return { id: c.id, type: c.type, name: v('ntcf_name'), lang: v('ntcf_lang'), on: $('#ntcf_on').checked, img: $('#ntcf_img').checked,
       ev: [...document.querySelectorAll('[data-ntcev]')].filter(i => i.checked).map(i => i.dataset.ntcev), cfg };
   };
@@ -6623,8 +6696,90 @@ function ampDlgSrc() {
     ...(cv && cv.checked ? { vib: true } : {}), ...(cf && cf.checked ? { flow: true } : {}), ...(ctl && ctl.checked ? { tl: true } : {}) };
 }
 /** Block über den Knöpfen im Druckdialog */
-function ampSchHtml() {
-  return `<div class="amp-sch" id="psch"><label class="chk row"><input type="checkbox" id="pschon"${pr.sch ? ' checked' : ''}> <span>${esc(t('amp_sch_later'))}</span></label><div class="amp-sch-b" id="pschb" hidden></div></div>`;
+// ── Kacheln „Vor dem Druck“ und „Wann drucken?“ (09.12.2026, User: „die Auswahl schöner machen“, Mockups 7 + 8) ─────────────────
+// Aus den Häkchen werden Kacheln: „Vor dem Druck“ mit Schalter je Schritt, „Wann drucken?“ als Auswahl (Sofort / Später / Warteschlange /
+// Nur hochladen). Die Eingabefelder behalten ihre IDs (#plvl, #plevelchk, #pcal_*, #pschon, #pqon) — Merken je Drucker, Formularfelder,
+// Planen und Warteschlange laufen unverändert über dieselben change-Ereignisse.
+const AMP_OPT_IC = {
+  level: '<path d="M3 17h18"/><path d="M6 17l3-6 3 3 3-5 3 8"/>',
+  vib: '<path d="M2 12h3l2-6 3 12 3-9 2 6 2-3h5"/>',
+  flow: '<path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/><path d="M9.5 14.5a2.5 2.5 0 0 0 2.5 2.5"/>',
+  tl: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>',
+  now: '<path d="M7 5v14l12-7z"/>',
+  sched: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  queue: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M5 20h14"/>',
+  plate: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 7V5M17 7V5"/>',
+};
+const ampOptSvg = (k, z = 22) => `<svg viewBox="0 0 24 24" width="${z}" height="${z}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${AMP_OPT_IC[k]}</svg>`;
+const AMP_CLOCK = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+/** Kachel „Vor dem Druck“ (k = level/vib/flow/tl); input = das Häkchen, als Schalter (class amp-sw) */
+function ampOptTile(k, input) {
+  return `<label class="amp-opt" data-opt="${k}"><span class="amp-opt-h"><span class="amp-opt-ic">${ampOptSvg(k)}</span>${input}</span>
+    <span class="amp-opt-t"><b>${esc(t('amp_pre_' + k + '_t'))}</b><small>${esc(t('amp_pre_' + k + '_s'))}</small></span>
+    <span class="amp-opt-tm">${AMP_CLOCK}${esc(t(k === 'tl' ? 'amp_pre_nowait' : 'amp_pre_min'))}</span></label>`;
+}
+const ampPreHead = () => `<div class="amp-pre-hd"><h3>${esc(t('amp_pre_h'))}</h3><p class="hint">${esc(t('amp_pre_p'))}</p></div>`;
+/** Zusammenfassung „n Schritte vor dem Druck …“ und Abschnitt ausblenden, wenn der Drucker nichts davon kann. Beobachtet die Kacheln,
+ *  weil die Druckansicht (app.js renderLevel, ampRenderCal) sie je Drucker ein-/ausblendet und neu füllt. */
+function ampPreWire(root, sumEl) {
+  if (!root) return;
+  const box = root.querySelector('.amp-opts');
+  const upd = () => {
+    // nur „hidden“ UNTERHALB des Abschnitts zählt — sonst bliebe er nach dem ersten Ausblenden (noch kein Drucker gewählt) für immer zu (e2e 09.12.)
+    const shown = i => { for (let e = i; e && e !== root; e = e.parentElement) if (e.hidden) return false; return true; };
+    const vis = [...root.querySelectorAll('.amp-opt input[type=checkbox]')].filter(shown);
+    root.hidden = !vis.length;
+    const n = vis.filter(i => i.checked && i.closest('.amp-opt').dataset.opt !== 'tl').length;
+    const el = sumEl || root.querySelector('.amp-pre-sum');
+    if (el) el.innerHTML = vis.length ? AMP_CLOCK + esc(t(n === 0 ? 'amp_pre_sum0' : n === 1 ? 'amp_pre_sum1' : 'amp_pre_sumn', { n })) : '';
+  };
+  if (!root.dataset.pre) { root.dataset.pre = '1'; root.addEventListener('change', upd); }
+  if (box && window.MutationObserver) {
+    if (root._ampMo) root._ampMo.disconnect();
+    root._ampMo = new MutationObserver(upd);
+    root._ampMo.observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'disabled'] });
+  }
+  upd();
+}
+window.ampPreWire = ampPreWire;
+/** Kachel „Wann drucken?“: Sofort/Nur hochladen sind Knöpfe, Später/Warteschlange tragen ihr Häkchen (#pschon/#pqon) als Auswahlpunkt */
+function ampWhenTile(k, input = '') {
+  const inner = `<span class="amp-opt-ic">${ampOptSvg(k)}</span><span class="amp-opt-t"><b>${esc(t('amp_when_' + k + '_t'))}</b><small>${esc(t('amp_when_' + k + '_s'))}</small></span>`;
+  return input ? `<label class="amp-wt" data-wk="${k}">${inner}${input}</label>`
+    : `<button type="button" class="amp-wt" data-wk="${k}" aria-pressed="false">${inner}<span class="amp-rad" aria-hidden="true"></span></button>`;
+}
+function ampSchHtml() { return ampWhenTile('sched', `<input type="checkbox" class="amp-rad" id="pschon"${pr.sch ? ' checked' : ''}>`); }
+function ampQHtml() { return ampWhenTile('queue', `<input type="checkbox" class="amp-rad" id="pqon"${pr.q ? ' checked' : ''}>`); }
+/** remote: Agent mit Fernsteuerung (Später/Warteschlange), up: es gibt „Nur hochladen“. Nur „Sofort“ übrig → keine Auswahl. */
+function ampWhenHtml(remote, up) {
+  const ks = [ampWhenTile('now'), ...(remote ? [ampSchHtml(), ampQHtml()] : []), ...(up ? [ampWhenTile('upload')] : [])];
+  if (ks.length < 2) return '';
+  return `<div class="amp-when"><p class="amp-wl">${esc(t('amp_when_h'))}</p><div class="amp-wts amp-wts${ks.length}">${ks.join('')}</div>`
+    + (remote ? '<div class="amp-sch-b" id="pschb" hidden></div><div class="amp-sch-b" id="pqb" hidden></div>' : '') + '</div>';
+}
+/** Auswahl verdrahten: scope bekommt data-when (now/sched/queue/upload) → CSS zeigt den passenden Knopf. Später/Warteschlange bleiben
+ *  Häkchen (ampSchWire/ampQWire), erneutes Antippen geht zurück auf „Sofort“. */
+function ampWhenWire(scope) {
+  const w = scope && scope.querySelector('.amp-when');
+  if (!w) { if (scope) delete scope.dataset.when; return; }
+  const sch = scope.querySelector('#pschon'), q = scope.querySelector('#pqon');
+  let cur = 'now';
+  const sync = () => {
+    if (sch && sch.checked) cur = 'sched'; else if (q && q.checked) cur = 'queue'; else if (cur !== 'upload') cur = 'now';
+    scope.dataset.when = cur;
+    w.querySelectorAll('.amp-wt').forEach(b => { b.classList.toggle('on', b.dataset.wk === cur); if (b.tagName === 'BUTTON') b.setAttribute('aria-pressed', String(b.dataset.wk === cur)); });
+  };
+  w.querySelectorAll('button.amp-wt').forEach(b => { b.onclick = () => {
+    cur = b.dataset.wk;
+    [sch, q].forEach(c => { if (c && c.checked) { c.checked = false; c.dispatchEvent(new Event('change')); } });
+    sync();
+  }; });
+  [sch, q].forEach(c => { if (c) c.addEventListener('change', () => { if (c.checked) cur = c === sch ? 'sched' : 'queue'; sync(); }); });
+  // Bei „Nur hochladen“ ist der Knopf selbst der Hauptknopf; kurzer Text wie die Kachel
+  const upB = scope.querySelector('#pup, #puploadbtn'); if (upB && w.querySelector('[data-wk="upload"]')) upB.textContent = t('amp_when_upload_t');
+  ['sched', 'queue'].forEach(k => { const b = w.querySelector(`[data-wk="${k}"] b`); if (b) ampFeat(k).then(ok => { if (!ok && !ampIOSApp() && b.isConnected && !b.querySelector('.amp-prochip')) b.insertAdjacentHTML('beforeend', ' <span class="amp-prochip">Pro</span>'); }).catch(() => {}); });
+  sync();
 }
 /** Verdrahten: Häkchen → Zeit wählen (oder Pro-Hinweis); „Drucken“ wird zu „Planen“. send = normales Drucken. */
 /** cx (Slicer-Seite): { src: async () => Druckdaten, up: null, key, printer } */
@@ -6723,9 +6878,6 @@ function ampQLoad(force) {
   return ampQC.busy;
 }
 /** Block über den Knöpfen im Druckdialog (neben „Später starten“) */
-function ampQHtml() {
-  return `<div class="amp-sch amp-q" id="pq"><label class="chk row"><input type="checkbox" id="pqon"${pr.q ? ' checked' : ''}> <span>${esc(t('amp_q_add_chk'))}</span></label><div class="amp-sch-b" id="pqb" hidden></div></div>`;
-}
 /** Verdrahten: Häkchen → Drucker wählen, Anzahl, Farbe; „Drucken“ wird zu „In die Warteschlange“. ps = Druckerliste, send = normales Drucken. */
 function ampQWire(md, ps, send, cx = null) {
   const on = $('#pqon'), body = $('#pqb'), go = $('#pgo'), up = cx ? cx.up || null : $('#pup');
@@ -6797,17 +6949,28 @@ async function ampSliceWire(job, r) {
   const g0 = ++ampSlxGen;
   box.querySelectorAll('.amp-slx').forEach(e => e.remove());
   box.querySelectorAll('.amp-slx-off').forEach(e => e.classList.remove('amp-slx-off'));
+  delete box.dataset.when;
   const acts = box.querySelector('.actions'), cf = $('#pconfirm'), cfRow = cf && cf.closest('label');
   const note = cfRow && cfRow.nextElementSibling && cfRow.nextElementSibling.matches('p.hint') ? cfRow.nextElementSibling : null;
   const hideOn = [$('#psendbtn'), $('#puploadbtn'), cfRow, note].filter(Boolean);
-  if (!(AMP.agent && AMP.remote) || !job || !acts || (r && r.sent)) return;
+  if (!job || !acts || (r && r.sent)) return;
+  await null;   // app.js setzt „Nur hochladen“ (#puploadbtn) erst nach diesem Aufruf
+  if (g0 !== ampSlxGen) return;
+  const remote = !!(AMP.agent && AMP.remote), upB = $('#puploadbtn'), upOk = !!(upB && !upB.hidden);
   const pid = String(new FormData($('#pf')).get('printer') || '').split(':').pop();
-  const d = await ampQLoad(true).catch(() => null);
+  const d = remote ? await ampQLoad(true).catch(() => null) : null;
   if (g0 !== ampSlxGen || !document.body.contains(box)) return;
   const prs = (d && d.prs) || [], p = prs.find(x => x.id === pid);
   const md = { time_s: r && r.stats && r.stats.time > 0 ? r.stats.time * 60 : 0, printer_model: (p && p.model) || '' };   // stats.time: Minuten (Slicer)
   pr.sch = false; pr.q = false;
-  acts.insertAdjacentHTML('beforebegin', `<div class="amp-slx">${ampSchHtml()}${ampQHtml()}<div id="pprog"></div></div>`);
+  acts.insertAdjacentHTML('beforebegin', `<div class="amp-slx">${ampWhenHtml(remote, upOk)}<div id="pprog"></div></div>`);
+  // Neben dem Knopf: Drucker · Platte · Dauer, bei „Sofort“ der Hinweis zum Pausieren (statt des Absatzes unter der Plattenbestätigung)
+  const pin = $('#pf input[name="printer"]:checked'), plab = pin && pin.closest('label'), pl = plab && plab.querySelector('.t b');
+  const bed = $('#pbed'), tm = $('#ptime');
+  const inf = [pl && pl.textContent, bed && bed.selectedOptions[0] && bed.selectedOptions[0].textContent, tm && tm.textContent !== '–' && tm.textContent].filter(Boolean);
+  const ag = $('#pagain');
+  if (ag) ag.insertAdjacentHTML('beforebegin', `<span class="amp-sendinf amp-slx">${inf.length ? `<span>${inf.map((x, i) => i ? esc(x) : `<b>${esc(x)}</b>`).join(' · ')}</span>` : ''}<small class="amp-wnow">${esc(t('amp_send_pause'))}</small></span>`);
+  if (!remote) { ampWhenWire(box); return; }
   acts.insertAdjacentHTML('afterbegin', `<button type="button" class="btn pri amp-slx" id="pgo" hidden></button>`);
   let got = null;
   const src = async () => {
@@ -6833,6 +6996,7 @@ async function ampSliceWire(job, r) {
   };
   ['#pschon', '#pqon'].forEach(sl => { const c = $(sl); if (c) c.addEventListener('change', mode); });
   mode();
+  ampWhenWire(box);
 }
 
 // Zustand eines Druckers in der Warteschlange
@@ -6908,7 +7072,9 @@ function ampQBar() {
   if (!(AMP.agent && AMP.remote)) return;
   const here = () => location.hash === '#printers' || location.hash === '';
   const draw = () => {
+    ampQNext(); ampQCard(); ampQTabN();
     let box = view.querySelector(':scope > .amp-qbar');
+    if (ampPcMode()) { if (box) box.remove(); return; }   // PC: Karte „Warteschlange“ rechts oben (ampQCard)
     const d = ampQC.d, on = !!(d && d.on);
     const jobs = on ? d.jobs.filter(j => j.state === 'wait') : [];
     const need = on ? d.prs.filter(p => p.want && ampQPrSt(p) === 'clear') : [];
@@ -6924,6 +7090,55 @@ function ampQBar() {
   };
   draw();
   if (Date.now() - ampQC.at > 20000) ampQLoad(true).then(() => { if (here()) draw(); });
+}
+
+/** Zahl wartender Aufträge am Reiter „Warteschlange“ (PC) */
+function ampQTabN() {
+  const a = view.querySelector('.amp-prtabs a[href="#pqueue"]'); if (!a) return;
+  const d = ampQC.d, n = d && d.on ? d.jobs.filter(j => j.state === 'wait').length : 0;
+  let b = a.querySelector('.amp-prtabn');
+  if (!n) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('b'); b.className = 'amp-prtabn'; a.append(b); }
+  b.textContent = n;
+}
+const ampQThumb = (j, i) => `<span class="amp-qth">${j.thumb ? `<img src="${esc(j.thumb)}" alt="">` : I_PRINTER}${i !== undefined ? `<i>${i + 1}</i>` : ''}</span>`;
+const ampQName = j => { const left = (j.n || 1) - (j.k || 0); return esc(j.name) + (left > 1 ? ` <small>×${left}</small>` : ''); };
+/** Druckerkarte: „Als Nächstes: Vase ×2 · aus der Warteschlange · startet, sobald die Platte frei ist“ + „Platte ist frei“ */
+function ampQNext() {
+  const d = ampQC.d;
+  view.querySelectorAll('.amp-qnext[data-qnext]').forEach(box => {
+    const pid = box.dataset.qnext, p = d && d.on ? d.prs.find(x => x.id === pid) : null;
+    const j = p ? d.jobs.find(x => x.state === 'wait' && x.pids.includes(pid)) : null;
+    if (!j) { box.hidden = true; box.innerHTML = ''; return; }
+    const k = ampQPrSt(p), sub = k === 'clear' ? t('amp_q_next_clear') : k === 'busy' ? t('amp_q_next_busy') : k === 'pause' ? t('amp_q_st_pause') : k === 'off' ? t('amp_q_st_off') : t('amp_q_w_' + (j.why || 'busy'));
+    box.innerHTML = `${ampQThumb(j)}<span class="amp-qn-t"><b>${esc(t('amp_q_next'))} ${ampQName(j)}</b><small>${esc(t('amp_q_from') + ' · ' + sub)}</small></span>`
+      + (k === 'clear' ? `<button type="button" class="btn sm pri" data-qclear="${esc(pid)}" data-n="${esc(p.name)}">${I_CHECK}<span>${esc(t('amp_q_clear'))}</span></button>` : `<a class="btn sm" href="#pqueue">${esc(t('amp_q_open'))}</a>`);
+    box.hidden = false;
+    ampQBind(box, () => { if (location.hash === '#printers' || location.hash === '') { ampQNext(); ampQCard(); ampQTabN(); } });
+  });
+}
+/** PC, rechte Spalte oben: Karte „Warteschlange“ (09.12.2026, Mockup 4) – leer bzw. ohne Pro mit einem Satz */
+function ampQCard() {
+  const x = view.querySelector(':scope > .amp-prx'), d = ampQC.d;
+  if (!x || !d || !ampPcMode()) return;
+  let box = x.querySelector(':scope > .amp-qcard');
+  if (!box) { box = document.createElement('section'); box.className = 'amp-prxc amp-qcard'; x.prepend(box); }
+  const open = d.on ? d.jobs.filter(j => j.state === 'wait' || j.state === 'hold') : [], nW = open.filter(j => j.state === 'wait').length;
+  const prName = id => (d.prs.find(p => p.id === id) || {}).name || id, nPr = d.prs.filter(p => !p.locked).length;
+  const row = (j, i) => {
+    const on = j.pids.length > 1 && j.pids.length >= nPr ? t('amp_q_any') : j.pids.map(prName).join(', ');
+    const pc = j.state === 'wait' && j.why === 'clear' ? d.prs.find(p => j.pids.includes(p.id) && ampQPrSt(p) === 'clear') : null;
+    const why = j.state === 'hold' ? t('amp_q_held') : pc ? t('amp_q_w_clear_s') : i === 0 || j.why !== 'busy' ? t('amp_q_w_' + (j.why || 'busy')) : t('amp_q_then');
+    const bits = [on, why, j.time_s ? t('amp_q_ca', { d: dur(Math.max(1, Math.round(j.time_s / 60))) }) : ''].filter(Boolean);
+    return `<div class="amp-qc-r${pc ? ' warn' : ''}">${ampQThumb(j, i)}<span class="amp-qn-t"><b>${ampQName(j)}</b><small>${bits.map((b, k) => k === 1 && pc ? `<em>${esc(b)}</em>` : esc(b)).join(' · ')}</small></span>`
+      + (pc ? `<button type="button" class="btn sm pri" data-qclear="${esc(pc.id)}" data-n="${esc(pc.name)}">${I_CHECK}<span>${esc(t('amp_q_clear'))}</span></button>`
+        : i > 0 ? `<button type="button" class="icon-btn amp-qc-up" data-qmove="-1" data-id="${esc(j.id)}" data-n="${esc(j.name)}" aria-label="${esc(t('amp_q_up'))}" title="${esc(t('amp_q_up'))}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg></button>` : '') + '</div>';
+  };
+  box.innerHTML = `<div class="amp-prxh"><h2>${esc(t('amp_q_h'))}${nW ? ` <b class="amp-prtabn">${nW}</b>` : ''}</h2><a href="#pqueue">${esc(t('amp_q_all'))}</a></div>`
+    + (!d.on ? ampProNote('queue') : open.length ? open.slice(0, 4).map(row).join('') + (open.length > 4 ? `<a class="amp-qc-more" href="#pqueue">${esc(t('amp_q_more', { n: open.length - 4 }))}</a>` : '')
+      : `<p class="hint amp-qc-0">${esc(t('amp_q_card_empty'))}</p>`)
+    + (d.on ? `<a class="amp-qc-add" href="#gcode">${I_PLUS_S}<span>${esc(t('amp_q_add_print'))}</span></a>` : '');
+  ampQBind(box, () => { if (location.hash === '#printers' || location.hash === '') { ampQNext(); ampQCard(); ampQTabN(); } });
 }
 
 // ── Geräte koppeln + Zugriff von unterwegs (nur Agent, 11.11.2026) ──────────────────────────────────────────
@@ -7015,6 +7230,10 @@ AMP.on('resume', () => { if (AMP_THEME.mode === 'system') AMP_THEME.apply(); });
 // MJPEG direkt im <img>, Kameras ohne Stream: Einzelbilder über den Android-Teil (/cam/frame), so schnell sie kommen.
 Object.assign(cam, { el: {}, src: {}, idx: {}, player: {}, starting: new Set(), full: null, live: {}, lastT: {} });
 const camLive = u => (window.AMP_BASE || '') + '/cam/live?u=' + encodeURIComponent(u);   // AMP_BASE: Agent in der HA-Seitenleiste (Ingress)
+// Agent direkt im Heimnetz: Livestrom per WebSocket (08.12.2026, Community #76: Browser erlauben je Adresse nur 6 http-Verbindungen, /events belegt
+// eine → ab der 6. Kamera blieb das Bild leer). Nicht von unterwegs (Tunnel), nicht unter HA-Ingress.
+const camWsOk = () => !!(AMP.agent && !AMP.viaRemote && !window.AMP_BASE && window.WebSocket && /^https?:$/.test(location.protocol) && location.pathname.startsWith('/www'));
+const camWsUrl = u => location.origin.replace(/^http/, 'ws') + '/cam/ws?u=' + encodeURIComponent(u);
 let camN = 0;
 // Kameraauswahl (29.11.2026, Stephen Massman: U1 mit paxx12 + USB-Kamera): meldet der Drucker mehrere Kameras mit Namen (Moonraker), steht unter
 // dem Bild eine Auswahl; gemerkt je Drucker auf diesem Gerät. Ohne Auswahl wie bisher die erste laufende. Überwachung und Home Assistant nehmen
@@ -7162,10 +7381,17 @@ function camPlay(pid, list) {
       const old = cam.player[pid];
       if (old) { try { old.pause(); old.unload(); old.detachMediaElement(); old.destroy(); } catch (e) {} }
       if (cam.el[pid] !== v) return;
-      const pl = flvjs.createPlayer({ type: 'flv', isLive: true, hasAudio: false, url: location.origin + camLive(s.url) },
+      const useWs = camWsOk() && !s.noWs;
+      const pl = flvjs.createPlayer({ type: 'flv', isLive: true, hasAudio: false, url: useWs ? camWsUrl(s.url) : location.origin + camLive(s.url) },
         { enableStashBuffer: false, enableWorker: false, lazyLoad: false, autoCleanupSourceBuffer: true, autoCleanupMaxBackwardDuration: 20, autoCleanupMinBackwardDuration: 10 });
       pl.attachMediaElement(v);
-      pl.on(flvjs.Events.ERROR, () => { if (cam.player[pid] === pl && broke()) setTimeout(connect, 600); });
+      pl.on(flvjs.Events.ERROR, () => {
+        if (cam.player[pid] !== pl) return;
+        if (useWs && !ever) { s.noWs = true; setTimeout(connect, 300); return; }   // WebSocket geht nicht (Proxy?) → einmal über /cam/live
+        if (broke()) setTimeout(connect, 600);
+      });
+      // flv.js meldet einen geschlossenen WebSocket als „fertig geladen“, nicht als Fehler (Agent schließt mit 4502, wenn die Kamera nicht antwortet)
+      if (useWs) pl.on(flvjs.Events.LOADING_COMPLETE, () => { if (cam.player[pid] === pl && !ever) { s.noWs = true; setTimeout(connect, 300); } });
       pl.load(); v.play().catch(() => {});
       cam.player[pid] = pl;
       cam.lastT[pid] = { t: -1, at: Date.now() };
@@ -7716,8 +7942,8 @@ const ampCalGet = (k, key) => { try { return localStorage.getItem('psd_' + k + '
 function ampCalHtml(cal, key, form) {
   const ks = ['vib', 'flow', 'tl'].filter(k => cal && cal[k]);   // tl = Zeitraffer (Snapmaker U1, 25.11.2026)
   if (!ks.length) return '';
-  return `<div class="amp-cal">${ks.map(k => `<label class="chk row"><input type="checkbox" id="pcal_${k}" data-cal="${k}"${ampCalGet(k, key) ? ' checked' : ''}> <span>${esc(t('amp_cal_' + k))}</span></label>`
-    + (form ? `<input type="hidden" name="${k}" id="pcalv_${k}" value="${ampCalGet(k, key) ? '1' : '0'}">` : '')).join('')}<p class="hint">${esc(t('amp_cal_note'))}</p></div>`;
+  return `<div class="amp-cal">${ks.map(k => ampOptTile(k, `<input type="checkbox" class="amp-sw" id="pcal_${k}" data-cal="${k}"${ampCalGet(k, key) ? ' checked' : ''}>`)
+    + (form ? `<input type="hidden" name="${k}" id="pcalv_${k}" value="${ampCalGet(k, key) ? '1' : '0'}">` : '')).join('')}</div>`;
 }
 function ampCalWire(root, key) {
   root.querySelectorAll('[data-cal]').forEach(c => c.onchange = () => {
@@ -7840,9 +8066,141 @@ const ampSpdBlock = (p, pid) => {
   return `<div class="amp-spd"><div class="amp-ctl-h">${lbl}${s.pct != null ? ` <small>${esc(s.pct + ' %')}</small>` : ''}</div>
     <div class="amp-seg amp-spdseg${s.lv.length > 3 ? ' n4' : ''}" style="--n:${s.lv.length}" role="radiogroup" aria-label="${lbl}">${s.lv.map(k => `<button type="button" role="radio" aria-checked="${k === s.cur ? 'true' : 'false'}"${k === s.cur ? ' class="on"' : ''} data-ampspd="${esc(k)}" data-pid="${pid}">${esc(t('amp_spd_' + k))}</button>`).join('')}</div></div>`;
 };
+// Temperatur live (09.12.2026, nur im Agenten — backend.js setzt p.heat nur dort): Kacheln Düse/Bett/Kammer mit Ist → Ziel,
+// Antippen = Ziel wählen (Stufen oder eigener Wert, 0 = aus). Befehl: printer_cmd {cmd:'temp', id, t} → backend.js heatSet.
+const I_HEAT = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+  + '<path d="M14 14.6V5a2 2 0 0 0-4 0v9.6a4 4 0 1 0 4 0z"/><path class="amp-heat-f" d="M12 9.5v7"/><path class="amp-heat-w" d="M18 4.5c1 1 1 2.2 0 3.2s-1 2.2 0 3.2M21 4.5c1 1 1 2.2 0 3.2s-1 2.2 0 3.2"/></svg>';
+const ampHeatName = h => h.k === 'bed' ? t('amp_heat_bed') : h.k === 'cha' ? t('amp_heat_cha') : h.side ? t(h.side === 'l' ? 'amp_heat_noz_l' : 'amp_heat_noz_r') : h.n ? t('amp_heat_noz_n', { n: h.n }) : t('amp_heat_noz');
+const ampHeatTxt = h => (h.cur == null ? '–' : h.cur + ' °C') + (h.tgt > 0 ? ' → ' + h.tgt + ' °C' : '');
+const ampHeatTiles = (p, pid) => {
+  const H = p.heat || [];
+  if (!H.length) return '';
+  return `<div class="amp-ctl-h">${esc(t('amp_heat_h'))}</div><div class="amp-ct-g amp-heat-g">${H.map(h => `<button type="button" class="amp-ct ht${h.tgt > 0 ? ' on' : ''}" data-ampheat="${esc(h.id)}" data-pid="${pid}"
+      aria-label="${esc(ampHeatName(h) + ': ' + ampHeatTxt(h))}"><span class="amp-ct-t"><b>${esc(ampHeatName(h))}</b><small>${esc(ampHeatTxt(h))}</small></span><span class="amp-ct-i amp-heat">${I_HEAT}</span></button>`).join('')}</div>`;
+};
+const AMP_HEAT_STEPS = { noz: [190, 200, 210, 220, 230, 240, 250, 260, 280, 300], bed: [45, 55, 60, 65, 70, 80, 90, 100, 110], cha: [35, 40, 45, 50, 55, 60, 65] };
+const ampHeatOf = (pid, id) => { for (const cn of (pv.data && pv.data.connections) || []) for (const p of cn.printers || []) if (String(p.id) === String(pid)) return (p.heat || []).find(x => String(x.id) === String(id)) || null; return null; };
+function ampHeatDlg(pid, h) {
+  const steps = (AMP_HEAT_STEPS[h.k] || []).filter(v => v <= h.max).slice(-8);
+  dlg.innerHTML = `<div class="dlg-h"><b>${esc(ampHeatName(h))}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b"><p class="hint">${esc(t('amp_heat_now', { a: h.cur == null ? '–' : h.cur, b: h.tgt > 0 ? h.tgt + ' °C' : t('amp_ctl_off') }))}</p>
+      <div class="amp-fan-steps amp-heat-steps"><button type="button" class="btn${!(h.tgt > 0) ? ' pri' : ''}" data-v="0">${esc(t('amp_ctl_off'))}</button>${steps.map(v => `<button type="button" class="btn${h.tgt === v ? ' pri' : ''}" data-v="${v}">${v} °C</button>`).join('')}</div>
+      <form class="amp-heat-own" novalidate><label for="ampheatv">${esc(t('amp_heat_own'))}</label>
+        <span class="amp-heat-in"><input type="number" inputmode="numeric" min="0" max="${h.max}" step="1" id="ampheatv" value="${h.tgt > 0 ? h.tgt : ''}"> °C</span>
+        <button type="submit" class="btn pri">${esc(t('amp_heat_set'))}</button></form>
+      <p class="hint">${esc(t('amp_heat_hint', { max: h.max }))}</p></div>`;
+  dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close());
+  const go = v => { dlg.close(); ampCtlSend({ printer: pid, cmd: 'temp', id: h.id, t: v }); };
+  dlg.querySelectorAll('[data-v]').forEach(b => b.onclick = () => go(+b.dataset.v));
+  dlg.querySelector('.amp-heat-own').onsubmit = ev => {
+    ev.preventDefault();
+    const raw = dlg.querySelector('#ampheatv').value.trim(), v = Math.round(+raw);
+    if (!raw || !Number.isFinite(v) || v < 0 || v > h.max) { toast(t('amp_heat_range', { max: h.max })); return; }
+    go(v);
+  };
+  dlg.showModal();
+}
+// Objekte überspringen (09.12.2026, nur Agent — backend.js setzt p.xobj nur dort, nur im Druck mit ≥ 2 Objekten): Knopf über den
+// Kacheln, Dialog mit Grundriss (SVG aus den Umrissen, Antippen wählt) und Liste; nach Rückfrage printer_cmd {cmd:'skip', name}.
+const ampXoName = n => String(n || '').replace(/\.(stl|3mf|obj|step|stp|amf)_id_\d+_copy_(\d+)$/i, (m, e, c) => ' #' + (+c + 1)).replace(/_/g, ' ');
+const ampXoBtn = (p, pid) => {
+  const x = p.busy && p.xobj;
+  if (!x || !(x.objs || []).length) return '';
+  const on = x.objs.filter(o => !o.ex).length;
+  return `<button type="button" class="amp-xo-btn" data-ampxobj data-pid="${pid}"><span class="amp-xo-i">${I_XOBJ}</span><span><b>${esc(t('amp_xobj_btn'))}</b><small>${esc(t('amp_xobj_n', { a: on, b: x.objs.length }))}</small></span></button>`;
+};
+const I_XOBJ = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14.5 14.5l6 6M20.5 14.5l-6 6" stroke-linecap="round"/></svg>';
+const ampXobjOf = pid => { for (const cn of (pv.data && pv.data.connections) || []) for (const p of cn.printers || []) if (String(p.id) === String(pid)) return p; return null; };
+function ampXobjDlg(pid) {
+  const p = ampXobjOf(pid), x = p && p.busy && p.xobj;
+  if (!x) { toast(t('amp_xobj_gone')); return; }
+  const objs = x.objs, withPoly = objs.filter(o => o.poly && o.poly.length > 2);
+  let svg = '';
+  if (withPoly.length) {
+    const pts = withPoly.flatMap(o => o.poly), xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = Math.max(4, (Math.max(x1 - x0, y1 - y0)) * 0.08);
+    const W = x1 - x0 + 2 * pad, H = y1 - y0 + 2 * pad;
+    // Bett von oben: y nach oben (Drucker-Koordinaten) → im Bild gespiegelt
+    const P = q => `${(q[0] - x0 + pad).toFixed(1)},${(y1 + pad - q[1]).toFixed(1)}`;
+    svg = `<svg class="amp-xo-map" viewBox="0 0 ${W.toFixed(1)} ${H.toFixed(1)}" role="img" aria-label="${esc(t('amp_xobj_map'))}">${objs.map((o, i) => o.poly && o.poly.length > 2
+      ? `<polygon points="${o.poly.map(P).join(' ')}" class="${o.ex ? 'ex' : o.cur ? 'cur' : ''}" data-xi="${i}" style="stroke-width:${(Math.max(W, H) / 160).toFixed(2)}"><title>${esc(ampXoName(o.n))}</title></polygon>` : '').join('')}</svg>`;
+  }
+  dlg.innerHTML = `<div class="dlg-h"><b>${esc(t('amp_xobj_h'))}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b"><p class="hint">${esc(t('amp_xobj_hint'))}</p>${svg}
+      <ul class="amp-xo-l">${objs.map((o, i) => `<li class="${o.ex ? 'ex' : ''}"><span><b>${esc(ampXoName(o.n))}</b>${o.ex ? `<small>${esc(t('amp_xobj_skipped'))}</small>` : o.cur ? `<small>${esc(t('amp_xobj_cur'))}</small>` : ''}</span>
+        ${o.ex ? '' : `<button type="button" class="btn sm" data-xi="${i}">${esc(t('amp_xobj_skip'))}</button>`}</li>`).join('')}</ul></div>`;
+  dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close());
+  const ask = async i => {
+    const o = objs[i];
+    if (!o || o.ex) return;
+    if (objs.filter(y => !y.ex).length <= 1) { toast(t('amp_xobj_last')); return; }
+    if (!confirm(t('amp_xobj_ask', { n: ampXoName(o.n) }))) return;
+    dlg.close();
+    try { await api('printer_cmd', { printer: pid, cmd: 'skip', name: o.n }); toast(t('amp_xobj_done', { n: ampXoName(o.n) })); }
+    catch (e) { const c = String((e && e.message) || '').split('\n')[0]; toast(c === 'xobj_cur' ? t('amp_xobj_err_cur') : c === 'xobj_last' ? t('amp_xobj_last') : t('amp_ctl_err')); }
+    setTimeout(async () => { try { await loadPrinters(false); if (!dlg.open && view.querySelector('.pcard')) drawPrinters(); } catch (e) {} }, 900);
+  };
+  dlg.querySelectorAll('[data-xi]').forEach(b => b.addEventListener('click', () => ask(+b.dataset.xi)));
+  dlg.showModal();
+}
+// ── Drucker sortieren und gruppieren (09.12.2026, Community #76 Chad; nur im Agenten) ─────────────────────────────────────
+// Reihenfolge = db.printers (backend amp_porder), also auch Kameras, Warteschlange und Dialoge. Übersicht: Gruppen (p.grp) als
+// Überschriften in der Reihenfolge ihres ersten Druckers; „state“ = wie bisher druckende zuerst (pRank), „own“ = genau so.
+window.ampPSort = d => {
+  const gs = [];
+  for (const c of d.connections || []) for (const p of c.printers || []) if (!gs.includes(p.grp || '')) gs.push(p.grp || '');
+  const own = d.porder === 'own', gi = x => gs.indexOf(x.p.grp || '');
+  return (a, b) => (gi(a) - gi(b)) || (own ? 0 : pRank(a.p) - pRank(b.p));
+};
+window.ampGrpHead = (all, i) => {
+  if (!all.some(x => x.p.grp)) return '';
+  const g = all[i].p.grp || '';
+  return i === 0 || (all[i - 1].p.grp || '') !== g ? `<h3 class="amp-pgrp">${esc(g || t('amp_pgrp_none'))}</h3>` : '';
+};
+window.ampSortBtn = () => AMP.agent && ((((pv.data || {}).connections || [])[0] || {}).printers || []).length > 1 ? `<button type="button" class="btn sm" data-ampsort>${esc(t('amp_psort_btn'))}</button>` : '';
+function ampSortDlg() {
+  const list = (((pv.data || {}).connections || [])[0] || {}).printers || [];
+  let rows = list.map(p => ({ id: String(p.id), name: p.name, grp: p.grp || '' }));
+  const own = (pv.data || {}).porder === 'own';
+  const draw = () => {
+    const box = dlg.querySelector('.amp-ps-l'), names = [...new Set(rows.map(r => r.grp).filter(Boolean))];
+    box.innerHTML = rows.map((r, i) => `<li data-i="${i}"><span class="amp-ps-n"><b>${esc(r.name)}</b>
+        <input class="in amp-ps-g" list="ampgrps" maxlength="40" value="${esc(r.grp)}" placeholder="${esc(t('amp_psort_grp_ph'))}" aria-label="${esc(t('amp_psort_grp') + ': ' + r.name)}"></span>
+        <span class="amp-ps-b"><button type="button" class="icon-btn" data-mv="-1" aria-label="${esc(t('amp_psort_up'))}"${i ? '' : ' disabled'}>▲</button>
+        <button type="button" class="icon-btn" data-mv="1" aria-label="${esc(t('amp_psort_down'))}"${i < rows.length - 1 ? '' : ' disabled'}>▼</button></span></li>`).join('');
+    dlg.querySelector('#ampgrps').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
+    box.querySelectorAll('.amp-ps-g').forEach(inp => inp.oninput = () => { rows[+inp.closest('li').dataset.i].grp = inp.value; });
+    box.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => {
+      const i = +b.closest('li').dataset.i, j = i + +b.dataset.mv;
+      if (j < 0 || j >= rows.length) return;
+      [rows[i], rows[j]] = [rows[j], rows[i]]; draw();
+      const nb = dlg.querySelector(`.amp-ps-l li[data-i="${j}"] [data-mv="${b.dataset.mv}"]`); if (nb && !nb.disabled) nb.focus();
+    });
+  };
+  dlg.innerHTML = `<div class="dlg-h"><b>${esc(t('amp_psort_h'))}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b"><p class="hint">${esc(t('amp_psort_hint'))}</p>
+      <div class="amp-ps-mode"><label class="chk row"><input type="radio" name="ampps" value="state"${own ? '' : ' checked'}><span>${esc(t('amp_psort_state'))}</span></label>
+        <label class="chk row"><input type="radio" name="ampps" value="own"${own ? ' checked' : ''}><span>${esc(t('amp_psort_own'))}</span></label></div>
+      <ul class="amp-ps-l"></ul><datalist id="ampgrps"></datalist></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-x>${esc(t('cancel'))}</button><button type="button" class="btn pri" data-save>${esc(t('amp_psort_save'))}</button></div>`;
+  dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close());
+  draw();
+  dlg.querySelector('[data-save]').onclick = async ev => {
+    ev.target.disabled = true;
+    // Gleiche Gruppen zusammenschieben (Reihenfolge der Gruppen = ihr erster Drucker), damit die Übersicht dieselbe Reihenfolge zeigt
+    const gs = []; rows.forEach(r => { r.grp = r.grp.replace(/\s+/g, ' ').trim(); if (!gs.includes(r.grp)) gs.push(r.grp); });
+    const ordered = rows.map((r, i) => ({ r, i })).sort((a, b) => (gs.indexOf(a.r.grp) - gs.indexOf(b.r.grp)) || (a.i - b.i)).map(x => x.r);
+    try {
+      await api('amp_porder', { ids: ordered.map(r => r.id), groups: Object.fromEntries(ordered.map(r => [r.id, r.grp])), own: (dlg.querySelector('input[name="ampps"]:checked') || {}).value === 'own' });
+      dlg.close(); toast(t('amp_psort_saved'));
+      await loadPrinters(false); drawPrinters();
+    } catch (e) { ev.target.disabled = false; toast(t('amp_ctl_err')); }
+  };
+  dlg.showModal();
+}
 window.ampCtlBlock = (prov, p) => {
   const c = p.ctl || { fans: [], lights: [] }, pw = (p.pwr && p.pwr.devs) || [];
-  if (!p.online || p.locked || (!(c.fans || []).length && !(c.lights || []).length && !c.speed && !pw.length && !(c.outs || []).length && !((p.mac && p.mac.m) || []).length)) return '';
+  if (!p.online || p.locked || (!(c.fans || []).length && !(c.lights || []).length && !c.speed && !pw.length && !(c.outs || []).length && !((p.mac && p.mac.m) || []).length && !(p.heat || []).length && !(p.busy && p.xobj))) return '';
   const pid = esc(p.id);
   const fans = (c.fans || []).map(f => {
     const run = f.pct > 0;
@@ -7852,7 +8210,7 @@ window.ampCtlBlock = (prov, p) => {
   const lights = (c.lights || []).map(l => `<button type="button" class="amp-ct lt${l.on ? ' on' : ''}" role="switch" aria-checked="${l.on ? 'true' : 'false'}" data-amplight="${esc(l.id)}" data-on="${l.on ? 1 : 0}" data-pid="${pid}" aria-label="${esc(ampCtlName(l, true))}">
       <span class="amp-ct-t"><b>${esc(ampCtlName(l, true))}</b><small>${esc(l.on == null ? '–' : t(l.on ? 'amp_ctl_on' : 'amp_ctl_off'))}</small></span><span class="amp-ct-i amp-bulb">${I_BULB}</span></button>`);
   const tiles = fans.concat(lights);
-  return `<div class="amp-ctl">${ampSpdBlock(p, pid)}${tiles.length ? `<div class="amp-ctl-h">${esc(t('amp_ctl_h'))}</div><div class="amp-ct-g">${tiles.join('')}</div>` : ''}${ampMacTiles(p, pid)}${ampPwrTiles(p, pid)}</div>`;
+  return `<div class="amp-ctl">${ampXoBtn(p, pid)}${ampSpdBlock(p, pid)}${ampHeatTiles(p, pid)}${tiles.length ? `<div class="amp-ctl-h">${esc(t('amp_ctl_h'))}</div><div class="amp-ct-g">${tiles.join('')}</div>` : ''}${ampMacTiles(p, pid)}${ampPwrTiles(p, pid)}</div>`;
 };
 const ampCtlOf = (pid, kind, id) => { for (const cn of (pv.data && pv.data.connections) || []) for (const p of cn.printers || []) if (String(p.id) === String(pid)) return (((p.ctl || {})[kind]) || []).find(x => String(x.id) === String(id)) || null; return null; };
 const ampCtlErr = (e, cmd) => toast(String((e && e.message) || '').split('\n')[0] === 'print_only' ? t(cmd === 'speed' ? 'amp_spd_print_only' : 'amp_ctl_print_only') : t('amp_ctl_err'));
@@ -7886,6 +8244,11 @@ document.addEventListener('click', e => {
     ampCtlSend({ printer: sb.dataset.pid, cmd: 'speed', lv: sb.dataset.ampspd });
     return;
   }
+  if (e.target.closest('[data-ampsort]')) { ampSortDlg(); return; }
+  const xb = e.target.closest('[data-ampxobj]');
+  if (xb) { ampXobjDlg(xb.dataset.pid); return; }
+  const hb = e.target.closest('[data-ampheat]');
+  if (hb) { const h = ampHeatOf(hb.dataset.pid, hb.dataset.ampheat); if (h) ampHeatDlg(hb.dataset.pid, h); return; }
   const fb = e.target.closest('[data-ampfan]');
   if (fb) {
     const f = ampCtlOf(fb.dataset.pid, 'fans', fb.dataset.ampfan);
@@ -7946,13 +8309,49 @@ document.addEventListener('click', async e => {
   const x = ((p.mac || {}).m || []).find(y => y.n === b.dataset.ampmac); if (!x) return;
   if (p.busy) { toast(t('amp_mac_busy')); return; }
   if (p.mac.run && p.mac.run.st === 'run') { toast(t('amp_mac_wait')); return; }
-  if (!confirm(t('amp_mac_ask', { n: ampMacName(x), p: p.name }))) return;
+  const mc = ampMacCat(x.n, 'm', p.model);   // riskant laut Katalog (nur Agent): Warnung mit in die Rückfrage
+  if (!confirm(t('amp_mac_ask', { n: ampMacName(x), p: p.name }) + (mc && mc.cat === 'r' ? '\n\n' + t('amp_mac_risky_ask') : ''))) return;
   pv.busy = true; b.classList.add('on'); { const sm = b.querySelector('small'); if (sm) sm.textContent = t('amp_mac_run'); }
   try { const r = await api('printer_cmd', { printer: p.id, cmd: 'macro', name: x.n }); toast(r.ok === false ? ampMacName(x) + ': ' + (r.msg || t('amp_ctl_err')) : r.running ? t('amp_mac_started', { n: ampMacName(x) }) : t('amp_mac_fin', { n: ampMacName(x) })); }
   catch (er) { err(er); } finally { pv.busy = false; }
   ampMacRe(300);
 }, true);
 /** ⋯ → Makros und Schalter: Auswahl je Drucker. Nichts ist vorgewählt (manche Drucker haben Dutzende interne Makros). */
+// Erklärtexte (09.12.2026, User: „könnte man die Makros besser beschreiben … sonst kennt sich keiner aus“): Katalog window.AMP_MACROS
+// (agent/web/amp-macros.js, nur in der Agent-Oberfläche; Quelle tools/macro-catalog.json, 487 Einträge aus den Originalkonfigurationen).
+// Gleicher Name kann je Hersteller anderes bedeuten → nur der Eintrag des passenden Herstellers oder einer allgemeinen Sammlung (KAMP …).
+// cat u = von Hand sinnvoll, r = riskant (Kalibrierung/Mechanik → Hinweis + Warnung beim Starten), i = intern (eingeklappt, Sammeltext).
+const AMP_MAC_GEN = ['client_cfg', 'kamp', 'klippain', 'shaketune', 'timelapse', 'klipper_macros'];
+const ampMacVend = model => {
+  const m = String(model || ''), v = [];
+  if (/Snapmaker U1/i.test(m)) v.push('snapmaker_u1', 'snapmaker_u1_ext');
+  if (/\bK1/i.test(m)) v.push('creality_k1', 'creality_helper');
+  if (/\bK2/i.test(m)) v.push('creality_k2');
+  if (/Creality Hi\b/i.test(m)) v.push('creality_hi');
+  if (/QIDI/i.test(m)) v.push(/Plus ?4/i.test(m) ? 'qidi_plus4' : /Max ?4/i.test(m) ? 'qidi_max4' : /Q1/i.test(m) ? 'qidi_q1pro' : /Q2/i.test(m) ? 'qidi_q2' : /X-?(Plus|Max|Smart) ?3/i.test(m) ? 'qidi_x3' : '');
+  if (/Anycubic|Kobra/i.test(m)) v.push('anycubic_rinkhals', 'anycubic_kobra');
+  if (/SV08/i.test(m)) v.push('sovol_sv08');
+  if (/SV06/i.test(m)) v.push('sovol_sv06ace');
+  if (/Neptune ?4/i.test(m)) v.push('elegoo_n4');
+  return v.filter(Boolean);
+};
+/** Katalogeintrag zu Name + Art ('m' Makro, 'p' Schaltausgang) für diesen Drucker, sonst null. */
+const ampMacCat = (name, kind, model) => {
+  const M = window.AMP_MACROS;
+  if (!M || !M.items) return null;
+  if (!M.ix) { M.ix = {}; for (const e of M.items) (M.ix[e[1] + ':' + String(e[0]).toLowerCase()] = M.ix[e[1] + ':' + String(e[0]).toLowerCase()] || []).push(e); }
+  const cand = M.ix[kind + ':' + String(name || '').toLowerCase()] || [];
+  const mine = ampMacVend(model), has = (e, l) => e[2].some(i => l.includes(M.v[i]));
+  const e = cand.find(x => has(x, mine)) || cand.find(x => has(x, AMP_MAC_GEN));
+  return e ? { cat: e[3], txt: e[4] ? (e[4][LANG] || e[4].en || '') : '' } : null;
+};
+/** Zeilentext im Dialog: unsere Erklärung (sonst die Beschreibung aus der Druckerkonfiguration) und ggf. Warnung. */
+const ampMacInfo = (x, kind, model) => {
+  const c = ampMacCat(x.n, kind, model);
+  if (!c) return { int: false, lines: [x.d] };
+  if (c.cat === 'i') return { int: true, lines: [t(kind === 'p' ? 'amp_mac_int_pin' : 'amp_mac_int')] };
+  return { int: false, risky: c.cat === 'r', lines: [c.txt || x.d, c.cat === 'r' ? '⚠ ' + t('amp_mac_risky') : ''] };
+};
 async function ampMacDlg(pid) {
   const p = ampPrOf(pid); if (!p) return;
   const head = `<div class="dlg-h"><b>${esc(t('amp_mac_menu'))}<small class="amp-pf-sub">${esc(p.name)}</small></b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>`;
@@ -7962,18 +8361,23 @@ async function ampMacDlg(pid) {
   let r; try { r = await api('printer_mac', { printer: p.id }); }
   catch (e) { const bx = dlg.querySelector('.amp-macd .dlg-b'); if (bx) bx.innerHTML = `<p class="hint bad">${esc(e.message === 'offline' ? t('amp_dpf_offline') : t('err_generic'))}</p>`; return; }
   if (!dlg.open || !dlg.querySelector('.amp-macd')) return;
-  const row = (k, x) => `<li class="amp-mac-r" data-k="${k}" data-n="${esc(x.n)}"><label class="chk row"><input type="checkbox" data-c${x.on ? ' checked' : ''}${x.pwm ? ' disabled' : ''}> <span><b>${esc(x.n)}</b>${[x.d, x.prm ? t('amp_mac_prm') : '', x.pwm ? t('amp_mac_pwm') : ''].filter(Boolean).map(y => `<small>${esc(y)}</small>`).join('')}</span></label>
+  const info = (k, x) => x._i || (x._i = ampMacInfo(x, k === 'o' ? 'p' : 'm', p.model));
+  const row = (k, x) => `<li class="amp-mac-r${info(k, x).risky ? ' risky' : ''}" data-k="${k}" data-n="${esc(x.n)}"><label class="chk row"><input type="checkbox" data-c${x.on ? ' checked' : ''}${x.pwm ? ' disabled' : ''}> <span><b>${esc(x.n)}</b>${[...info(k, x).lines, x.prm ? t('amp_mac_prm') : '', x.pwm ? t('amp_mac_pwm') : ''].filter(Boolean).map(y => `<small>${esc(y)}</small>`).join('')}</span></label>
       <div class="amp-mac-x"${x.on ? '' : ' hidden'}><input class="in" data-l maxlength="30" value="${esc(x.l)}" placeholder="${esc(t('amp_mac_label'))}" aria-label="${esc(t('amp_mac_label'))}">${k === 'o' ? `<label class="chk row"><input type="checkbox" data-pr${x.pr ? ' checked' : ''}> ${esc(t('amp_mac_inprint'))}</label>` : ''}</div></li>`;
   const ord = l => l.slice().sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0) || (a.pwm ? 1 : 0) - (b.pwm ? 1 : 0));   // Gewähltes zuerst, nicht Wählbares zuletzt
+  // Interne (laut Katalog nur für Druckablauf/andere Makros) eingeklappt unten — außer schon gewählte (bleiben oben sichtbar)
+  const outs = r.outs.filter(x => x.on || !info('o', x).int), macs = r.macros.filter(x => x.on || !info('m', x).int);
+  const intO = r.outs.filter(x => !outs.includes(x)), intM = r.macros.filter(x => !macs.includes(x));
   dlg.querySelector('.amp-macd').innerHTML = `${head}<div class="dlg-b"><p class="hint">${esc(t('amp_mac_p'))}</p>
-      ${r.outs.length ? `<h4>${esc(t('amp_mac_outs'))}</h4><ul class="amp-mac-l">${ord(r.outs).map(x => row('o', x)).join('')}</ul>` : ''}
-      ${r.macros.length ? `<h4>${esc(t('amp_mac_macros'))}</h4>${r.macros.length > 12 ? `<input class="in" id="ampmacq" type="search" placeholder="${esc(t('amp_mac_find'))}" aria-label="${esc(t('amp_mac_find'))}">` : ''}<ul class="amp-mac-l" id="ampmacl">${ord(r.macros).map(x => row('m', x)).join('')}</ul>` : ''}
+      ${outs.length ? `<h4>${esc(t('amp_mac_outs'))}</h4><ul class="amp-mac-l">${ord(outs).map(x => row('o', x)).join('')}</ul>` : ''}
+      ${macs.length ? `<h4>${esc(t('amp_mac_macros'))}</h4>${r.macros.length > 12 ? `<input class="in" id="ampmacq" type="search" placeholder="${esc(t('amp_mac_find'))}" aria-label="${esc(t('amp_mac_find'))}">` : ''}<ul class="amp-mac-l" id="ampmacl">${ord(macs).map(x => row('m', x)).join('')}</ul>` : ''}
+      ${intO.length || intM.length ? `<details class="amp-mac-int"><summary>${esc(t('amp_mac_int_h', { n: intO.length + intM.length }))}</summary><ul class="amp-mac-l" id="ampmacli">${intO.map(x => row('o', x)).join('')}${intM.map(x => row('m', x)).join('')}</ul></details>` : ''}
       ${!r.outs.length && !r.macros.length ? `<p class="hint">${esc(t('amp_mac_none'))}</p>` : ''}</div>
     <div class="dlg-f"><button type="button" class="btn" data-x>${esc(t('cancel'))}</button><button type="button" class="btn pri" id="ampmacs">${esc(t('save'))}</button></div>`;
   shut();
   dlg.querySelectorAll('.amp-mac-r [data-c]').forEach(c => { c.onchange = () => { c.closest('.amp-mac-r').querySelector('.amp-mac-x').hidden = !c.checked; }; });
   const q = dlg.querySelector('#ampmacq');
-  if (q) q.oninput = () => { const s = q.value.trim().toLowerCase(); dlg.querySelectorAll('#ampmacl .amp-mac-r').forEach(x => { x.hidden = !!s && !x.innerText.toLowerCase().includes(s) && !x.dataset.n.toLowerCase().includes(s.replace(/\s+/g, '_')); }); };
+  if (q) q.oninput = () => { const s = q.value.trim().toLowerCase(); dlg.querySelectorAll('#ampmacl .amp-mac-r, #ampmacli .amp-mac-r').forEach(x => { x.hidden = !!s && !x.innerText.toLowerCase().includes(s) && !x.dataset.n.toLowerCase().includes(s.replace(/\s+/g, '_')); }); };
   dlg.querySelector('#ampmacs').onclick = async () => {
     const get = k => [...dlg.querySelectorAll(`.amp-mac-r[data-k="${k}"]`)].filter(x => x.querySelector('[data-c]').checked).map(x => ({ n: x.dataset.n, l: x.querySelector('[data-l]').value, ...(k === 'o' ? { pr: x.querySelector('[data-pr]').checked } : {}) }));
     const sb = dlg.querySelector('#ampmacs'); sb.disabled = true;
@@ -8963,7 +9367,8 @@ function drawLib() {
   // Feinschliff 24.11.2026: „Neue Platte“ + „Auf eine Platte“ als EIN Knopf „Platte ▾“ (PC; am Handy über den Editor/Auswählen)
   const acts = `<details class="smenu amp-lbplm" data-k="lbplm"><summary class="btn">${I_PLATE}<span>${esc(t('amp_ed_plate_pick'))}</span>${I_CHEV}</summary><div class="smenu-l"><button type="button" id="amplbnew">${I_PLATE}<span>${esc(t('amp_ed_new'))}</span></button>${files.some(f => f.ext === 'stl') ? `<button type="button" id="amplbhdplate">${I_SELECT}<span>${esc(t('amp_plate_make'))}</span></button>` : ''}</div></details>`
     + (d.quota > 0 ? `<button type="button" class="btn pri" id="amplbhdadd"${canUp ? '' : ' disabled'}>${I_UPLOAD}<span>${esc(t('amp_lib_up'))}</span></button>` : '');
-  const subl = [t('amp_lib_hd_sub', { n: nM }), nP ? t('amp_lib_hd_p', { n: nP }) : '', `${fsize(d.used)} ${free ? t('lib_used') : t('lib_of', { q: ampBig(d.quota) })}`].filter(Boolean).join(' · ');
+  const nW = files.filter(f => f.want).length;
+  const subl = [t('amp_lib_hd_sub', { n: nM }), nP ? t('amp_lib_hd_p', { n: nP }) : '', nW ? t('amp_lib_hd_w', { n: nW }) : '', `${fsize(d.used)} ${free ? t('lib_used') : t('lib_of', { q: ampBig(d.quota) })}`].filter(Boolean).join(' · ');
   let h = `<div class="amp-lbph">${prHead('library', acts)}<p class="amp-phsub">${esc(subl)}${!canUp && !free ? ` · <span class="warn-t">${esc(t('lib_full'))}</span>` : ''}</p></div>`;
   const drop = d.quota > 0 ? `<div class="lbtop amp-lbtop${files.length ? '' : ' amp-lbtop0'}"><label class="amp-lbnew${canUp ? '' : ' off'}" id="lbdrop"><input type="file" id="lbfile" multiple accept="${[...d.exts, 'zip'].map(x => '.' + x).join(',')}"${canUp ? '' : ' disabled'}>
       <span class="amp-lbnew-i">${I_UPLOAD}</span><span class="amp-lbnew-t"><b>${esc(t('amp_lib_add'))}</b><small>${esc(t('amp_lib_drop_hint', { mb: fsize(d.max) }))}</small></span></label></div>` : '';
@@ -8983,7 +9388,11 @@ function drawLib() {
   const fBtn = x => `<button type="button" class="amp-lbnav${isF(x.p) ? ' on' : ''}" data-f="${esc(x.p)}" style="padding-left:${10 + x.dep * 16}px"${isF(x.p) ? ' aria-current="true"' : ''}><span>${I_FOLDER} ${esc(lbFolderTxt(x.p))}</span><b>${x.n}</b></button>`;
   const tks = Object.keys(tags).sort((a, b) => tags[b].n - tags[a].n || lbCmp(tags[a].tg, tags[b].tg));
   // Bibliothek-Umbau (19.11.2026, Entwurf claude.ai/artifact/2ZS7ZUQqUM2C47W6So3prt, User: „ja viel besser“): Kästen wie die Modellsuche
-  const sec = (k, ic, title, small, body) => `<details class="amp-sbsec amp-lbsec2" data-sec="${k}"${(lb.closed || {})[k] ? '' : ' open'}><summary>${ic}<span>${esc(title)}</span>${small ? `<small>${esc(small)}</small>` : ''}${I_CHEV}</summary><div class="amp-sbbody">${body}</div></details>`;
+  // 09.12.2026 (Mockup 2, User: „aufhübschen“): eine leichte Leiste, kleine Überschriften ohne Aufklappen, Zähler als Pillen
+  const sec = (k, ic, title, small, body) => `<section class="amp-lbsec2 amp-lbsec3" data-sec="${k}"><h3>${esc(title)}${small ? ` <small>${esc(small)}</small>` : ''}</h3><div class="amp-sbbody">${body}</div></section>`;
+  const LV_IC = { all: I_LBGRID, recent: I_HIST, never: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>',
+    multi: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="9" r="5"/><circle cx="15" cy="15" r="5"/></svg>', plates: I_PLATE,
+    want: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>' };
   const chk = on => `<span class="amp-chkbox${on ? ' on' : ''}" aria-hidden="true">${on ? I_CHECK : ''}</span>`;
   const tyN = k => files.filter(f => lbInF(f, lb.folder) && lbViewOk(f, lb.view) && lbTypeOf(f) === k).length;
   const fitN = bed => files.filter(f => lbInF(f, lb.folder) && lbViewOk(f, lb.view) && lbFitOf(f, bed) === true).length;
@@ -8991,12 +9400,13 @@ function drawLib() {
   const I_PRN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M5 8h14"/><path d="M9 14h6"/></svg>';
   const I_TAGS = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.5 12 4h7.5v7.5L11 20z"/><circle cx="15.5" cy="8.5" r="1.3"/></svg>';
   const side = `<aside class="amp-lbside" aria-label="${esc(t('amp_lv_h'))}">
-      ${sec('views', I_LBGRID, t('amp_lv_h'), '', views.map(x => `<button type="button" class="amp-sbrow amp-lbnav${isV(x.v) ? ' on' : ''}" data-lv="${x.v}"${isV(x.v) ? ' aria-current="true"' : ''}><span>${esc(lbViewTxt(x.v))}</span><b>${x.n}</b></button>`).join(''))}
-      ${sec('types', I_TYPE, t('amp_lib_type_h'), lb.types.size ? t('amp_sb_of', { n: lb.types.size, t: 3 }) : '', LB_TYPES.map(([k, l]) => `<button type="button" class="amp-sbrow${lb.types.has(k) ? ' on' : ''}" data-ty="${k}" aria-pressed="${lb.types.has(k)}">${chk(lb.types.has(k))}<span class="amp-lbty amp-lbty-${k}">${l}</span><span></span><b>${tyN(k)}</b></button>`).join(''))}
-      ${beds.length ? sec('fit', I_PRN, t('amp_lib_fit_h'), '', `<button type="button" class="amp-sbrow${fitP ? '' : ' on'}" data-fit=""><span>${esc(t('amp_lib_fit_any'))}</span></button>`
+      ${sec('views', I_LBGRID, t('amp_lv_h'), '', views.map(x => `<button type="button" class="amp-sbrow amp-lbnav${isV(x.v) ? ' on' : ''}" data-lv="${x.v}"${isV(x.v) ? ' aria-current="true"' : ''}>${LV_IC[x.v] || ''}<span>${esc(lbViewTxt(x.v))}</span><b>${x.n}</b></button>`).join(''))}
+      ${sec('types', I_TYPE, t('amp_lib_type_h'), lb.types.size ? t('amp_sb_of', { n: lb.types.size, t: 3 }) : '', LB_TYPES.filter(([k]) => lb.types.has(k) || tyN(k)).map(([k, l]) => `<button type="button" class="amp-sbrow${lb.types.has(k) ? ' on' : ''}" data-ty="${k}" aria-pressed="${lb.types.has(k)}">${chk(lb.types.has(k))}<span class="amp-lbty amp-lbty-${k}">${l}</span><span></span><b>${tyN(k)}</b></button>`).join(''))}
+      ${beds.length > 1 ? sec('fit', I_PRN, t('amp_lib_fit_h'), '', `<button type="button" class="amp-sbrow${fitP ? '' : ' on'}" data-fit=""><span>${esc(t('amp_lib_fit_any'))}</span></button>`
         + beds.map(p => `<button type="button" class="amp-sbrow${fitP && fitP.id === p.id ? ' on' : ''}" data-fit="${esc(p.id)}"><span>${esc(p.name)}</span><b>${fitN(p.bed)}</b></button>`).join('')) : ''}
-      ${folders.length ? sec('folders', I_FOLDER, t('amp_lf_h'), '', `<button type="button" class="amp-sbrow amp-lbnav${lb.folder === '*' ? ' on' : ''}" data-f="*"><span>${esc(t('amp_lib_all_folders'))}</span><b>${files.length}</b></button>`
-        + folders.map(x => `<button type="button" class="amp-sbrow amp-lbnav${isF(x.p) ? ' on' : ''}" data-f="${esc(x.p)}" style="padding-left:${10 + x.dep * 16}px"${isF(x.p) ? ' aria-current="true"' : ''}><span>${esc(lbFolderTxt(x.p))}</span><b>${x.n}</b></button>`).join('')) : ''}
+      ${sec('folders', I_FOLDER, t('amp_lf_h'), '', (folders.length ? `<button type="button" class="amp-sbrow amp-lbnav${lb.folder === '*' ? ' on' : ''}" data-f="*">${I_LBGRID}<span>${esc(t('amp_lib_all_folders'))}</span><b>${files.length}</b></button>`
+        + folders.map(x => `<button type="button" class="amp-sbrow amp-lbnav${isF(x.p) ? ' on' : ''}" data-f="${esc(x.p)}" style="padding-left:${10 + x.dep * 16}px"${isF(x.p) ? ' aria-current="true"' : ''}>${I_FOLDER}<span>${esc(lbFolderTxt(x.p))}</span><b>${x.n}</b></button>`).join('') : '')
+        + `<button type="button" class="amp-sbrow amp-lbnewf" data-newf="1"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>${esc(t('amp_lib_newf'))}</span></button>`)}
       ${tks.length ? sec('tags', I_TAGS, t('amp_lt_h'), lb.tag ? '#' + lb.tag : '', tks.slice(0, lb.allTags ? 200 : 8).map(k => { const on = !!(lb.tag && lb.tag.toLowerCase() === k);
           return `<button type="button" class="amp-sbrow${on ? ' on' : ''}" data-tg="${esc(tags[k].tg)}" aria-pressed="${on}">${chk(on)}<span>#${esc(tags[k].tg)}</span><b>${tags[k].n}</b></button>`; }).join('')
         + (tks.length > 8 && !lb.allTags ? `<button type="button" class="lnk amp-lbmoretags" data-alltags="1">${esc(t('amp_lib_tags_all', { n: tks.length }))}</button>` : '')) : ''}</aside>`;
@@ -9022,15 +9432,16 @@ function drawLib() {
   // Weiter drucken: die letzten drei Drucke aus der Bibliothek (nur in „Alle“ ohne Suche/Filter)
   const rec = lb.view === 'all' && lb.folder === '*' && !q && !lb.tag && !lb.sel && !fitP
     ? files.filter(f => !f.want && f.printed && f.print !== false).sort((a, b) => tsv(b.printed) - tsv(a.printed)).slice(0, 3) : [];
+  const I_PRINT_R = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>';
   const recPic = f => { const p1 = (f.plates || []).find(p => p.thumb); return f.photo ? `<img src="api.php?a=lib_thumb&amp;id=${f.id}&amp;n=0&amp;v=${f.v}" alt="" loading="lazy">`
     : p1 ? `<img src="api.php?a=lib_thumb&amp;id=${f.id}&amp;n=${p1.n}&amp;v=${f.v}" alt="" loading="lazy">` : (f.plate ? I_PLATE : lbIsGc(f) ? I_GCODE : I_BOX); };
   const recRow = f => { const l = f.last || {};
-    return `<div class="amp-lbrc"><span class="amp-lbrcpic">${recPic(f)}</span><span class="amp-lbrct"><b>${esc(f.name)}</b>
-      <span class="hint">${esc([f.printed ? ago(f.printed) : '', l.printer].filter(Boolean).join(' · '))}</span>
-      <span class="hint">${esc([l.s ? dur(Math.max(1, Math.round(l.s / 60))) : '', l.g ? gUse(l.g) : ''].filter(Boolean).join(' · '))}</span></span>
-      ${ps_ok() ? `<button type="button" class="btn sm" data-again="${f.id}"><span>${esc(t('amp_lib_again'))}</span></button>` : ''}</div>`; };
+    return `<div class="amp-lbrc"><span class="amp-lbrcpic">${recPic(f)}</span><span class="amp-lbrct"><b title="${esc(f.name)}">${esc(f.name)}</b>
+      <span class="hint">${esc([f.printed ? ago(f.printed) : '', l.s ? dur(Math.max(1, Math.round(l.s / 60))) : '', l.g ? gUse(l.g) : ''].filter(Boolean).join(' · '))}</span>
+      ${l.printer ? `<span class="hint">${esc(l.printer)}</span>` : ''}</span>
+      ${ps_ok() ? `<button type="button" class="amp-lbrcgo" data-again="${f.id}" title="${esc(t('amp_lib_again_t'))}" aria-label="${esc(t('amp_lib_again_t') + ': ' + f.name)}">${I_PRINT_R}<span hidden></span></button>` : ''}</div>`; };
   h += `<div class="amp-lbwrap">${side}<div class="amp-lbmain">${dd}${crumb}
-    <div class="lbbar amp-lbbar"><div class="amp-lbf${lb.fopen ? ' amp-fopen' : ''}"><span class="amp-lbqw"><input class="in lbsearch" type="search" id="lbq" placeholder="${esc(t('lib_search'))}" value="${esc(lb.q)}" aria-label="${esc(t('lib_search'))}">
+    <div class="lbbar amp-lbbar"><div class="amp-lbf${lb.fopen ? ' amp-fopen' : ''}"><span class="amp-lbqw"><svg class="amp-lbqi" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="in lbsearch" type="search" id="lbq" placeholder="${esc(t('amp_lib_search_n', { n: files.filter(f => !f.want).length }))}" value="${esc(lb.q)}" aria-label="${esc(t('lib_search'))}">
       <button type="button" class="amp-lbfb${lbFN ? ' on' : ''}" id="amplbfb" aria-expanded="${!!lb.fopen}" aria-controls="amplbfr" aria-label="${esc(t('amp_mf_btn') + (lbFN ? ' (' + lbFN + ')' : ''))}">${I_FILTER2}${lbFN ? `<span class="amp-fcount">${lbFN}</span>` : ''}</button></span>
       <div class="amp-lbf-r" id="amplbfr"><select class="in amp-lbtysel${lb.types.size ? ' on' : ''}" id="amplbtype" aria-label="${esc(t('amp_lib_type_h'))}"><option value="">${esc(t('amp_lib_type_all'))}</option>${LB_TYPES.map(([k, l]) => `<option value="${k}"${lb.types.size === 1 && lb.types.has(k) ? ' selected' : ''}>${l}</option>`).join('')}</select>${fitSel}${tagSel}${lb.view === 'recent' ? '' : `<select class="in" id="lbsort" aria-label="${esc(t('lib_sort'))}">${LB_SORTS.map(s => `<option value="${s}"${lb.sort === s ? ' selected' : ''}>${esc(t('lib_sort_' + s))}</option>`).join('')}</select>`}</div>
       <button type="button" class="btn sm amp-lbselb${lb.sel ? ' pri' : ''}" id="amplbselbtn" aria-pressed="${!!lb.sel}" title="${esc(selT)}" aria-label="${esc(selT)}">${I_SELECT}<span>${esc(selT)}</span></button></div></div>
@@ -9064,7 +9475,9 @@ function lbCard(f) {
   const np = (f.plates || []).filter(p => !p.empty).length, miss = f.plate ? f.parts.filter(p => !p.ok).length : 0;
   // Feinschliff 24.11.2026: höchstens zwei Abzeichen (Dateityp + das wichtigste: fehlt > Platte(n) > Mehrfarbig); Warnungen orange
   const bw = [f.gone ? t('amp_lib_gone') : '', miss ? t('amp_plate_missing_n', { n: miss }) : ''].filter(Boolean);
-  const bdg = [...bw, f.plate ? t('amp_plate_badge') : '', !f.plate && np > 1 ? t('lib_plates_n', { n: np }) : '', f.multi ? t('amp_lv_multi') : ''].filter(Boolean).slice(0, lbTypeOf(f) ? 1 : 2);
+  // 09.12.2026 (Mockup 2): „3MF“ steht schon in der Zeile darunter → Abzeichen nur für STL/G-Code und Besonderes
+  const tyB = lbTypeOf(f) === '3mf' ? '' : lbTypeOf(f);
+  const bdg = [...bw, f.plate ? t('amp_plate_badge') : '', !f.plate && np > 1 ? t('lib_plates_n', { n: np }) : '', f.multi ? t('amp_lv_multi') : ''].filter(Boolean).slice(0, tyB ? 1 : 2);
   const dims = f.plate ? null : lbDimsOf(f)[0];
   const nkids = f.plate ? 0 : ((lb.d && lb.d.files) || []).filter(x => x.parent === f.id).length;
   const meta = f.plate ? t('amp_plate_parts', { n: f.parts.length }) : [f.ext.toUpperCase(), dims ? lbDimTxt(dims) : fsize(f.size), f.gcode && f.gcode.printer ? f.gcode.printer : '', nkids ? t('amp_lib_files_n', { n: nkids + 1 }) : ''].filter(Boolean).join(' · ');
@@ -9076,9 +9489,9 @@ function lbCard(f) {
     ? `<span class="amp-lbqa"><button type="button" class="btn sm pri" data-qa="print"><span>${esc(t('lib_print'))}</span></button>${f.ext === 'stl' || (f.ext === '3mf' && !lbIsGc(f)) ? `<button type="button" class="btn sm" data-qa="edit" title="${esc(t('amp_ed_edit'))}" aria-label="${esc(t('amp_ed_edit'))}">${I_PEN}</button>` : ''}</span>` : '';
   return `<article class="lbcard amp-lbc${f.plate ? ' amp-plcard' : ''}${lb.sel ? ' amp-selm' : ''}${on ? ' amp-on' : ''}" data-id="${f.id}">
     <button type="button" class="amp-lbhit" aria-label="${esc(f.name)}"${lb.sel ? ` aria-pressed="${on}"` : ''}></button>${lb.sel ? `<span class="amp-chk" aria-hidden="true">${on ? I_CHECK : ''}</span>` : ''}
-    <span class="lbpic">${pic}${lbTypeOf(f) || bdg.length ? `<span class="amp-lbbdg">${lbTypeOf(f) ? `<span class="amp-lbty amp-lbty-${lbTypeOf(f)}">${esc((LB_TYPES.find(x => x[0] === lbTypeOf(f)) || [])[1])}</span>` : ''}${bdg.map(b => `<span${bw.includes(b) ? ' class="amp-lbbw"' : ''}>${esc(b)}</span>`).join('')}</span>` : ''}${qa}</span>
+    <span class="lbpic">${pic}${tyB || bdg.length ? `<span class="amp-lbbdg">${tyB ? `<span class="amp-lbty amp-lbty-${tyB}">${esc((LB_TYPES.find(x => x[0] === tyB) || [])[1])}</span>` : ''}${bdg.map(b => `<span${bw.includes(b) ? ' class="amp-lbbw"' : ''}>${esc(b)}</span>`).join('')}</span>` : ''}${dots.length ? `<span class="amp-lbcols" aria-hidden="true">${dots.map(c => `<i style="background:${esc(c)}"></i>`).join('')}</span>` : ''}${qa}</span>
     <span class="lbt"><b>${esc(f.name)}</b><span class="hint">${esc(fo ? meta + ' · ' + fo : meta)}</span>
-      <span class="amp-lbst"><span class="${f.prints ? '' : 'amp-lbnever'}">${esc(lbStatus(f))}</span>${dots.length ? `<span class="amp-dots" aria-hidden="true">${dots.map(c => `<i style="background:${esc(c)}"></i>`).join('')}</span>` : ''}</span></span></article>`;
+      <span class="amp-lbst"><span class="${f.prints ? 'amp-lbok' : 'amp-lbnever'}">${f.prints ? I_CHECK : ''}${esc(lbStatus(f))}</span></span></span></article>`;
 }
 /** Drucken aus der Bibliothek (Dialog, Karte, „Weiter drucken“): Platte → alle Teile, G-Code → direkt senden, sonst Druckansicht.
  *  Wie zuletzt: der letzte Drucker ist in der Druckansicht vorgewählt (lb.hand.printer, build_web.py-Patch). o: { btn, lbl, plate, err } */
@@ -9570,6 +9983,8 @@ function lbBind() {
   };
   if ($('#lbsort')) $('#lbsort').onchange = e => { lb.sort = e.target.value; pref('lib_s', lb.sort); drawLib(); };
   if ($('#amplbselbtn')) $('#amplbselbtn').onclick = () => { lb.sel = lb.sel ? null : new Set(); lb.mode = ''; drawLib(); };
+  // „Neuer Ordner“ (09.12.2026): Ordner entstehen durch Verschieben — Auswahl mit Ordnerfeld öffnen, Modelle antippen, Namen eingeben
+  view.querySelectorAll('[data-newf]').forEach(b => b.onclick = () => { lb.sel = new Set(); lb.mode = 'move'; drawLib(); toast(t('amp_lib_newf_hint')); setTimeout(() => { const i = $('#amplbselin'); if (i) i.focus(); }, 60); });
   if ($('#amplbfb')) $('#amplbfb').onclick = () => { lb.fopen = !lb.fopen; const f = view.querySelector('.amp-lbf'); if (f) f.classList.toggle('amp-fopen', lb.fopen); $('#amplbfb').setAttribute('aria-expanded', String(lb.fopen)); };
   view.querySelectorAll('#amplbsel [data-sa]').forEach(b => b.onclick = () => ampLibSelAct(b.dataset.sa));
   const si = $('#amplbselin');
@@ -9937,12 +10352,21 @@ const I_USER_S = msSvg('<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.
 const I_CLOCK_S = msSvg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>', 13);
 /** 9455883 → „9,5 Mio.“ (de) bzw. „9.5M“ (en) */
 const ncompact = n => { try { return new Intl.NumberFormat(LANG, { notation: 'compact', maximumFractionDigits: 1 }).format(n); } catch (e) { return nshort(n); } };
+/** „&amp;“ & Co. aus den Quellen (Creality Cloud kodiert doppelt) → Zeichen; esc() kodiert danach wieder richtig (09.12.2026) */
+const msDec = s => String(s || '').replace(/&(amp|quot|#0?39|apos|lt|gt);/g, (x, k) => ({ amp: '&', quot: '"', '#39': "'", '#039': "'", apos: "'", lt: '<', gt: '>' })[k]).replace(/&(amp|quot|#0?39|apos|lt|gt);/g, (x, k) => ({ amp: '&', quot: '"', '#39': "'", '#039': "'", apos: "'", lt: '<', gt: '>' })[k]);
+/** Gleiches Modell auf anderer Plattform? Name ohne Zeichen/Zusätze + Designer vergleichen */
+const msKey = h => msDec(h.name).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+// Designer heißen auf jeder Plattform anders (Whale Island: „Рамиль Тимергалин“ / „Quantum store“) → langer gleicher Name reicht, kurze Namen („Vase“) nur mit gleichem Designer
+const msDup = (a, b) => !!a && !!b && !!msKey(a) && msKey(a) === msKey(b) && (msKey(a).length >= 16 || (!!a.designer && msKey({ name: a.designer }) === msKey({ name: b.designer || '' })));
+const msSame = (a, b) => a.source !== b.source && msDup(a, b);
+/** Beschreibung: Zierzeilen weg, Aufzählungen und Nummern auf eigene Zeilen (3DSEARCH liefert alles in einer Zeile) */
+const msDescTxt = s => msDec(s).replace(/([*=_~#\-–—•·+])\1{2,}/g, ' ').replace(/[ \t]*•[ \t]*/g, '\n• ').replace(/\s(\d{1,2}\.)\s(?=\p{Lu})/gu, '\n$1 ').replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 function msCard(h) {
   const on = !!h.saved, inC = !!(h.saved && h.folder), tags = (h.tags || []).slice(0, 3);
   const lbl = t('amp_ms_likes', { n: nfmt(h.likes || 0) }) + ', ' + t('amp_ms_makes', { n: nfmt(h.makes || 0) });
   return `<div class="lbcard amp-mcard"><button type="button" class="amp-mopen" data-open="${esc(h.id)}"><span class="lbpic">${msImg(h.img, 'amp-photo')}
       <span class="amp-msrc"><i style="background:${MS_COL[h.source] || '#6b7280'}"></i>${esc(s3dName(h.source))}</span>${h.is_free === false ? `<span class="amp-mpaid">${esc(t('amp_ms_paid'))}</span>` : ''}${h.winner ? `<span class="amp-mwin">${esc(t('amp_ct_winner'))}</span>` : ''}</span>
-      <span class="lbt"><b>${esc(h.name)}</b>${h.designer ? `<span class="hint amp-mdes">${I_USER_S}<span>${esc(h.designer)}</span></span>` : ''}<span class="amp-mstat" aria-label="${esc(lbl)}"><span>${I_HEART}${esc(nshort(h.likes))}</span><span>${I_MAKE}${esc(nshort(h.makes))}</span></span>${tags.length ? `<span class="amp-mtags">${tags.map(x => `<span>${esc(x)}</span>`).join('')}</span>` : ''}</span></button>
+      <span class="lbt"><b>${esc(msDec(h.name))}</b>${h.designer ? `<span class="hint amp-mdes">${I_USER_S}<span>${esc(h.designer)}</span></span>` : ''}<span class="amp-mstat" aria-label="${esc(lbl)}"><span>${I_HEART}${esc(nshort(h.likes))}</span><span>${I_MAKE}${esc(nshort(h.makes))}</span></span>${tags.length ? `<span class="amp-mtags">${tags.map(x => `<span>${esc(x)}</span>`).join('')}</span>` : ''}</span></button>
     <span class="amp-macts"><button type="button" class="amp-markbtn${on ? ' on' : ''}" data-mark="${esc(h.id)}" aria-pressed="${on}" aria-label="${esc(t(on ? 'amp_wanted' : 'amp_want'))}: ${esc(h.name)}" title="${esc(t(on ? 'amp_wanted' : 'amp_want'))}">${I_MARK(on)}</button><button type="button" class="amp-collbtn${inC ? ' on' : ''}" data-coll2="${esc(h.id)}" aria-label="${esc(t('amp_coll_btn'))}: ${esc(h.name)}" title="${esc(inC ? t('amp_coll_in', { f: h.folder }) : t('amp_coll_btn'))}">${I_FOLDERP}</button></span></div>`;
 }
 /** Eine Karte neu zeichnen (nach Merken/Sammlung), überall wo sie steht */
@@ -10318,7 +10742,7 @@ async function viewModel(id) {
   const g_ = navGen, tok = ++msPageN;
   const live = () => g_ === navGen && tok === msPageN && !!view.querySelector('.amp-mp');
   const h = msSeen.get(id) || msFind(id) || { id };
-  let m = { ...h }, state = h.name ? 'part' : 'load', rel = null;   // part = Details laden noch, full = fertig, err = nichts da
+  let m = { ...h }, state = h.name ? 'part' : 'load', rel = null, also = [], descOpen = false;   // part = Details laden noch, full = fertig, err = nichts da
   const toSearch = (q, designer) => {
     ms.q = q; ms.designer = designer || ''; if (q) msRecentAdd(q);
     ms.gen++; ms.loaded = false; ms.hits = []; ms.listY = null;
@@ -10328,16 +10752,23 @@ async function viewModel(id) {
   const drawInfo = () => {
     const box = $('#mpinfo'); if (!box) return;
     const st = [m.likes ? t('amp_ms_likes', { n: nfmt(m.likes) }) : '', m.makes ? t('amp_ms_makes', { n: nfmt(m.makes) }) : ''].filter(Boolean).join(' · ');
-    box.innerHTML = `<p class="amp-msby">${m.designer ? `<button type="button" class="amp-mslink" id="msdes" title="${esc(t('amp_ms_more_by', { d: m.designer }))}">${I_USER}<span>${esc(m.designer)}</span></button><span aria-hidden="true">·</span>` : ''}<span class="amp-msrcl"><i style="background:${MS_COL[m.source] || '#6b7280'}"></i>${esc(s3dName(m.source))}</span>${m.is_free === false ? ` <span class="tag">${esc(t('amp_ms_paid'))}</span>` : m.is_free ? ` <span class="tag on">${esc(t('amp_models_free'))}</span>` : ''}${m.license ? ` <span class="tag">${esc(m.license)}</span>` : ''}</p>
+    // 09.12.2026 (Mockup 3, User: „Beschreibung hat keinen Hintergrund wie die anderen“): Infos + Knöpfe in einer Karte, Beschreibung als eigene Karte
+    const sum = m.summary ? msDescTxt(m.summary) : '', cut = (m.summary || '').length >= 1450;
+    const moreRow = m.designer || also.length ? `<div class="amp-mpmore">${m.designer ? `<button type="button" class="amp-mplink" id="msdes2">${I_USER}<span>${esc(t('amp_ms_more_by', { d: m.designer }))}</span></button>` : ''}
+      ${also.length ? `<span class="amp-mpalso">${esc(t('amp_ms_also'))} ${also.map(x => `<a class="amp-mpalsoc" href="${esc(x.url || '#models/' + encodeURIComponent(x.id))}"${x.url ? ' target="_blank" rel="noopener"' : ` data-also="${esc(x.id)}"`}><i style="background:${MS_COL[x.source] || '#6b7280'}"></i>${esc(s3dName(x.source))}</a>`).join('')}</span>` : ''}</div>` : '';
+    box.innerHTML = `<div class="amp-mpcard"><p class="amp-msby">${m.designer ? `<button type="button" class="amp-mslink" id="msdes" title="${esc(t('amp_ms_more_by', { d: m.designer }))}">${I_USER}<span>${esc(m.designer)}</span></button><span aria-hidden="true">·</span>` : ''}<span class="amp-msrcl"><i style="background:${MS_COL[m.source] || '#6b7280'}"></i>${esc(s3dName(m.source))}</span>${m.is_free === false ? ` <span class="tag">${esc(t('amp_ms_paid'))}</span>` : m.is_free ? ` <span class="tag on">${esc(t('amp_models_free'))}</span>` : ''}${m.license ? ` <span class="tag">${esc(m.license)}</span>` : ''}</p>
       ${st ? `<p class="hint amp-msst">${esc(st)}</p>` : ''}
       ${(m.tags || []).length ? `<div class="amp-lbtags amp-mstags">${m.tags.slice(0, 10).map(x => `<button type="button" class="tag amp-ctag amp-tagbtn" data-tq="${esc(x)}" title="${esc(t('amp_ms_search_for', { q: x }))}">${esc(x)}</button>`).join('')}</div>` : ''}
       ${m.saved && m.folder ? `<button type="button" class="amp-mscoll" id="mscollgo">${I_FOLDER2}<span>${esc(t('amp_coll_in', { f: m.folder }))}</span></button>` : ''}
       <div class="amp-mpacts amp-msdf"><button type="button" class="btn pri" id="msmark">${I_MARK(!!m.saved)} <span>${esc(t(m.saved ? 'amp_want_open' : 'amp_want_lib'))}</span></button>
         <button type="button" class="btn" id="mscoll">${I_FOLDER2} <span>${esc(t('amp_coll_btn'))}</span></button>
         ${m.url ? `<a class="btn" href="${esc(m.url)}" target="_blank" rel="noopener">${I_EXT} ${esc(t('amp_want_on', { s: s3dName(m.source) }))}</a>` : ''}</div>
-      <p class="hint">${esc(t('amp_want_hint', { s: s3dName(m.source) }))}</p>
-      ${m.designer ? `<p class="amp-msmoreby"><button type="button" class="btn" id="msdes2">${I_USER} <span>${esc(t('amp_ms_more_by', { d: m.designer }))}</span></button></p>` : ''}
-      ${state === 'part' ? `<p class="hint">${esc(t('loading'))}</p>` : m.summary ? `<section class="amp-mpdesc"><h2>${esc(t('amp_ms_desc'))}</h2><p class="amp-mssum">${esc(m.summary)}</p></section>` : ''}`;
+      <p class="hint">${esc(t('amp_want_hint', { s: s3dName(m.source) }))}</p>${moreRow}</div>
+      ${state === 'part' ? `<p class="hint">${esc(t('loading'))}</p>` : sum ? `<section class="amp-mpcard amp-mpdesc${descOpen ? ' open' : ''}"><h2>${esc(t('amp_ms_desc'))}</h2><div class="amp-mpdtxt"><p class="amp-mssum">${esc(sum)}${cut ? ' …' : ''}</p></div>
+        <div class="amp-mpdrow"><button type="button" class="btn sm" id="msdescmore" hidden><span>${esc(t(descOpen ? 'amp_ms_desc_less' : 'amp_ms_desc_all'))}</span>${I_CHEV}</button>${cut && m.url ? `<a class="hint" href="${esc(m.url)}" target="_blank" rel="noopener">${esc(t('amp_ms_desc_full', { s: s3dName(m.source) }))}</a>` : ''}</div></section>` : ''}`;
+    const dm = $('#msdescmore'), dt = box.querySelector('.amp-mpdtxt');
+    if (dm && dt) { dm.hidden = !descOpen && dt.scrollHeight <= dt.clientHeight + 4; dm.onclick = () => { descOpen = !descOpen; drawInfo(); }; }
+    box.querySelectorAll('[data-also]').forEach(a => a.onclick = e => { e.preventDefault(); const x = also.find(z => String(z.id) === a.dataset.also); if (x) msOpen(x); });
     $('#mscoll').onclick = () => msColl(m, () => { if (dlg.open) dlg.close(); h.saved = m.saved; h.folder = m.folder; if (live()) drawInfo(); });
     if ($('#mscollgo')) $('#mscollgo').onclick = () => msToLib(m.folder, false);
     for (const x of ['#msdes', '#msdes2']) if ($(x)) $(x).onclick = () => toSearch('', m.designer);
@@ -10350,7 +10781,7 @@ async function viewModel(id) {
   const draw = () => {
     const imgs = [...new Set((m.imgs && m.imgs.length ? m.imgs : [m.img]).filter(Boolean))];
     view.innerHTML = `<div class="amp-mp">
-      <div class="amp-mphead"><button type="button" class="amp-mpback" id="mpback" aria-label="${esc(t('amp_ms_back'))}" title="${esc(t('amp_ms_back'))}">${I_BACK}</button><h1 class="amp-mph1">${esc(m.name || '')}</h1></div>
+      <div class="amp-mphead"><button type="button" class="amp-mpback" id="mpback" aria-label="${esc(t('amp_ms_back'))}" title="${esc(t('amp_ms_back'))}">${I_BACK}</button><h1 class="amp-mph1">${esc(msDec(m.name || ''))}</h1></div>
       ${state === 'err' ? `<div class="note warn-note">${esc(t('amp_models_err'))}</div>` : state === 'load' ? `<div class="loading">${esc(t('loading'))}</div>`
         : `<div class="amp-mphero">${msGal(imgs)}<div class="amp-mpinfo" id="mpinfo"></div></div>
       <section class="amp-msrelw" id="mprelw"><h2>${esc(t('amp_ms_rel'))}</h2><div id="msrel">${relHtml()}</div></section>`}</div>`;
@@ -10375,12 +10806,27 @@ async function viewModel(id) {
     if (state === 'err') return;
     let q = null; try { q = await api('amp_s3d_related', { id: m.id }); } catch (e) {}
     if (!live()) return;
-    rel = ((q && q.hits) || []).filter(x => x.id !== m.id); ms.rel = rel;
+    const hits = ((q && q.hits) || []).filter(x => x.id !== m.id);
+    also = hits.filter(x => msSame(m, x)).filter((x, i, a) => a.findIndex(y => y.source === x.source) === i);
+    rel = hits.filter(x => !msDup(m, x)).filter((x, i, a) => !a.slice(0, i).some(y => msDup(y, x))); ms.rel = rel;
+    if (also.length) drawInfo();
     const box = $('#msrel');
-    if (box) { if (rel.length) box.innerHTML = relHtml(); else $('#mprelw').remove(); }
+    if (box) { if (rel.length) { box.innerHTML = relHtml(); msRelFit(); } else $('#mprelw').remove(); }
   })();
 }
 
+/** Ähnliche Modelle am PC: nur volle Reihen zeigen (User 09.12.: „10 ähnliche bei 7 pro Reihe macht keinen Sinn – eher 7“) → genau eine Reihe */
+function msRelFit() {
+  const g = view.querySelector('.amp-mp .amp-msrel'); if (!g) return;
+  const fit = () => {
+    if (!g.isConnected) { window.removeEventListener('resize', fit); return; }
+    const cards = [...g.children]; cards.forEach(c => { c.hidden = false; });
+    if (getComputedStyle(g).gridAutoFlow.startsWith('column')) return;   // Handy: eine Wischreihe, nichts ausblenden
+    const cols = getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+    if (cards.length > cols) cards.slice(cols).forEach(c => { c.hidden = true; });
+  };
+  fit(); window.addEventListener('resize', fit);
+}
 // ── Wettbewerbe (18.11.2026, Teil von „Modellsuche wie 3DSEARCH“): #contests = Liste (laufend/beendet, Plattform), #contests/<id> = ein
 // Wettbewerb mit Preisen, Beschreibung und eingereichten Modellen (merken, zur Sammlung). Mitmachen geht auf der Seite des Veranstalters.
 // Daten: 3DSEARCH api/v1/contests (Bilder über den 3DSEARCH-Proxy). Plattformwahl: Desktop Chips, Handy Dropdown (keine Wischleiste).
@@ -10769,16 +11215,29 @@ const I_SLIDERS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" s
 const I_PLUS_S = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 /** Kopf der Druckerseiten: Überschrift als Auswahl (Übersicht · Druckaufträge · Bibliothek · Drucker hinzufügen), rechts Drucken
  *  bzw. eigene Knöpfe ($acts). Ersetzt prHead von /filament (dort prHead_3ds) auf Handy und PC. */
+const PR_TAB_IC = {
+  overview: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
+  cams: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  pqueue: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>',
+  jobs: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
+  maint: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>' };
+let prHasCam = false;
 function prHead(active, acts) {
   // Kamera-Seite (04.12.2026): im Bereichsmenü und als Knopf neben „Drucken“, sobald ein Drucker eine Kamera haben kann
-  const hasCam = active === 'cams' || ampCwPrinters().length > 0;
+  const hasCam = prHasCam = prHasCam || active === 'cams' || ampCwPrinters().length > 0;   // gemerkt: Reiter springen nicht, solange Unterseiten noch laden
   const tabs = [['overview', '#printers', t('pr_tab_overview')], ...(hasCam ? [['cams', '#cams', t('amp_cw_h')]] : []), ...(AMP.agent && AMP.remote ? [['pqueue', '#pqueue', t('amp_q_h')]] : []), ['jobs', '#jobs', t('pr_tab_jobs')], ['maint', '#maint', t('pr_tab_maint')], ['library', '#library', t('tab_library')], ['connect', '#connect', t('pr_tab_connect')]];
   const cur = tabs.find(x => x[0] === active) || tabs[0], title = cur[0] === 'overview' ? t('pr_h') : cur[2];
   const cb = active === 'overview' && hasCam ? `<a class="btn amp-phcam" href="#cams" title="${esc(t('amp_cw_all'))}" aria-label="${esc(t('amp_cw_all'))}">${I_CAM}<span>${esc(t('amp_cw_h'))}</span></a>` : '';
   const go = acts !== undefined ? acts : cb + (ps_ok() ? `<a class="btn pri amp-phgo" href="#print">${I_PRINT_S}<span>${esc(t('tab_print'))}</span></a>` : '');
-  return `<div class="ph-row amp-ph"><details class="subdd amp-hdd"><summary aria-label="${esc(t('amp_area_switch') + ': ' + title)}"><h1>${esc(title)}</h1>${I_CHEV}</summary>
+  // 09.12.2026 (Mockup 4, User: „das sucht niemand da“): am PC sichtbare Reiter statt Ausklappmenü am Titel, „Drucker hinzufügen“ als Knopf,
+  // Kameras nur noch als Reiter; am Handy bleibt die Auswahlliste (keine Wischleisten). Bibliothek steht oben → nicht als Reiter.
+  const ptabs = tabs.filter(x => x[0] !== 'library' && x[0] !== 'connect'), isTab = ptabs.some(x => x[0] === cur[0]);
+  const qn = ampQC.d && ampQC.d.on ? ampQC.d.jobs.filter(j => j.state === 'wait').length : 0;
+  const nav = isTab ? `<nav class="amp-prtabs" aria-label="${esc(t('amp_area_switch'))}">${ptabs.map(([k, h, l]) => `<a href="${h}"${cur[0] === k ? ' class="on" aria-current="page"' : ''}>${PR_TAB_IC[k] || ''}<span>${esc(l)}</span>${k === 'pqueue' && qn ? `<b class="amp-prtabn">${qn}</b>` : ''}</a>`).join('')}</nav>` : '';
+  const add = active === 'overview' && acts === undefined ? `<a class="btn amp-phadd" href="#connect">${I_PLUS_S}<span>${esc(t('pr_tab_connect'))}</span></a>` : '';
+  return `<div class="ph-row amp-ph"><h1 class="amp-phh">${esc(isTab ? t('pr_h') : title)}</h1><details class="subdd amp-hdd"><summary aria-label="${esc(t('amp_area_switch') + ': ' + title)}"><h1>${esc(title)}</h1>${I_CHEV}</summary>
       <nav class="subdd-list">${tabs.map(([k, h, l]) => `<a href="${h}" class="${cur[0] === k ? 'on' : ''}">${esc(l)}${cur[0] === k ? I_CHECK : ''}</a>`).join('')}</nav></details>
-    ${go ? `<div class="ph-acts">${go}</div>` : ''}</div>`;
+    ${go || add ? `<div class="ph-acts">${add}${go}</div>` : ''}</div>${nav}`;
 }
 /** Druckerkarten nach dem Zeichnen ordnen (läuft vor dem Binden der Knöpfe, drawPrinters → build_web.py). */
 // Feinschliff 24.11.2026 (Leinwand claude.ai/artifact/L4u7b8AvmW7L36AdRobGyA, User: „bau es um“): Stand + Jetzt abfragen in der
@@ -10846,6 +11305,11 @@ function ampPrTidy() {
       || card.querySelector(':scope > .ad-bar') || card.querySelector(':scope > .job, :scope > .done-now') || card.querySelector(':scope > .pc-live') || card.querySelector(':scope > .pc-top');
     const last = document.createElement('div'); last.className = 'amp-plast'; last.dataset.plast = pid; last.hidden = true;
     anchor.after(last);
+    if (AMP.agent && AMP.remote) {   // „Als Nächstes: … aus der Warteschlange“ über den Fächern (09.12.2026, Mockup 4; ampQNext füllt)
+      const nx = document.createElement('div'); nx.className = 'amp-qnext'; nx.dataset.qnext = pid; nx.hidden = true;
+      const fach = card.querySelector(':scope > .amp-tubes-h') || card.querySelector(':scope > details.amp-slots') || card.querySelector(':scope > .slots') || card.querySelector(':scope > .amp-tubes');
+      if (fach) fach.before(nx); else last.before(nx);
+    }
     if (acts.childElementCount) last.after(acts);
     if (ctl || boxes) {
       const pan = document.createElement('div');
@@ -10920,10 +11384,11 @@ function ampPrMenu(card, pid) {
 /** Infozeile: „Lüfter & Licht · aus“ bzw. was läuft (Luftfilter 60 %, Licht an) — Antippen öffnet Steuern. */
 function ampPrInfo(card, ctl, pid) {
   const live = card.querySelector(':scope > .pc-live'); if (!live) return;
-  const on = [...ctl.querySelectorAll('.amp-ct.on:not(.pw)')].map(b => { const n = (b.querySelector('.amp-ct-t b') || {}).textContent || '', v = (b.querySelector('.amp-ct-t small') || {}).textContent || ''; return `${n} ${v}`.trim(); }).filter(Boolean);
+  // Heizungen (.ht, Temperatur live 09.12.2026) nicht in der Zusammenfassung — Ist-Werte stehen schon in Düse/Bett; dafür nennt das Feld sie
+  const on = [...ctl.querySelectorAll('.amp-ct.on:not(.pw):not(.ht)')].map(b => { const n = (b.querySelector('.amp-ct-t b') || {}).textContent || '', v = (b.querySelector('.amp-ct-t small') || {}).textContent || ''; return `${n} ${v}`.trim(); }).filter(Boolean);
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'tchip amp-ctlchip'; b.dataset.ampsteer = pid; b.setAttribute('aria-expanded', String(ampSteer.has(pid)));
-  b.innerHTML = `<small>${esc(t('amp_info_ctl'))}</small><b>${esc(on.length ? on.join(' · ') : t('amp_info_off'))}</b>`;
+  b.innerHTML = `<small>${esc(t(ctl.querySelector('.amp-heat-g') ? 'amp_info_ctl_heat' : 'amp_info_ctl'))}</small><b>${esc(on.length ? on.join(' · ') : t('amp_info_off'))}</b>`;
   const grow = live.querySelector(':scope > .grow');
   if (grow) grow.before(b); else live.append(b);
 }
@@ -11121,6 +11586,7 @@ function ampPrExtras() {
   const box = document.createElement('div'); box.className = 'amp-prx';
   const lx = document.createElement('div'); lx.className = 'amp-prxl'; lx.innerHTML = ampPrxHtml();
   box.append(lx); wrap.after(box);
+  if (AMP.agent && AMP.remote) ampQCard();
 }
 
 // ── Fach ohne Material (Meldung #33, 24.11.2026): Der Snapmaker U1 meldet bei Spulen ohne RFID-Chip „NONE“, solange am Display kein Typ
@@ -11627,6 +12093,211 @@ window.ampLibFilesDraw = () => {
     }
   };
 };
+
+// ── Lagerorte neu (09.12.2026, Mockup 5, User: „sieht komisch aus, aufhübschen“ + Foto je Lagerort; Entscheidung „viel besser ja“) ──
+// Ersetzt viewLocations von /filament (dort viewLocations_3ds, build_web.py). Spalten füllen die Breite (am Handy untereinander, keine
+// Wischleiste), Kopf mit eigenem Foto, ⋯-Menü statt „← Umbenennen Löschen“, automatische Spalte „Im Drucker: …“ für Spulen in Fächern.
+const locOpen = new Set();
+const LOC_MAX = 6;
+const I_CAM_S = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+const I_LDOTS = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
+const I_GRIP = '<svg viewBox="0 0 24 24" width="12" height="16" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+/** Foto verkleinern (längste Seite 900 px, JPEG) — passt dann in die Daten wie das Druckerfoto */
+function locShrink(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      let q = 0.82, b = c.toDataURL('image/jpeg', q);
+      while (b.length > 400e3 && q > 0.4) { q -= 0.12; b = c.toDataURL('image/jpeg', q); }
+      res(b);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad_file')); };
+    img.src = url;
+  });
+}
+async function viewLocations() {
+  await loadSpools();
+  const locs = (await get('locations')).locations;
+  const act = st.spools.filter(s => !s.archived), inPr = s => !!(s.slots && s.slots.length);
+  const at = n => act.filter(s => !inPr(s) && (s.location || '') === n).sort(bySlot);
+  const cols = locs.concat(at('').length ? [{ id: 0, name: '' }] : []);
+  const allCols = locs.concat([{ id: 0, name: '' }]);   // fürs Antippen: „Ohne Lagerort“ immer als Ziel
+  const prs = [];
+  act.filter(inPr).forEach(s => { const sl = s.slots[0]; let p = prs.find(x => x.pid === sl.pid); if (!p) prs.push(p = { pid: sl.pid, name: sl.printer, ss: [] }); p.ss.push(s); });
+  prs.forEach(p => p.ss.sort((a, b) => (a.slots[0].index || 0) - (b.slots[0].index || 0)));
+  const sum = ss => t(ss.length === 1 ? 'amp_loc_n1' : 'amp_loc_n', { n: ss.length, kg: kg(ss.reduce((a, s) => a + s.left, 0)) });
+  const gCls = s => s.left <= 0 || isLow(s) ? ' bad' : s.total > 0 && s.left / s.total < 0.2 ? ' warn' : '';
+  const row = (s, pr) => `<div class="amp-lrow lchip" ${pr ? '' : 'draggable="true" '}data-id="${s.id}" tabindex="0">${pr ? '' : `<span class="amp-lgrip" aria-hidden="true">${I_GRIP}</span>`}${ring(s)}
+      <span class="amp-lrt"><b>${esc(ampSpName(s))}</b><small>${esc(pr ? [s.slots[0].slot === 'ext' ? t('slot_ext') : t('amp_loc_slot', { n: s.slots[0].slot }), s.color_name].filter(Boolean).join(' · ') : s.color_name || s.material || '')}</small></span>
+      <b class="amp-lg${gCls(s)}">${esc(g(s.left))}</b></div>`;
+  const list = (k, ss, pr) => { const open = locOpen.has(k), show = open ? ss : ss.slice(0, LOC_MAX);
+    return show.map(s => row(s, pr)).join('') + (ss.length > LOC_MAX ? `<button type="button" class="amp-lmore" data-lmore="${esc(k)}">${esc(open ? t('amp_loc_less') : t('amp_loc_more', { n: ss.length - LOC_MAX }))}</button>` : ''); };
+  const menu = (c, i) => `<details class="smenu amp-lmenu" data-k="lm${c.id}"><summary class="amp-lic" aria-label="${esc(t('amp_loc_menu', { l: c.name }))}" title="${esc(t('amp_loc_menu', { l: c.name }))}">${I_LDOTS}</summary><div class="smenu-l">
+      <button type="button" data-lren="${c.id}">${esc(t('rename'))}</button>
+      <button type="button" data-lphoto="${c.id}">${esc(t(c.img ? 'amp_loc_photo_chg' : 'amp_loc_photo_add'))}</button>
+      ${c.img ? `<button type="button" data-lphdel="${c.id}">${esc(t('amp_loc_photo_del'))}</button>` : ''}
+      ${i > 0 ? `<button type="button" data-lup="${c.id}">${esc(t('move_left'))}</button>` : ''}${i < locs.length - 1 ? `<button type="button" data-ldown="${c.id}">${esc(t('amp_loc_right'))}</button>` : ''}
+      <button type="button" class="bad" data-ldel="${c.id}">${esc(t('act_delete'))}</button></div></details>`;
+  const col = (c, i) => {
+    const ss = at(c.name), k = 'l' + c.id;
+    const head = c.id ? `<header class="amp-lhd${c.img ? ' amp-lhimg' : ''}"${c.img ? ` style="background-image:url('${esc(c.img)}')"` : ''}>
+        ${c.img ? '' : `<button type="button" class="amp-lphadd" data-lphoto="${c.id}">${I_CAM_S}<span>${esc(t('amp_loc_photo_add'))}</span></button>`}
+        <span class="amp-lht"><b>${esc(c.name)}</b><small>${esc(sum(ss))}</small></span>
+        ${c.img ? `<button type="button" class="amp-lic amp-lcam" data-lphoto="${c.id}" aria-label="${esc(t('amp_loc_photo_chg'))}" title="${esc(t('amp_loc_photo_chg'))}">${I_CAM_S}</button>` : ''}${menu(c, i)}</header>`
+      : `<header class="amp-lhd amp-lh0"><span class="amp-lht"><b>${esc(t('no_location'))}</b><small>${esc(sum(ss))}</small></span></header>`;
+    return `<section class="lcol amp-lcol" data-loc="${esc(c.name)}" data-lid="${c.id}" data-drop="${esc(t('amp_loc_drop'))}">${head}<div class="ldrop">${list(k, ss) || `<p class="hint amp-l0">${esc(t('loc_empty'))}</p>`}</div></section>`;
+  };
+  const prCol = p => `<section class="amp-lcol amp-lpr"><header class="amp-lhd amp-lh0"><span class="amp-lpri">${I_PRINTER}</span><span class="amp-lht"><b>${esc(t('amp_loc_inpr', { p: p.name }))}</b><small>${esc(sum(p.ss) + ' · ' + t('amp_loc_auto'))}</small></span></header>
+      <div class="ldrop">${list('p' + p.pid, p.ss, true)}</div></section>`;
+  const y = window.scrollY;
+  view.innerHTML = `<h1>${t('spools_h')}</h1>${spoolTabs('locations')}
+    <div class="amp-lbar"><p class="lead">${esc(t('amp_loc_lead'))}</p><button type="button" class="btn pri" id="lnewb">${I_PLUS_S}<span>${esc(t('amp_loc_new'))}</span></button></div>
+    <input type="file" id="lphfile" accept="image/*" hidden>
+    <div class="board amp-lboard">${cols.map(col).join('')}${prs.map(prCol).join('')}</div>`;
+  window.scrollTo(0, y);
+  // Ziehen (Maus) — am Handy: antippen → Ziel wählen
+  let dragId = null;
+  view.querySelectorAll('.amp-lcol:not(.amp-lpr) .lchip').forEach(c => {
+    c.addEventListener('dragstart', e => { dragId = +c.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.dataset.id); c.classList.add('drag'); view.classList.add('amp-ldragging'); });
+    c.addEventListener('dragend', () => { c.classList.remove('drag'); view.classList.remove('amp-ldragging'); });
+  });
+  view.querySelectorAll('.amp-lcol .lchip').forEach(c => {
+    const pick = () => c.closest('.amp-lpr') ? (location.hash = 's' + c.dataset.id) : moveDialog(+c.dataset.id, allCols);
+    c.addEventListener('click', pick);
+    c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+  });
+  view.querySelectorAll('.lcol.amp-lcol').forEach(cl => {
+    cl.addEventListener('dragover', e => { e.preventDefault(); cl.classList.add('over'); });
+    cl.addEventListener('dragleave', e => { if (!cl.contains(e.relatedTarget)) cl.classList.remove('over'); });
+    cl.addEventListener('drop', async e => {
+      e.preventDefault(); cl.classList.remove('over'); view.classList.remove('amp-ldragging');
+      const id = dragId || +e.dataTransfer.getData('text/plain'); dragId = null;
+      const s = id && st.spools.find(x => x.id === id);
+      if (s && (s.location || '') !== cl.dataset.loc) await moveSpool(id, cl.dataset.loc);
+    });
+  });
+  view.querySelectorAll('[data-lmore]').forEach(b => b.onclick = () => { const k = b.dataset.lmore; locOpen.has(k) ? locOpen.delete(k) : locOpen.add(k); viewLocations(); });
+  $('#lnewb').onclick = async () => {
+    const n = prompt(t('amp_loc_new_q'), ''); if (!n || !n.trim()) return;
+    try { await api('location_save', { name: n.trim() }); viewLocations(); } catch (er) { fail(er); }
+  };
+  view.querySelectorAll('[data-lren]').forEach(b => b.onclick = async () => {
+    const c = locs.find(x => x.id === +b.dataset.lren), n = prompt(t('loc_rename_prompt'), c.name);
+    if (!n || !n.trim() || n.trim() === c.name) return;
+    try { await api('location_save', { id: c.id, name: n.trim() }); viewLocations(); } catch (er) { fail(er); }
+  });
+  view.querySelectorAll('[data-ldel]').forEach(b => b.onclick = async () => {
+    if (!confirm(t('loc_del_confirm'))) return;
+    try { await api('location_delete', { id: +b.dataset.ldel }); viewLocations(); } catch (er) { fail(er); }
+  });
+  const order = async (id, d) => {
+    const ids = locs.map(l => l.id), i = ids.indexOf(id), j = i + d;
+    if (i < 0 || j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]];
+    try { await api('location_order', { ids }); viewLocations(); } catch (er) { fail(er); }
+  };
+  view.querySelectorAll('[data-lup]').forEach(b => b.onclick = () => order(+b.dataset.lup, -1));
+  view.querySelectorAll('[data-ldown]').forEach(b => b.onclick = () => order(+b.dataset.ldown, 1));
+  // Foto je Lagerort: wählen (am Handy auch Kamera), verkleinern, im Agenten bzw. in der App speichern
+  const fi = $('#lphfile');
+  view.querySelectorAll('[data-lphoto]').forEach(b => b.onclick = () => { fi.dataset.lid = b.dataset.lphoto; fi.value = ''; fi.click(); });
+  fi.onchange = async () => {
+    const f = fi.files && fi.files[0]; if (!f) return;
+    try { const b64 = await locShrink(f); await api('location_photo', { id: +fi.dataset.lid, b64 }); toast(t('saved')); viewLocations(); }
+    catch (er) { toast(t('amp_loc_photo_err')); }
+  };
+  view.querySelectorAll('[data-lphdel]').forEach(b => b.onclick = async () => {
+    try { await api('location_photo', { id: +b.dataset.lphdel, remove: true }); viewLocations(); } catch (er) { fail(er); }
+  });
+}
+
+// ── Katalog neu (09.12.2026, Mockup 6b, User: „im selben Design wie die Spulen … Spalten 1 nicht 2“; „passt so ja“) ──
+// Ersetzt viewCatalog/loadCat von /filament (dort *_3ds, build_web.py). Kopfkarte mit Stand + „Jetzt aktualisieren“ (backend catalog_*),
+// Material als Chips, „Nur, was ich habe“, Abschnitte „In deinem Lager“ / „Alle Filamente“, Zeilen wie die Spulenliste (.lgrid/.lrow).
+const CAT_IC = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>';
+const catDate = v => { const d = new Date(String(v || '').replace(' ', 'T') + (String(v).length > 10 ? ':00Z' : 'T12:00:00Z')); return isNaN(d) ? '' : d.toLocaleDateString(LANG, { day: '2-digit', month: '2-digit', year: 'numeric' }); };
+let catInfoC = null;
+function catHeadHtml(fc, info) {
+  const n = info ? info.n : fc.vendors.reduce((a, v) => a + +v.n, 0), nv = info ? info.vendors : fc.vendors.length;
+  const sub = [t('amp_cat_sub', { n: nf.format(n), v: nv }), info && info.v ? t('amp_cat_v', { d: catDate(info.v) }) : '', t('amp_cat_src')].filter(Boolean).join(' · ');
+  return `<section class="card amp-card amp-cathd"><span class="amp-catic">${CAT_IC}</span><div class="amp-catt"><b>${esc(t('amp_cat_h'))}${info && info.newer ? ` <span class="amp-catnew">${esc(t('amp_cat_newer'))}</span>` : ''}</b><small>${esc(sub)}</small></div>
+    ${info ? `<label class="amp-catauto"><input type="checkbox" class="amp-sw" id="catauto"${info.auto ? ' checked' : ''}><span>${esc(t('amp_cat_auto'))}</span></label>
+    <button type="button" class="btn pri" id="catupd">${I_SYNC}<span>${esc(t('amp_cat_upd'))}</span></button>` : ''}</section>`;
+}
+async function viewCatalog() {
+  const fc = await facets();
+  catInfoC = await api('catalog_info').catch(() => null);
+  const mats = fc.materials.slice(0, 8).map(m => m.material), rest = fc.materials.slice(8);
+  if (cat.material && !mats.includes(cat.material) && !rest.some(m => m.material === cat.material)) cat.material = '';
+  const chip = (m, l) => `<button type="button" class="chip${cat.material === m ? ' on' : ''}" data-cm="${esc(m)}" aria-pressed="${cat.material === m}">${esc(l)}</button>`;
+  const restOn = cat.material && !mats.includes(cat.material);
+  view.innerHTML = `<h1>${t('spools_h')}</h1>${spoolTabs('catalog')}<div id="cathd">${catHeadHtml(fc, catInfoC)}</div>
+  <div class="bar amp-catbar">
+    <span class="amp-catq"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="in" id="cq2" type="search" placeholder="${esc(t('amp_cat_ph'))}" value="${esc(cat.q)}" aria-label="${esc(t('amp_cat_ph'))}"></span>
+    <select class="in" id="cv" aria-label="${esc(t('all_vendors'))}"><option value="">${t('all_vendors')}</option>${fc.vendors.map(v => `<option value="${v.id}"${String(v.id) === cat.vendor ? ' selected' : ''}>${esc(ampBrand(v.name))} (${v.n})</option>`).join('')}</select>
+    <select class="in" id="cd" aria-label="⌀"><option value="">⌀ ${t('all')}</option><option value="1.75"${cat.diameter === '1.75' ? ' selected' : ''}>⌀ 1,75 mm</option><option value="2.85"${cat.diameter === '2.85' ? ' selected' : ''}>⌀ 2,85 mm</option></select>
+    <button type="button" class="btn" id="own">${I_PLUS_S}<span>${t('own_filament')}</span></button>
+  </div>
+  <div class="amp-catchips"><div class="chips">${chip('', t('all').replace(/^./, c => c.toUpperCase()))}${mats.map(m => chip(m, m)).join('')}${rest.length ? `<select class="in chip amp-catmore${restOn ? ' on' : ''}" id="cm" aria-label="${esc(t('amp_cat_more'))}"><option value="">${esc(t('amp_cat_more'))}</option>${rest.map(m => `<option${m.material === cat.material ? ' selected' : ''}>${esc(m.material)}</option>`).join('')}</select>` : ''}</div>
+    <label class="amp-catmine"><input type="checkbox" class="amp-sw" id="cmine"${cat.mine ? ' checked' : ''}><span>${esc(t('amp_cat_mine'))}</span></label></div>
+  <div id="clist"><div class="loading">${t('loading')}</div></div>
+  <p class="src">${t('catalog_src')}</p>`;
+  let tm;
+  const reload = () => { cat.page = 0; cat.items = []; loadCat(); };
+  $('#cq2').addEventListener('input', e => { cat.q = e.target.value; clearTimeout(tm); tm = setTimeout(reload, 250); });
+  $('#cv').addEventListener('change', e => { cat.vendor = e.target.value; reload(); });
+  $('#cd').addEventListener('change', e => { cat.diameter = e.target.value; reload(); });
+  if ($('#cm')) $('#cm').addEventListener('change', e => { cat.material = e.target.value; viewCatalog(); });
+  view.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { cat.material = b.dataset.cm; viewCatalog(); });
+  $('#cmine').addEventListener('change', e => { cat.mine = e.target.checked; reload(); });
+  $('#own').addEventListener('click', ownFilament);
+  catHeadBind();
+  loadCat();
+}
+function catHeadBind() {
+  const up = $('#catupd'), au = $('#catauto');
+  if (au) au.onchange = async () => { try { catInfoC = await api('catalog_auto', { on: au.checked }); } catch (er) { fail(er); } };
+  if (up) up.onclick = async () => {
+    up.disabled = true; up.classList.add('busy'); const sp = up.querySelector('span'), l0 = sp.textContent; sp.textContent = t('amp_cat_loading');
+    try {
+      const r = await api('catalog_update');
+      catInfoC = r; st.facets = null;
+      toast(r.got ? t('amp_cat_done', { d: catDate(r.v), n: nf.format(r.n) }) : t('amp_cat_current'));
+      if (r.got) { viewCatalog(); return; }
+      const fc = await facets(); const h = $('#cathd'); if (h) { h.innerHTML = catHeadHtml(fc, catInfoC); catHeadBind(); }
+    } catch (er) { toast(t(er && /cat_bad/.test(er.message || '') ? 'amp_cat_bad' : 'amp_cat_net')); up.disabled = false; up.classList.remove('busy'); sp.textContent = l0; }
+  };
+}
+async function loadCat() {
+  const d = await get('catalog', { q: cat.q, vendor: cat.vendor, material: cat.material, diameter: cat.diameter, page: cat.page, mine: cat.mine ? 1 : '' }).catch(fail);
+  if (!d) return;
+  cat.items = cat.page ? cat.items.concat(d.items) : d.items; cat.total = d.total; cat.nmine = d.nmine || 0;
+  const el = $('#clist'); if (!el) return;
+  const row = (it, i) => {
+    const fin = it.finish === 'matte' ? t('amp_cat_matte') : it.finish === 'glossy' ? t('amp_cat_glossy') : '';
+    const temps = it.extruder_temp ? `${it.extruder_temp} / ${it.bed_temp ?? '–'} °C` : '';
+    const sw = it.vendor_spool && !it.spool_weight_g ? it.vendor_spool : it.spool_weight_g;
+    return `<div class="lrow amp-crow" data-f="${i}" role="button" tabindex="0"><span class="lr-sw">${spoolIco(it)}</span>
+      <span class="lr-t"><b>${esc(ampBrand(it.vendor) + ' ' + it.material)}</b><small>${esc(it.name)}</small></span>
+      <span class="lr-m">${it.in_use ? `<span class="tag on">${esc(t('amp_cat_have', { n: it.in_use }))}</span>` : ''}${fin ? `<span class="tag">${esc(fin)}</span>` : ''}${it.mine ? `<span class="tag">${esc(t('own'))}</span>` : ''}${+it.diameter !== 1.75 ? `<span class="tag">⌀ ${esc(String(it.diameter).replace('.', ','))} mm</span>` : ''}${temps ? `<span>${esc(temps)}</span>` : ''}</span>
+      <span class="amp-crg"><b>${it.weight_g ? g(it.weight_g) : '–'}</b>${sw ? `<small>${esc(t('amp_cat_spool', { g: g(sw) }))}</small>` : ''}</span>
+      <button type="button" class="amp-cradd" data-i="${i}" aria-label="${esc(t('add_short') + ': ' + it.vendor + ' ' + it.name)}" title="${esc(t('add_short'))}">${I_PLUS_S}</button></div>`;
+  };
+  const mine = cat.items.map((it, i) => [it, i]).filter(([it]) => it.in_use), rest = cat.items.map((it, i) => [it, i]).filter(([it]) => !it.in_use);
+  const sec = (h, n, list) => list.length ? `<h2 class="amp-cath">${esc(h)} <small>${esc(n)}</small></h2><div class="lgrid amp-cgrid">${list.map(([it, i]) => row(it, i)).join('')}</div>` : '';
+  el.innerHTML = cat.items.length ? sec(t('amp_cat_mine_h'), t(cat.nmine === 1 ? 'amp_cat_n1' : 'amp_cat_n', { n: nf.format(cat.nmine) }), mine)
+      + (cat.mine ? '' : sec(t('amp_cat_all_h'), t(cat.total - cat.nmine === 1 ? 'amp_cat_n1' : 'amp_cat_n', { n: nf.format(cat.total - cat.nmine) }), rest))
+      + `<div class="more"><span>${t('shown_of', { n: nf.format(cat.items.length), m: nf.format(cat.total) })}</span>${cat.items.length < cat.total ? `<button class="btn" id="cmore">${t('more')}</button>` : ''}</div>`
+    : `<div class="empty">${esc(cat.mine ? t('amp_cat_mine_none') : t('no_match'))}</div>`;
+  el.querySelectorAll('[data-i]').forEach(b => b.onclick = e => { e.stopPropagation(); editSpool(null, cat.items[+b.dataset.i]); });
+  el.querySelectorAll('.amp-crow[data-f]').forEach(r => {
+    const open = () => filamentDialog(cat.items[+r.dataset.f]);
+    r.onclick = open; r.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === r) { e.preventDefault(); open(); } };
+  });
+  const m = $('#cmore'); if (m) m.onclick = () => { cat.page++; loadCat(); };
+}
 
 
 // ═══ Platte bearbeiten – Modell-Editor (19.11.2026, User: „das ist perfekt bauen wir das als abo option gleich einbauen“) ═══════════
@@ -12424,8 +13095,7 @@ function edRender(cur) {
       <button type="button" class="btn amp-edsave" id="edsave">${esc(t(cur.mode === '3mf' ? 'amp_ed_save3' : cur.plateId ? 'amp_plate_update' : 'amp_plate_save'))}</button>
       <button type="button" class="btn pri amp-edgo" id="edgo">${esc(t('amp_ed_print'))}</button>
     </div>
-    <div class="amp-edst" id="edst"></div>
-    ${cur.mode === '3mf' ? '' : '<div class="amp-edpls" id="edpls" role="tablist"></div>'}
+    <div class="amp-edbar"><div class="amp-edst" id="edst"></div>${cur.mode === '3mf' ? '' : '<div class="amp-edpls" id="edpls" role="tablist"></div>'}</div>
     <div class="amp-edbody">
       <aside class="amp-edparts" aria-label="${esc(t('amp_ed_parts_h'))}"><h2>${esc(t('amp_ed_parts_h'))}</h2><div id="edlist"></div><div id="edslotsL"></div>
         <div class="amp-edg2"><button type="button" class="btn amp-edadd" id="edadd">${edI(EI.plus)}<span>${esc(t('amp_plate_from_lib'))}</span></button>
@@ -12433,7 +13103,12 @@ function edRender(cur) {
         <button type="button" class="btn amp-edarr" id="edarr">${edI(EI.arrange)}<span>${esc(t('amp_ed_arrange'))}</span></button>
         <div id="edfits"></div></aside>
       <section class="amp-edview" aria-label="${esc(t('amp_ed_view'))}">
-        <div class="amp-edstage"><div class="amp-edcanvas" id="edcv"></div>
+        <div class="amp-edstage"><div class="amp-edcanvas" id="edcv"></div><div class="amp-eddrop" aria-hidden="true"></div>
+        <div class="amp-edempty" id="edempty" hidden><div class="amp-edempty-ic">${edI('<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', 28)}</div>
+          <h3>${esc(t('amp_ed_empty_h'))}</h3><p>${esc(t('amp_ed_empty_t'))}</p>
+          <div class="amp-edempty-b"><button type="button" class="btn pri" data-eact="lib">${edI(EI.plus)}<span>${esc(t('amp_plate_from_lib'))}</span></button>
+            <button type="button" class="btn" data-eact="dev">${edI('<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v5h16v-5"/>')}<span>${esc(t('amp_ed_from_dev'))}</span></button></div>
+          <small>${esc(t('amp_ed_drop'))}</small></div>
         <div class="amp-edov">
           <select id="edpick" class="amp-ednar" aria-label="${esc(t('amp_ed_pick'))}"></select><span class="grow"></span>
           <button type="button" class="amp-edib amp-ednar" data-act="copy" aria-label="${esc(t('amp_ed_copy'))}">${edI(EI.copy)}</button>
@@ -12468,6 +13143,14 @@ function edBind(cur) {
   $('#edarr').onclick = () => edArrangeUi(cur);
   $('#edadd').onclick = () => edPick(cur);
   $('#eddev').onclick = () => edFromDevice(cur);
+  root.querySelectorAll('[data-eact]').forEach(b => b.onclick = () => b.dataset.eact === 'lib' ? edPick(cur) : edFromDevice(cur));
+  // Dateien auf die Bühne ziehen (09.12.2026): STL/3MF werden Teile dieser Platte
+  const stage = root.querySelector('.amp-edstage'), hasFiles = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+  let dragN = 0;
+  stage.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); dragN++; root.classList.add('amp-eddrag'); });
+  stage.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  stage.addEventListener('dragleave', e => { if (!hasFiles(e)) return; if (--dragN <= 0) { dragN = 0; root.classList.remove('amp-eddrag'); } });
+  stage.addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); dragN = 0; root.classList.remove('amp-eddrag'); edAddFiles(cur, [...(e.dataTransfer.files || [])]); });
   if ($('#edpl')) $('#edpl').onchange = e => ed3Plate(cur, +e.target.value);
   $('#edsave').onclick = $('#edsave2').onclick = () => edSaveDlg(cur);
   $('#edgo').onclick = $('#edgo2').onclick = e => edPrint(cur, e.currentTarget);
@@ -12547,8 +13230,19 @@ function edPanel(cur) {
   if (!cur.bedKnown && cur.slcOld) st.push(`<span class="amp-edchip warn amp-edslc">${edI(EI.warn, 16)}<span>${esc(t('amp_ed_bed_old', { v: cur.slcOld }))}<code>docker pull ghcr.io/nolimitek/allmyprinters-slicer:latest</code></span></span>`);
   if (chk.overlap) st.push(`<span class="amp-edchip warn">${edI(EI.warn, 16)}${esc(t('amp_ed_overlap'))}</span>`);
   const nPr = cur.parts.reduce((a, p) => a + p.inst.filter(i => !i.skip && edHere(cur, i)).length, 0);
-  st.push(`<span class="amp-edchip">${esc(nPr === 1 ? t('amp_ed_n_part') : t('amp_ed_n_parts', { n: nPr }))}</span>`);
+  // Leere Platte (09.12.2026, Mockup 1): Hinweiskarte auf dem Bett statt „0 Teile“/„Passt“, Bibliothek-Knopf hervorgehoben, „Alles anordnen“ aus
+  const empty = !cur.parts.some(p => p.inst.some(i => edHere(cur, i)));
+  if (empty) st.length = 0;
+  if (empty && !cur.bedKnown && cur.slcOld) st.push(`<span class="amp-edchip warn amp-edslc">${edI(EI.warn, 16)}<span>${esc(t('amp_ed_bed_old', { v: cur.slcOld }))}<code>docker pull ghcr.io/nolimitek/allmyprinters-slicer:latest</code></span></span>`);
+  if (!empty) st.push(`<span class="amp-edchip">${esc(nPr === 1 ? t('amp_ed_n_part') : t('amp_ed_n_parts', { n: nPr }))}</span>`);
   $('#edst').innerHTML = st.join('');
+  const root = $('#amped');
+  root.classList.toggle('amp-edisempty', empty);
+  root.dataset.sel = edSelInst(cur) ? '1' : '0';   // Werkzeugleiste erst bei gewähltem Teil
+  $('#edempty').hidden = !empty;
+  if (empty) $('#edlist').innerHTML = `<p class="amp-ednone">${esc(t('amp_ed_none'))}</p>`;
+  $('#edadd').classList.toggle('pri', empty);
+  $('#edarr').disabled = empty;
   const blocked = !chk.ok || !pr;
   ['#edgo', '#edgo2'].forEach(s => { const b = $(s); b.disabled = blocked; b.title = !pr ? t('amp_no_printers') : chk.bad.length ? t('amp_ed_fit_bad') : '';
     if (!b.dataset.busy) b.textContent = edMulti(cur) ? t('amp_ed_pl_print', { n: (cur.pl || 0) + 1 }) : t('amp_ed_print'); });
@@ -12573,9 +13267,22 @@ function edPanelLive(cur) {
 }
 const edNumIn = v => { const x = parseFloat(String(v).replace(',', '.')); return Number.isFinite(x) ? x : null; };
 function edSec(k, inner) { return `<section class="amp-edsec" data-sec="${k}">${inner}</section>`; }
+/** Rechte Spalte ohne gewähltes Teil (09.12.2026, Mockup 1): „So geht’s“ in 3 Schritten + gewählter Drucker (Bett, Fächer).
+ *  Vorher stand hier „Öffne in der Bibliothek ein Modell …“ — falsch, wenn man schon im Editor ist. */
+function edHowHtml(cur) {
+  const any = cur.parts.some(x => x.inst.some(i => edHere(cur, i)));
+  if (any) return `<p class="hint">${esc(t('amp_ed_pick_hint'))}</p>`;
+  const pr = cur.pr, b = edBed(cur), sl = edSlotsOf(pr).filter(edSlotOk);
+  const step = (n, on, k, sub) => `<li${on ? ' class="on"' : ''}><span>${n}</span><div><b>${esc(t(k))}</b><small>${esc(sub)}</small></div></li>`;
+  return `<h2 class="amp-edhowh">${esc(t('amp_ed_how_h'))}</h2><ol class="amp-edhow">${step(1, true, 'amp_ed_how1_t', t(edTouch() ? 'amp_ed_how1_s_touch' : 'amp_ed_how1_s'))}
+    ${step(2, false, 'amp_ed_how2_t', t('amp_ed_how2_s'))}${step(3, false, 'amp_ed_how3_t', pr ? t('amp_ed_how3_s', { p: pr.name }) : t('amp_ed_how3_s0'))}</ol>
+    ${edMulti(cur) ? `<p class="hint amp-edplempty">${esc(t('amp_ed_pl_empty'))}</p>` : ''}
+    ${pr ? `<div class="amp-edhowpr"><div><b>${esc(pr.name)}</b><small>${esc(`${edF0(b[0])} × ${edF0(b[1])}${b[2] ? ' × ' + edF0(b[2]) : ''} mm`)}</small></div>
+      <span class="amp-edheads">${sl.map(s => `<i style="background:${esc(s.color || '#888')}" title="${esc([s.label, s.material].filter(Boolean).join(' · '))}"></i>`).join('')}</span></div>` : ''}`;
+}
 function edProps(cur) {
   const p = edSelPart(cur), it = edSelInst(cur), pr = cur.pr;
-  if (!p || !it) return `<p class="hint${edMulti(cur) ? ' amp-edplempty' : ''}">${esc(t(edMulti(cur) ? 'amp_ed_pl_empty' : 'amp_ed_empty_p'))}</p>`;   // leere Platte (#55)
+  if (!p || !it) return edHowHtml(cur);   // leere Platte (#55) bzw. nichts gewählt
   const nm = p.inst.length > 1 ? `${p.name} (${cur.sel.i + 1})` : p.name, b = it.bb.d, over = it.over > 0.3 ? it.over : 0, tall = it.tall > 0.3 ? it.tall : 0;
   const head = `<div class="amp-edph"><span class="sw" style="background:${esc(edColorOf(cur, p))}"></span><div class="t"><b>${esc(nm)}</b><small>${esc(t('amp_ed_from', { f: p.file && p.file.name ? p.file.name : p.name }))}</small></div>
     <button type="button" class="amp-edib" data-pact="copy" aria-label="${esc(t('amp_ed_copy'))}" title="${esc(t('amp_ed_copy'))}">${edI(EI.copy)}</button>
@@ -12621,7 +13328,7 @@ function edPlBar(cur) {
   const n = cur.plates || 1, info = edPlInfo(cur), sent = cur.sent || {};
   bar.innerHTML = [...Array(n).keys()].map(k => {
     const on = k === (cur.pl || 0), i = info[k] || { n: 0 };
-    const sub = sent[k] ? t('amp_ed_pl_sent') : i.n === 1 ? t('amp_ed_n_part') : t('amp_ed_n_parts', { n: i.n });
+    const sub = sent[k] ? t('amp_ed_pl_sent') : !i.n ? t('amp_ed_pl_leer') : i.n === 1 ? t('amp_ed_n_part') : t('amp_ed_n_parts', { n: i.n });
     return `<button type="button" role="tab" class="amp-edplt${on ? ' on' : ''}${i.bad ? ' bad' : ''}${sent[k] ? ' sent' : ''}" data-pl="${k}" aria-selected="${on}">
       ${sent[k] ? edI(EI.check, 15) : i.bad ? edI(EI.warn, 15) : ''}<b>${esc(t('psd_pl_n', { n: k + 1 }))}</b><small>${esc(sub)}</small></button>`;
   }).join('') + (n < ED_PL_MAX ? `<button type="button" class="amp-edplt add" data-pladd aria-label="${esc(t('amp_ed_pl_new'))}" title="${esc(t('amp_ed_pl_new'))}">${edI(EI.plus, 16)}<span>${esc(n > 1 ? '' : t('amp_ed_pl_new'))}</span></button>` : '');
@@ -13217,8 +13924,14 @@ async function edPick(cur) {
 /** Vom Gerät: STL oder 3MF wählen */
 function edFromDevice(cur) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = '.stl,.3mf';
-  inp.onchange = () => { const fs = [...(inp.files || [])].filter(f => /\.(stl|3mf)$/i.test(f.name)); if (fs.length) edAddItems(cur, fs.map(f => ({ file: f, name: f.name.replace(/\.(stl|3mf)$/i, ''), ext: /\.3mf$/i.test(f.name) ? '3mf' : 'stl' }))); };
+  inp.onchange = () => edAddFiles(cur, [...(inp.files || [])]);
   inp.click();
+}
+/** STL/3MF vom Gerät dazulegen — aus der Dateiauswahl oder per Ziehen auf die Platte (09.12.2026) */
+function edAddFiles(cur, files) {
+  const fs = files.filter(f => /\.(stl|3mf)$/i.test(f.name));
+  if (!fs.length) { if (files.length) toast(t('amp_ed_drop_bad')); return; }
+  edAddItems(cur, fs.map(f => ({ file: f, name: f.name.replace(/\.(stl|3mf)$/i, ''), ext: /\.3mf$/i.test(f.name) ? '3mf' : 'stl' })));
 }
 /** Leeren Editor öffnen („Neue Platte“) */
 function ampEdNew(printer) { return ampEdOpen([], null, printer || null); }

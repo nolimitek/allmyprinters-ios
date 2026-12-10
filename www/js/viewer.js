@@ -212,7 +212,7 @@ window.FMViewer = function (root, S) {
   cv.addEventListener('pointermove', function (e) {
     if (!drag) return;
     yaw = drag[2] - (e.clientX - drag[0]) * 0.01;   // vordere Seite folgt dem Finger (seit der Spiegel-Korrektur)
-    pitch = Math.max(0.05, Math.min(1.55, drag[3] + (e.clientY - drag[1]) * 0.01));
+    pitch = Math.max(0.05, Math.min(1.55, drag[3] - (e.clientY - drag[1]) * 0.01));
     draw();
   });
   cv.addEventListener('pointerup', function () { drag = null; settle(); });

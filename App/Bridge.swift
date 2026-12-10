@@ -59,7 +59,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, UIDocumentPickerDelegate {
 
     private func run(_ id: String, _ m: String, _ a: [String: Any]) throws -> [String: Any] {
         switch m {
-        case "info": return ["version": version, "ios": iosVersion, "model": model, "platform": "ios"]
+        case "info": return ["version": version, "ios": iosVersion, "model": model, "platform": "ios", "bbtunnel": true]
         case "load": return ["text": store.load(s(a, "key", "data")) as Any? ?? NSNull()]
         case "save": let text = try req(a, "text"); try store.save(s(a, "key", "data"), text); return ["ok": true]
         case "net": return net()
@@ -127,6 +127,15 @@ final class Bridge: NSObject, WKScriptMessageHandler, UIDocumentPickerDelegate {
                 if tick(sent == total) { self.event("upload", ["id": id, "sent": sent, "total": total]) }
             }
             return ["ok": true, "remote": name]
+        // Bambu P2S/H2 ohne USB-Stick: interner Speicher über Port 6000 (09.12.2026), Fortschritt wie bei ftps
+        case "bbtunnel":
+            let f = try file(a), host = try req(a, "host"), code = try req(a, "code"), name = try req(a, "name")
+            let tick = throttle(250)
+            let st = s(a, "storage")
+            let r = try BambuTunnel.upload(host: host, code: code, file: f, name: name, port: i(a, "port", 6000), storage: st.isEmpty ? "emmc" : st) { sent, total in
+                if tick(sent == total) { self.event("upload", ["id": id, "sent": sent, "total": total]) }
+            }
+            return ["ok": true, "remote": r]
         case "cam_status": let k = try req(a, "key"); return Cam.state(k)
         case "live_open": let k = try req(a, "key"), kind = try req(a, "kind"); return Live.open(kind, k, a)
         case "live_state": let k = try req(a, "key"); return Live.state(k)
