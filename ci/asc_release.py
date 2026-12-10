@@ -52,6 +52,13 @@ def update(c):
         else: st, j = req('POST', '/appStoreReviewDetails', {'data': {'type': 'appStoreReviewDetails', 'attributes': at, 'relationships': {'appStoreVersion': rel('appStoreVersions', v['id'])}}})
         ok('Prüfer-Hinweise übernommen', st, j)
     else: print('OK   Prüfer-Hinweise von Apple übernommen', flush=True)
+    # neue Prüfer-Hinweise (release.json „reviewNotes“), Kontakt bleibt wie übernommen
+    if c.get('reviewNotes'):
+        st, a = req('GET', f"/appStoreVersions/{v['id']}/appStoreReviewDetail")
+        if st == 200 and a.get('data'):
+            st, j = req('PATCH', f"/appStoreReviewDetails/{a['data']['id']}", {'data': {'type': 'appStoreReviewDetails', 'id': a['data']['id'], 'attributes': {'notes': c['reviewNotes']}}})
+            ok(f"Prüfer-Hinweise neu ({len(c['reviewNotes'])} Zeichen)", st, j)
+        else: errors.append('Prüfer-Hinweise: keine Angaben zur Prüfung an der Version')
     attach_build({'version': c['version'], 'build': c['build']}, v)
 
 def submit(c):
