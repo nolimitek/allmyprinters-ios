@@ -1,0 +1,65 @@
+iPhone 18 Pro Max com.apple.CoreSimulator.SimRuntime.iOS-27-2
+Test-Kamera: Bild     8477 B, /snap     8477 B, /stream   102492 B
+node 127.0.0.1:11880
+node 127.0.0.1:11883
+node 127.0.0.1:13030
+node 127.0.0.1:13031
+node 127.0.0.1:16000
+node 127.0.0.1:18086
+node 127.0.0.1:18088
+node 127.0.0.1:18095
+node 127.0.0.1:18322
+node 127.0.0.1:18323
+node 127.0.0.1:18883
+node 127.0.0.1:18890
+node 127.0.0.1:18911
+node 127.0.0.1:18990
+node 127.0.0.1:19883
+node 127.0.0.1:19990
+node 127.0.0.1:19999
+node 127.0.0.1:8765
+node 127.0.0.1:8766
+node 127.0.0.1:8767
+läuft: 01-start
+läuft: 02-drucker
+läuft: 03-spulen
+läuft: 04-bibliothek
+läuft: 04b-modelle
+läuft: 05-einstellungen
+läuft: 06-drucker-dunkel
+iPad Pro 13-inch (M5)
+läuft: iPad printers
+läuft: iPad models
+läuft: iPad settings
+total 18856
+drwxr-xr-x  27 runner  staff      864 Dec 11 08:15 .
+drwxr-xr-x  17 runner  staff      544 Dec 11 07:48 ..
+-rw-r--r--@  1 runner  staff   393122 Dec 11 07:58 01-start.png
+-rw-r--r--@  1 runner  staff   393122 Dec 11 07:59 02-drucker.png
+-rw-r--r--@  1 runner  staff   382315 Dec 11 07:59 03-spulen.png
+-rw-r--r--@  1 runner  staff   485569 Dec 11 08:00 04-bibliothek.png
+-rw-r--r--@  1 runner  staff  1575885 Dec 11 08:00 04b-modelle.png
+-rw-r--r--@  1 runner  staff   403625 Dec 11 08:01 05-einstellungen.png
+-rw-r--r--@  1 runner  staff   334622 Dec 11 08:01 06-drucker-dunkel.png
+-rw-r--r--@  1 runner  staff   327306 Dec 11 08:02 07-agent.png
+-rw-r--r--@  1 runner  staff  2481171 Dec 11 08:14 08-ipad-models.png
+-rw-r--r--@  1 runner  staff   347309 Dec 11 08:13 08-ipad-printers.png
+-rw-r--r--@  1 runner  staff   292990 Dec 11 08:15 08-ipad-settings.png
+-rw-r--r--   1 runner  staff    16296 Dec 11 08:15 amp.log
+-rw-r--r--   1 runner  staff      646 Dec 11 08:15 diag-agent.json
+-rw-r--r--   1 runner  staff     1788 Dec 11 08:15 diag-library.json
+-rw-r--r--   1 runner  staff     1986 Dec 11 08:15 diag-models.json
+-rw-r--r--   1 runner  staff     1704 Dec 11 08:15 diag-printers.json
+-rw-r--r--   1 runner  staff      212 Dec 11 08:15 diag-push.json
+-rw-r--r--   1 runner  staff     1771 Dec 11 08:15 diag-settings.json
+-rw-r--r--   1 runner  staff     1646 Dec 11 08:15 diag-spools.json
+-rw-r--r--   1 runner  staff    65494 Dec 11 08:15 diag-start.json
+-rw-r--r--   1 runner  staff        0 Dec 11 08:15 ipad-fehler.txt
+-rw-r--r--   1 runner  staff       18 Dec 11 07:55 mocks.log
+-rw-r--r--   1 runner  staff       84 Dec 11 08:02 simulator.txt
+-rw-r--r--   1 runner  staff      779 Dec 11 08:15 smoke.txt
+-rw-r--r--   1 runner  staff  1766110 Dec 11 08:15 system.log
+läuft: iPhone Duo
+    --display=1  LCD (primary) 1398x2034
+Invalid argument
+SMOKE OK
