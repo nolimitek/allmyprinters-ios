@@ -1,0 +1,4 @@
+2026-12-11 08:34:47.203 xcodebuild[4985:18319] [MT] IDEDistribution: -[IDEDistributionLogging _createLoggingBundleAtPath:]: Created bundle at path "/var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/AllMyPrinters_2026-12-11_08-34-47.199.xcdistributionlogs".
+Exported AllMyPrinters to: /Users/runner/work/allmyprinters-ios/allmyprinters-ios/build/export
+** EXPORT SUCCEEDED **
+
