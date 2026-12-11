@@ -43,6 +43,13 @@ def update(c):
         if L not in have: errors.append(f'Sprache {L} fehlt'); continue
         st, j = req('PATCH', f"/appStoreVersionLocalizations/{have[L]['id']}", {'data': {'type': 'appStoreVersionLocalizations', 'id': have[L]['id'], 'attributes': {'whatsNew': t}}})
         ok(f'Neuigkeiten {L} ({len(t)} Zeichen)', st, j)
+    # Beschreibung + Stichwörter aus store/meta.json (release.json „texts“: true; 11.12.2026: NFC aus der iPhone-App entfernt)
+    if c.get('texts'):
+        meta = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'store', 'meta.json'), encoding='utf-8'))
+        for L, m in meta['locales'].items():
+            if L not in have: errors.append(f'Sprache {L} fehlt (Texte)'); continue
+            st, j = req('PATCH', f"/appStoreVersionLocalizations/{have[L]['id']}", {'data': {'type': 'appStoreVersionLocalizations', 'id': have[L]['id'], 'attributes': {'description': m['description'], 'keywords': m['keywords']}}})
+            ok(f"Beschreibung + Stichwörter {L} ({len(m['description'])}/{len(m['keywords'])} Zeichen)", st, j)
     # Prüfer-Kontakt: von der alten Version übernehmen, falls Apple ihn nicht mitgenommen hat (nie ausgeben)
     st, a = req('GET', f"/appStoreVersions/{v['id']}/appStoreReviewDetail")
     if not (st == 200 and a.get('data') and a['data']['attributes'].get('contactPhone')):
@@ -66,6 +73,13 @@ def submit(c):
     if not v or state(v) not in EDITABLE: errors.append('keine einreichbare Version'); print('FEHL', v and state(v)); return
     st, b = req('GET', f"/appStoreVersions/{v['id']}/build")
     if (b.get('data') or {}).get('attributes', {}).get('version') != c['build']: errors.append('falscher Build'); print('FEHL falscher Build'); return
+    # nach einer Ablehnung (Einreichung UNRESOLVED_ISSUES): dieselbe Einreichung erneut abschicken (11.12.2026)
+    st, j = req('GET', f'/reviewSubmissions?filter[app]={APP_ID}&filter[platform]=IOS&filter[state]=UNRESOLVED_ISSUES')
+    for un in (j.get('data') or []) if st == 200 else []:
+        st2, j2 = req('PATCH', f"/reviewSubmissions/{un['id']}", {'data': {'type': 'reviewSubmissions', 'id': un['id'], 'attributes': {'submitted': True}}})
+        if st2 == 200:
+            print(f"OK   Einreichung mit offenen Problemen erneut abgeschickt", flush=True); time.sleep(10); print('     Zustand', state(find(c['version'])), flush=True); return
+        print(f'     erneut abschicken ging nicht: {st2} {etext(j2)} – versuche neue Einreichung', flush=True)
     st, j = req('GET', f'/reviewSubmissions?filter[app]={APP_ID}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW')
     sub = (j.get('data') or [None])[0] if st == 200 else None
     if not sub:
