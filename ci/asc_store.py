@@ -134,6 +134,11 @@ def inspect():
     st, j = req('GET', f'/apps/{APP_ID}/betaGroups')
     R['betaGroups'] = [{'name': g['attributes'].get('name'), 'internal': g['attributes'].get('isInternalGroup'), 'publicLink': g['attributes'].get('publicLinkEnabled')}
                        for g in j.get('data', [])] if st == 200 else [st, etext(j)]
+    # Einreichungen mit Status (11.12.2026): zeigt, ob eine Prüfung noch „ungelöste Probleme“ hat (nur lesen)
+    st, j = req('GET', f'/reviewSubmissions?filter[app]={APP_ID}&limit=20&include=items')
+    R['reviewSubmissions'] = [{'id': s['id'], 'state': s['attributes'].get('state'), 'platform': s['attributes'].get('platform'),
+                               'submitted': s['attributes'].get('submittedDate'), 'items': len(((s.get('relationships') or {}).get('items') or {}).get('data') or [])}
+                              for s in j.get('data', [])] if st == 200 else [st, etext(j)]
     st, j = req('GET', f'/apps/{APP_ID}/appPriceSchedule')
     R['priceSchedule'] = [st, j.get('data', {}).get('id') if st == 200 else etext(j)]
     if st == 200:
