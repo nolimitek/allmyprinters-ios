@@ -1,7 +1,7 @@
 {
  "release": "0.24.36",
  "version": "0.26.5",
- "build": "25",
+ "build": "26",
  "releaseType": "AFTER_APPROVAL",
  "copyright": "2026 Christian Hietzker",
  "whatsNew": {
