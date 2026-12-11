@@ -194,7 +194,6 @@ def prepare(out):
         die('keine Team-ID (seedId) an der Bundle-ID')
     print(f'Team-ID: {team}')
     capability(bid, 'PUSH_NOTIFICATIONS', 'Push-Berechtigung')
-    capability(bid, 'NFC_TAG_READING', 'NFC-Berechtigung')   # NFC-Spulenetiketten (24.11.2026)
     nid, _ = bundle_id(NSE, 'AllMyPrinters Notify')
     app = app_record()
     if not app:

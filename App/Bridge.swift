@@ -97,11 +97,11 @@ final class Bridge: NSObject, WKScriptMessageHandler, UIDocumentPickerDelegate {
         case "lib_dir_test": return try libDirTest()
         case "dav": return try dav(a)
         case "dav_list": return try davList(a)
-        case "nfc_state": return Nfc.shared.state()   // NFC-Spulenetiketten (App/Nfc.swift)
-        case "nfc_scan": return Nfc.shared.scan(self)
-        case "nfc_write": return Nfc.shared.arm(self, json: s(a, "json"), force: a["force"] as? Bool ?? false)
-        case "nfc_write_cancel": return Nfc.shared.disarm()
-        case "nfc_settings": return ["ok": true]   // iPhone: kein NFC-Schalter in den Einstellungen
+        // NFC-Spulenetiketten: auf dem iPhone seit 11.12.2026 entfernt (Apple-Prüfung 2.1 verlangte ein NFC-Video; User: „NFC raus“).
+        // available false → die Oberfläche zeigt den Bereich „NFC-Tags“ nicht (auch nicht in der Agent-Ansicht). Android behält NFC.
+        case "nfc_state": return ["available": false, "enabled": false]
+        case "nfc_scan", "nfc_write": return ["ok": false, "error": "unsupported"]
+        case "nfc_write_cancel", "nfc_settings": return ["ok": true]
         case "news_test":   // nur Simulator-Lauf: Neuigkeiten gegen den Nachbau (App/News.swift)
             guard UserDefaults.standard.bool(forKey: "ampDiag") else { throw BErr("IllegalArgumentException", "unknown method news_test") }
             return News.diag(s(a, "url", "http://127.0.0.1:8767/news.json"))

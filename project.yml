@@ -63,9 +63,6 @@ targets:
         NSLocalNetworkUsageDescription: "AllMyPrinters talks directly to your 3D printers on your home network."
         NSBonjourServices: [_http._tcp, _octoprint._tcp, _moonraker._tcp]
         NSCameraUsageDescription: "To scan QR codes (pairing with the agent, spool labels)."
-        # NFC-Spulenetiketten lesen/beschreiben (App/Nfc.swift); ISO-7816-Kennung nötig, damit solche Tags überhaupt gemeldet werden
-        NFCReaderUsageDescription: "To read and write the NFC tags on your filament spools."
-        com.apple.developer.nfc.readersession.iso7816.select-identifiers: [D2760000850101]
         # Neuigkeiten im Hintergrund (App/News.swift, BGAppRefreshTask)
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [com.allmyprinters.app.news]
