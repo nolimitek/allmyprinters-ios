@@ -35,7 +35,7 @@ jobs:
           export ASC_KEY_PATH="$RUNNER_TEMP/key.p8"
           MODE=$(cat store/MODE 2>/dev/null | tr -d ' \n' || true); [ -n "$MODE" ] || MODE=inspect
           echo "Modus: $MODE" | tee store-out/log.txt
-          case "$MODE" in release|update|submit|beta|betaclose) PY=ci/asc_release.py;; *) PY=ci/asc_store.py;; esac
+          case "$MODE" in release|update|submit|resubmit|beta|betaclose) PY=ci/asc_release.py;; *) PY=ci/asc_store.py;; esac
           python3 "$PY" "$MODE" store-out 2>&1 | tee -a store-out/log.txt; exit ${PIPESTATUS[0]}
       - name: Aufräumen
         if: always()

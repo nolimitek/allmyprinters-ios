@@ -93,6 +93,35 @@ def submit(c):
     st, j = req('PATCH', f"/reviewSubmissions/{sub['id']}", {'data': {'type': 'reviewSubmissions', 'id': sub['id'], 'attributes': {'submitted': True}}})
     ok(f"Version {c['version']} zur Prüfung eingereicht", st, j); time.sleep(10); print('     Zustand', state(find(c['version'])), flush=True)
 
+def resubmit(c):
+    """Nach Ablehnung erneut einreichen (11.12.2026, 0.26.5 Prüfung 2.1): abgelehnte Einträge der Einreichung UNRESOLVED_ISSUES als erledigt
+    markieren (resolved), dann abschicken. Leere Einreichungen READY_FOR_REVIEW (aus dem Fehlversuch) danach schließen."""
+    v = find(c['version'])
+    if not v or state(v) not in EDITABLE: errors.append('keine einreichbare Version'); print('FEHL', v and state(v)); return
+    st, b = req('GET', f"/appStoreVersions/{v['id']}/build")
+    if (b.get('data') or {}).get('attributes', {}).get('version') != c['build']: errors.append('falscher Build'); print('FEHL falscher Build'); return
+    st, j = req('GET', f'/reviewSubmissions?filter[app]={APP_ID}&filter[platform]=IOS&filter[state]=UNRESOLVED_ISSUES')
+    uns = (j.get('data') or []) if st == 200 else []
+    print('     Einreichungen mit offenen Problemen:', len(uns), flush=True)
+    done = False
+    for un in uns:
+        st, it = req('GET', f"/reviewSubmissions/{un['id']}/items?include=appStoreVersion")
+        for x in (it.get('data') or []) if st == 200 else []:
+            sv = ((x.get('relationships') or {}).get('appStoreVersion') or {}).get('data') or {}
+            print(f"     Eintrag {x['attributes'].get('state')} · Version {'0.26.5 (diese)' if sv.get('id') == v['id'] else sv.get('id')}", flush=True)
+            if x['attributes'].get('state') == 'REJECTED' and sv.get('id') == v['id']:
+                st2, j2 = req('PATCH', f"/reviewSubmissionItems/{x['id']}", {'data': {'type': 'reviewSubmissionItems', 'id': x['id'], 'attributes': {'resolved': True}}})
+                ok('Abgelehnten Eintrag als erledigt markiert', st2, j2)
+        st2, j2 = req('PATCH', f"/reviewSubmissions/{un['id']}", {'data': {'type': 'reviewSubmissions', 'id': un['id'], 'attributes': {'submitted': True}}})
+        done = ok(f"Version {c['version']} erneut zur Prüfung eingereicht", st2, j2) or done
+    st, j = req('GET', f'/reviewSubmissions?filter[app]={APP_ID}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW')
+    for r in (j.get('data') or []) if st == 200 else []:
+        st, it = req('GET', f"/reviewSubmissions/{r['id']}/items")
+        if st == 200 and not it.get('data'):
+            st2, j2 = req('PATCH', f"/reviewSubmissions/{r['id']}", {'data': {'type': 'reviewSubmissions', 'id': r['id'], 'attributes': {'canceled': True}}})
+            ok('Leere Einreichung aus dem Fehlversuch geschlossen', st2, j2)
+    time.sleep(10); print('     Zustand', state(find(c['version'])), flush=True)
+
 def beta(c):
     """Build in die externe TestFlight-Gruppe + Beta-Prüfung (30.11.2026, User: „reiche Testflight ein“). Gibt keine Testerdaten aus."""
     b = None
@@ -137,7 +166,7 @@ def betaclose(c):
 if __name__ == '__main__':
     mode, out = sys.argv[1], sys.argv[2]; os.makedirs(out, exist_ok=True)
     c = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'store', 'release.json'), encoding='utf-8'))
-    {'release': release, 'update': update, 'submit': submit, 'beta': beta, 'betaclose': betaclose}[mode](c)
+    {'release': release, 'update': update, 'submit': submit, 'resubmit': resubmit, 'beta': beta, 'betaclose': betaclose}[mode](c)
     R = inspect(); R['fehler'] = errors
     json.dump(R, open(os.path.join(out, 'inspect.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(f'{len(errors)} FEHLER: {errors}' if errors else 'ALLES OK'); sys.exit(1 if errors else 0)

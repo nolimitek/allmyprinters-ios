@@ -49,8 +49,14 @@ def req(method, path, body=None, raw=None, url=None, headers=None):
 
 
 def etext(j):
-    return '; '.join(f"{x.get('code')}: {x.get('detail') or x.get('title')}" + (f" [{x.get('source', {}).get('pointer', '')}]" if x.get('source') else '')
-                     for x in j.get('errors', [])) or json.dumps(j)[:500]
+    def one(x):
+        t = f"{x.get('code')}: {x.get('detail') or x.get('title')}" + (f" [{x.get('source', {}).get('pointer', '')}]" if x.get('source') else '')
+        # 11.12.2026: „please check associated errors“ – die eigentlichen Gründe stehen in meta.associatedErrors
+        ae = (x.get('meta') or {}).get('associatedErrors') or {}
+        for k, lst in ae.items():
+            for a in lst or []: t += f" | {k}: {a.get('code')}: {a.get('detail') or a.get('title')}"
+        return t
+    return '; '.join(one(x) for x in j.get('errors', [])) or json.dumps(j)[:500]
 
 
 def ok(label, st, j, want=(200, 201, 204)):
