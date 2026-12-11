@@ -1,0 +1,1906 @@
+{
+ "zeit": "2026-12-11T23:06:25Z",
+ "app": {
+  "accessibilityUrl": null,
+  "name": "AllMyPrinters",
+  "bundleId": "com.allmyprinters.app",
+  "sku": "allmyprinters-ios",
+  "primaryLocale": "en-US",
+  "isOrEverWasMadeForKids": false,
+  "subscriptionStatusUrl": null,
+  "subscriptionStatusUrlVersion": null,
+  "subscriptionStatusUrlForSandbox": null,
+  "subscriptionStatusUrlVersionForSandbox": null,
+  "contentRightsDeclaration": "USES_THIRD_PARTY_CONTENT",
+  "streamlinedPurchasingEnabled": true,
+  "groupPurchaseInvitationMode": "APPLE_HOSTED"
+ },
+ "appInfos": [
+  {
+   "id": "d6607c31-9341-49e9-b28b-77d91c386c8a",
+   "attributes": {
+    "appStoreState": "READY_FOR_SALE",
+    "state": "READY_FOR_DISTRIBUTION",
+    "appStoreAgeRating": "FOUR_PLUS",
+    "australiaAgeRating": null,
+    "brazilAgeRating": "L",
+    "brazilAgeRatingV2": "SELF_RATED_L",
+    "franceAgeRating": null,
+    "koreaAgeRating": null
+   },
+   "localizations": [
+    {
+     "id": "3fb938f4-2ae0-4cf4-88c3-14420f978907",
+     "locale": "it",
+     "name": "AllMyPrinters",
+     "subtitle": "Stampanti 3D e filamento",
+     "privacyPolicyUrl": "https://allmyprinters.com/it/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "e746a0f4-f1a2-49ec-84ed-b0cf4c18ff04",
+     "locale": "nl-NL",
+     "name": "AllMyPrinters",
+     "subtitle": "3D-printers en filament",
+     "privacyPolicyUrl": "https://allmyprinters.com/nl/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "6c4d48cf-4c78-4e02-8cbe-e10c810dddc1",
+     "locale": "fr-FR",
+     "name": "AllMyPrinters",
+     "subtitle": "Imprimantes 3D et filament",
+     "privacyPolicyUrl": "https://allmyprinters.com/fr/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "c49d9668-8a6f-4387-9ee1-e8caabdf67f8",
+     "locale": "es-ES",
+     "name": "AllMyPrinters",
+     "subtitle": "Impresoras 3D y filamento",
+     "privacyPolicyUrl": "https://allmyprinters.com/es/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "7f3e26ba-d41a-4037-affb-0b7c3d67aa4f",
+     "locale": "de-DE",
+     "name": "AllMyPrinters",
+     "subtitle": "3D-Drucker & Filament im Griff",
+     "privacyPolicyUrl": "https://allmyprinters.com/de/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "776a14d1-96ed-4531-9d95-affb3a93aaee",
+     "locale": "en-US",
+     "name": "AllMyPrinters",
+     "subtitle": "3D printer & filament manager",
+     "privacyPolicyUrl": "https://allmyprinters.com/en/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    }
+   ],
+   "ageRating": {
+    "id": "d6607c31-9341-49e9-b28b-77d91c386c8a",
+    "advertising": false,
+    "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+    "contests": "NONE",
+    "datingAndRelationships": false,
+    "gambling": false,
+    "gamblingSimulated": "NONE",
+    "gunsOrOtherWeapons": "NONE",
+    "healthOrWellnessTopics": false,
+    "kidsAgeBand": null,
+    "lootBox": false,
+    "medicalOrTreatmentInformation": "NONE",
+    "messagingAndChat": false,
+    "parentalControls": false,
+    "profanityOrCrudeHumor": "NONE",
+    "ageAssurance": false,
+    "sexualContentGraphicAndNudity": "NONE",
+    "sexualContentOrNudity": "NONE",
+    "sharedLocation": false,
+    "socialMedia": false,
+    "socialMediaAgeRestricted": false,
+    "horrorOrFearThemes": "NONE",
+    "matureOrSuggestiveThemes": "NONE",
+    "unrestrictedWebAccess": false,
+    "userGeneratedContent": false,
+    "violenceCartoonOrFantasy": "NONE",
+    "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+    "violenceRealistic": "NONE",
+    "ageRatingOverride": "NONE",
+    "ageRatingOverrideV2": "NONE",
+    "koreaAgeRatingOverride": "NONE",
+    "gracRatingClassificationNumber": null,
+    "developerAgeRatingInfoUrl": null
+   },
+   "primaryCategory": "UTILITIES",
+   "secondaryCategory": "PRODUCTIVITY"
+  },
+  {
+   "id": "a789a42c-d4cc-4d7b-b7af-8421291bb90a",
+   "attributes": {
+    "appStoreState": "WAITING_FOR_REVIEW",
+    "state": "WAITING_FOR_REVIEW",
+    "appStoreAgeRating": "FOUR_PLUS",
+    "australiaAgeRating": null,
+    "brazilAgeRating": "L",
+    "brazilAgeRatingV2": "SELF_RATED_L",
+    "franceAgeRating": null,
+    "koreaAgeRating": null
+   },
+   "localizations": [
+    {
+     "id": "ef38033b-eeb2-4797-8446-902a96fc18a7",
+     "locale": "en-US",
+     "name": "AllMyPrinters",
+     "subtitle": "3D printer & filament manager",
+     "privacyPolicyUrl": "https://allmyprinters.com/en/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "7e1fb132-40f6-41a4-b3b2-f78a1d2b6663",
+     "locale": "it",
+     "name": "AllMyPrinters",
+     "subtitle": "Stampanti 3D e filamento",
+     "privacyPolicyUrl": "https://allmyprinters.com/it/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "690c604a-91a5-4ede-8378-0fc49d9e25eb",
+     "locale": "de-DE",
+     "name": "AllMyPrinters",
+     "subtitle": "3D-Drucker & Filament im Griff",
+     "privacyPolicyUrl": "https://allmyprinters.com/de/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "482864cd-b3ec-485f-a029-bb34aee0f269",
+     "locale": "nl-NL",
+     "name": "AllMyPrinters",
+     "subtitle": "3D-printers en filament",
+     "privacyPolicyUrl": "https://allmyprinters.com/nl/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "bda4ed7d-edc7-44ae-8ef6-38d54a591fbc",
+     "locale": "fr-FR",
+     "name": "AllMyPrinters",
+     "subtitle": "Imprimantes 3D et filament",
+     "privacyPolicyUrl": "https://allmyprinters.com/fr/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "b832e92d-49fb-4d4f-a64e-85567cb41f7c",
+     "locale": "es-ES",
+     "name": "AllMyPrinters",
+     "subtitle": "Impresoras 3D y filamento",
+     "privacyPolicyUrl": "https://allmyprinters.com/es/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    }
+   ],
+   "ageRating": {
+    "id": "a789a42c-d4cc-4d7b-b7af-8421291bb90a",
+    "advertising": false,
+    "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+    "contests": "NONE",
+    "datingAndRelationships": false,
+    "gambling": false,
+    "gamblingSimulated": "NONE",
+    "gunsOrOtherWeapons": "NONE",
+    "healthOrWellnessTopics": false,
+    "kidsAgeBand": null,
+    "lootBox": false,
+    "medicalOrTreatmentInformation": "NONE",
+    "messagingAndChat": false,
+    "parentalControls": false,
+    "profanityOrCrudeHumor": "NONE",
+    "ageAssurance": false,
+    "sexualContentGraphicAndNudity": "NONE",
+    "sexualContentOrNudity": "NONE",
+    "sharedLocation": false,
+    "socialMedia": false,
+    "socialMediaAgeRestricted": false,
+    "horrorOrFearThemes": "NONE",
+    "matureOrSuggestiveThemes": "NONE",
+    "unrestrictedWebAccess": false,
+    "userGeneratedContent": false,
+    "violenceCartoonOrFantasy": "NONE",
+    "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+    "violenceRealistic": "NONE",
+    "ageRatingOverride": "NONE",
+    "ageRatingOverrideV2": "NONE",
+    "koreaAgeRatingOverride": "NONE",
+    "gracRatingClassificationNumber": null,
+    "developerAgeRatingInfoUrl": null
+   },
+   "primaryCategory": "UTILITIES",
+   "secondaryCategory": "PRODUCTIVITY"
+  }
+ ],
+ "versions": [
+  {
+   "id": "6bfc75ff-7f3b-45af-9bd0-f7ffaa26ee36",
+   "attributes": {
+    "platform": "IOS",
+    "versionString": "0.26.5",
+    "appStoreState": "WAITING_FOR_REVIEW",
+    "appVersionState": "WAITING_FOR_REVIEW",
+    "copyright": "2026 Christian Hietzker",
+    "reviewType": "APP_STORE",
+    "releaseType": "AFTER_APPROVAL",
+    "earliestReleaseDate": null,
+    "usesIdfa": null,
+    "downloadable": true,
+    "createdDate": "2026-12-10T12:20:02-08:00"
+   },
+   "localizations": [
+    {
+     "id": "a000c519-350e-492d-91ab-d6a67b80423d",
+     "description": "AllMyPrinters brengt al je 3D-printers samen in één app – rechtstreeks in je thu",
+     "locale": "nl-NL",
+     "keywords": "3d-printer,3d-printen,filament,spoel,slicer,gcode,stl,3mf,printerbewaking,camera,modellen",
+     "marketingUrl": "https://allmyprinters.com/nl/",
+     "promotionalText": "Al je 3D-printers in één app: live status, camera, slicen en filamentspoelen – rechtstreeks in je thuisnetwerk, zonder cloud van de fabrikant.",
+     "supportUrl": "https://allmyprinters.com/nl/community/",
+     "whatsNew": "Nieuw:\n• Bambu Lab P2S, H2D, H2S, H2C en X2D printen zonder USB-stick: zonder stick gaat het bestand via je thuisnetwerk naar het interne geheugen van de printer.\n• Een frisser uiterlijk: overzichtelijkere bibliotheek en modelpagina, opslaglocaties met foto, een filamentcatalogus die zichzelf bijwerkt en printopties als tegels.\n\nOpgelost:\n• Bambu Lab: een kant-en-klaar 3MF-bestand met alleen één andere plaat dan plaat 1 start nu.\n• Elegoo Centauri Carbon 2: bestandsnamen worden vóór het uploaden opgeschoond, zodat de printer het bestand niet meer weigert.\n• Snapmaker U1 met de originele firmware 2.1.2: de camera toont weer een livebeeld in plaats van een stilstaand beeld.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "b997411c-a857-4634-a60e-5bed628f3e90",
+     "description": "AllMyPrinters reúne todas tus impresoras 3D en una sola app, directamente en tu ",
+     "locale": "es-ES",
+     "keywords": "impresora 3d,impresión 3d,filamento,bobina,laminador,gcode,stl,3mf,monitor,cámara,modelos",
+     "marketingUrl": "https://allmyprinters.com/es/",
+     "promotionalText": "Todas tus impresoras 3D en una app: estado en directo, cámara, laminado y bobinas de filamento, directamente en tu red doméstica, sin la nube del fabricante.",
+     "supportUrl": "https://allmyprinters.com/es/community/",
+     "whatsNew": "Nuevo:\n• Las Bambu Lab P2S, H2D, H2S, H2C y X2D imprimen sin memoria USB: sin memoria, el archivo va al almacenamiento interno de la impresora a través de tu red doméstica.\n• Un aspecto renovado: biblioteca y página del modelo más ordenadas, ubicaciones con foto, un catálogo de filamentos que se actualiza solo y opciones de impresión en mosaicos.\n\nCorregido:\n• Bambu Lab: un archivo 3MF terminado que solo contiene una placa distinta de la placa 1 ahora se inicia.\n• Elegoo Centauri Carbon 2: los nombres de archivo se limpian antes de subirlos, así la impresora ya no rechaza el archivo.\n• Snapmaker U1 con el firmware original 2.1.2: la cámara vuelve a mostrar una imagen en directo en lugar de una imagen fija.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "acf3d4aa-0b17-4394-9300-c6c75a98fa6c",
+     "description": "AllMyPrinters brings all your 3D printers into one app – directly on your home n",
+     "locale": "en-US",
+     "keywords": "3d printer,3d printing,filament,spool,slicer,gcode,stl,3mf,printer monitor,camera,models",
+     "marketingUrl": "https://allmyprinters.com/en/",
+     "promotionalText": "All your 3D printers in one app: live status, camera, slicing and filament spools – directly on your home network, no manufacturer cloud needed.",
+     "supportUrl": "https://allmyprinters.com/en/community/",
+     "whatsNew": "New:\n• Bambu Lab P2S, H2D, H2S, H2C and X2D print without a USB stick: without a stick, the file goes into the printer’s internal storage over your home network.\n• A fresher look: a tidier library and model page, storage locations with a photo, a filament catalogue that keeps itself up to date and print options as tiles.\n\nFixed:\n• Bambu Lab: a finished 3MF file that holds a single plate other than plate 1 now starts.\n• Elegoo Centauri Carbon 2: file names are made safe before uploading, so the printer no longer rejects the upload.\n• Snapmaker U1 with the original firmware 2.1.2: the camera shows a live picture again instead of a still image.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "69a66f06-7c31-4551-90f4-13627eb3fa83",
+     "description": "AllMyPrinters riunisce tutte le tue stampanti 3D in un’unica app – direttamente ",
+     "locale": "it",
+     "keywords": "stampante 3d,stampa 3d,filamento,bobina,slicer,gcode,stl,3mf,monitoraggio,camera,modelli",
+     "marketingUrl": "https://allmyprinters.com/it/",
+     "promotionalText": "Tutte le tue stampanti 3D in un’unica app: stato in diretta, camera, slicing e bobine di filamento – direttamente nella rete di casa, senza cloud del produttore.",
+     "supportUrl": "https://allmyprinters.com/it/community/",
+     "whatsNew": "Novità:\n• Le Bambu Lab P2S, H2D, H2S, H2C e X2D stampano senza chiavetta USB: senza chiavetta, il file va nella memoria interna della stampante tramite la rete di casa.\n• Un aspetto più fresco: libreria e pagina del modello più ordinate, posizioni con foto, un catalogo di filamenti che si aggiorna da solo e opzioni di stampa a riquadri.\n\nCorretto:\n• Bambu Lab: un file 3MF già pronto che contiene un solo piatto diverso dal piatto 1 ora parte.\n• Elegoo Centauri Carbon 2: i nomi dei file vengono ripuliti prima del caricamento, così la stampante non rifiuta più il file.\n• Snapmaker U1 con il firmware originale 2.1.2: la fotocamera mostra di nuovo un’immagine dal vivo invece di un fermo immagine.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "dae8f0a9-d9b8-42d8-9b4d-377eca430177",
+     "description": "AllMyPrinters réunit toutes tes imprimantes 3D dans une seule app – directement ",
+     "locale": "fr-FR",
+     "keywords": "imprimante 3d,impression 3d,filament,bobine,slicer,gcode,stl,3mf,surveillance,caméra,modèles",
+     "marketingUrl": "https://allmyprinters.com/fr/",
+     "promotionalText": "Toutes tes imprimantes 3D dans une app : état en direct, caméra, découpe et bobines de filament – directement sur ton réseau local, sans cloud du fabricant.",
+     "supportUrl": "https://allmyprinters.com/fr/community/",
+     "whatsNew": "Nouveau :\n• Les Bambu Lab P2S, H2D, H2S, H2C et X2D impriment sans clé USB : sans clé, le fichier va dans la mémoire interne de l’imprimante via ton réseau domestique.\n• Un nouveau look : bibliothèque et page de modèle plus claires, emplacements de rangement avec photo, un catalogue de filaments qui se met à jour tout seul et des options d’impression en tuiles.\n\nCorrigé :\n• Bambu Lab : un fichier 3MF terminé qui ne contient qu’un seul plateau autre que le plateau 1 démarre maintenant.\n• Elegoo Centauri Carbon 2 : les noms de fichiers sont nettoyés avant l’envoi, l’imprimante ne refuse plus le fichier.\n• Snapmaker U1 avec le firmware d’origine 2.1.2 : la caméra affiche de nouveau une image en direct au lieu d’une image figée.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e961a2f8-59e3-45d9-b3cc-b40ad1c66651",
+     "description": "AllMyPrinters bringt alle deine 3D-Drucker in eine App – direkt im Heimnetz, ohn",
+     "locale": "de-DE",
+     "keywords": "3D-Drucker,3D-Druck,Filament,Spule,Slicer,G-Code,STL,3MF,Druckerüberwachung,Kamera,Modelle",
+     "marketingUrl": "https://allmyprinters.com/de/",
+     "promotionalText": "Alle 3D-Drucker in einer App: Status live, Kamera, Slicen und Filamentspulen – direkt im Heimnetz, ohne Hersteller-Cloud.",
+     "supportUrl": "https://allmyprinters.com/de/community/",
+     "whatsNew": "Neu:\n• Bambu Lab P2S, H2D, H2S, H2C und X2D drucken ohne USB-Stick: Ohne Stick kommt die Datei über dein Heimnetz in den internen Speicher des Druckers.\n• Frischeres Aussehen: aufgeräumte Bibliothek und Modellseite, Lagerorte mit Foto, ein Filament-Katalog, der sich selbst aktuell hält, und Druckoptionen als Kacheln.\n\nBehoben:\n• Bambu Lab: Eine fertige 3MF-Datei mit nur einer Platte, die nicht Platte 1 ist, startet jetzt.\n• Elegoo Centauri Carbon 2: Dateinamen werden vor dem Hochladen bereinigt, damit der Drucker die Datei nicht mehr ablehnt.\n• Snapmaker U1 mit Originalfirmware 2.1.2: Die Kamera zeigt wieder ein Live-Bild statt eines Standbilds.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    }
+   ],
+   "reviewDetail": {
+    "id": "d68cdf60-06cd-4072-8de0-b6af6825b9fb",
+    "contactFirstName": true,
+    "contactLastName": true,
+    "contactPhone": true,
+    "contactEmail": true,
+    "demoAccountName": false,
+    "demoAccountPassword": false,
+    "demoAccountRequired": false,
+    "notes": "AllMyPrinters controls 3D printers on the user's own home network (LAN). No acco"
+   },
+   "build": "26"
+  },
+  {
+   "id": "aeb74ba5-ec2e-4212-9ae6-05701207872f",
+   "attributes": {
+    "platform": "IOS",
+    "versionString": "0.24.36",
+    "appStoreState": "READY_FOR_SALE",
+    "appVersionState": "READY_FOR_DISTRIBUTION",
+    "copyright": "2026 Christian Hietzker",
+    "reviewType": "APP_STORE",
+    "releaseType": "AFTER_APPROVAL",
+    "earliestReleaseDate": null,
+    "usesIdfa": null,
+    "downloadable": true,
+    "createdDate": "2026-12-08T02:29:15-08:00"
+   },
+   "localizations": [
+    {
+     "id": "7bf6cc65-8df2-4a53-846e-fca34603a739",
+     "description": "AllMyPrinters brings all your 3D printers into one app – directly on your home n",
+     "locale": "en-US",
+     "keywords": "3d printer,3d printing,filament,spool,slicer,gcode,stl,3mf,printer monitor,nfc,camera,models",
+     "marketingUrl": "https://allmyprinters.com/en/",
+     "promotionalText": "All your 3D printers in one app: live status, camera, slicing and filament spools – directly on your home network, no manufacturer cloud needed.",
+     "supportUrl": "https://allmyprinters.com/en/community/",
+     "whatsNew": "Improved:\n• Adding a printer by its address: if no printer answers, the app now says whether nothing answers there at all (wrong IP address, or another network such as guest Wi-Fi, a VPN or mobile data) or whether a device answers that is not a printer.\n• Report a problem: if you haven't added your printer yet, you can enter its brand and model. The log now also shows what the camera did, without any addresses.\n\nFixed:\n• Klipper printers (for example Snapmaker U1): a new print with the same file name, for example another plate of the same 3MF, now shows its own picture and remaining time.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e42ce7a9-15dc-4555-994a-bb6afe7a8e75",
+     "description": "AllMyPrinters bringt alle deine 3D-Drucker in eine App – direkt im Heimnetz, ohn",
+     "locale": "de-DE",
+     "keywords": "3D-Drucker,3D-Druck,Filament,Spule,Slicer,G-Code,STL,3MF,Druckerüberwachung,NFC,Kamera,Modelle",
+     "marketingUrl": "https://allmyprinters.com/de/",
+     "promotionalText": "Alle 3D-Drucker in einer App: Status live, Kamera, Slicen und Filamentspulen – direkt im Heimnetz, ohne Hersteller-Cloud.",
+     "supportUrl": "https://allmyprinters.com/de/community/",
+     "whatsNew": "Verbessert:\n• Drucker per Adresse hinzufügen: Antwortet kein Drucker, sagt die App jetzt, ob dort gar nichts antwortet (falsche IP-Adresse oder anderes Netz wie Gast-WLAN, VPN oder mobile Daten) oder ein Gerät, das kein Drucker ist.\n• Problem melden: Ist dein Drucker noch nicht angelegt, kannst du Hersteller und Modell angeben. Das Protokoll zeigt jetzt auch, was die Kamera gemacht hat – ohne Adressen.\n\nBehoben:\n• Klipper-Drucker (z. B. Snapmaker U1): Ein neuer Druck mit gleichem Dateinamen, etwa eine andere Platte derselben 3MF, zeigt jetzt sein eigenes Bild und seine eigene Restzeit.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "fe0ec4a4-0e54-445e-a765-bf0ea0c41005",
+     "description": "AllMyPrinters brengt al je 3D-printers samen in één app – rechtstreeks in je thu",
+     "locale": "nl-NL",
+     "keywords": "3d-printer,3d-printen,filament,spoel,slicer,gcode,stl,3mf,printerbewaking,nfc,camera,modellen",
+     "marketingUrl": "https://allmyprinters.com/nl/",
+     "promotionalText": "Al je 3D-printers in één app: live status, camera, slicen en filamentspoelen – rechtstreeks in je thuisnetwerk, zonder cloud van de fabrikant.",
+     "supportUrl": "https://allmyprinters.com/nl/community/",
+     "whatsNew": "Verbeterd:\n• Printer toevoegen via adres: als geen printer antwoordt, zegt de app nu of daar helemaal niets antwoordt (verkeerd IP-adres of een ander netwerk zoals gastwifi, VPN of mobiele data) of een apparaat dat geen printer is.\n• Probleem melden: als je printer nog niet is toegevoegd, kun je merk en model opgeven. Het logboek toont nu ook wat de camera deed, zonder adressen.\n\nOpgelost:\n• Klipper-printers (bijv. Snapmaker U1): een nieuwe print met dezelfde bestandsnaam, bijvoorbeeld een andere plaat uit dezelfde 3MF, toont nu zijn eigen afbeelding en resterende tijd.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "d3430702-7a07-43dc-b255-b77c9283c031",
+     "description": "AllMyPrinters reúne todas tus impresoras 3D en una sola app, directamente en tu ",
+     "locale": "es-ES",
+     "keywords": "impresora 3d,impresión 3d,filamento,bobina,laminador,gcode,stl,3mf,monitor,nfc,cámara,modelos",
+     "marketingUrl": "https://allmyprinters.com/es/",
+     "promotionalText": "Todas tus impresoras 3D en una app: estado en directo, cámara, laminado y bobinas de filamento, directamente en tu red doméstica, sin la nube del fabricante.",
+     "supportUrl": "https://allmyprinters.com/es/community/",
+     "whatsNew": "Mejorado:\n• Añadir una impresora por su dirección: si no responde ninguna impresora, la app indica ahora si allí no responde nada (dirección IP incorrecta u otra red como Wi-Fi de invitados, VPN o datos móviles) o si responde un dispositivo que no es una impresora.\n• Informar de un problema: si aún no has añadido tu impresora, puedes indicar la marca y el modelo. El registro muestra también lo que hizo la cámara, sin direcciones.\n\nCorregido:\n• Impresoras Klipper (p. ej. Snapmaker U1): una nueva impresión con el mismo nombre de archivo, por ejemplo otra placa del mismo 3MF, muestra ahora su propia imagen y su propio tiempo restante.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "b28f8276-f834-48c7-b9d7-3a92cd75cd75",
+     "description": "AllMyPrinters réunit toutes tes imprimantes 3D dans une seule app – directement ",
+     "locale": "fr-FR",
+     "keywords": "imprimante 3d,impression 3d,filament,bobine,slicer,gcode,stl,3mf,surveillance,nfc,caméra,modèles",
+     "marketingUrl": "https://allmyprinters.com/fr/",
+     "promotionalText": "Toutes tes imprimantes 3D dans une app : état en direct, caméra, découpe et bobines de filament – directement sur ton réseau local, sans cloud du fabricant.",
+     "supportUrl": "https://allmyprinters.com/fr/community/",
+     "whatsNew": "Amélioré :\n• Ajouter une imprimante par son adresse : si aucune imprimante ne répond, l’app indique maintenant si rien ne répond à cette adresse (mauvaise adresse IP ou autre réseau comme le Wi-Fi invité, un VPN ou les données mobiles) ou si un appareil qui n’est pas une imprimante répond.\n• Signaler un problème : si ton imprimante n’est pas encore ajoutée, tu peux indiquer sa marque et son modèle. Le journal montre aussi ce qu’a fait la caméra, sans aucune adresse.\n\nCorrigé :\n• Imprimantes Klipper (p. ex. Snapmaker U1) : une nouvelle impression avec le même nom de fichier, par exemple un autre plateau du même 3MF, affiche maintenant sa propre image et son propre temps restant.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "d14834c3-273e-437d-b09c-0110dd28bb03",
+     "description": "AllMyPrinters riunisce tutte le tue stampanti 3D in un’unica app – direttamente ",
+     "locale": "it",
+     "keywords": "stampante 3d,stampa 3d,filamento,bobina,slicer,gcode,stl,3mf,monitoraggio,nfc,camera,modelli",
+     "marketingUrl": "https://allmyprinters.com/it/",
+     "promotionalText": "Tutte le tue stampanti 3D in un’unica app: stato in diretta, camera, slicing e bobine di filamento – direttamente nella rete di casa, senza cloud del produttore.",
+     "supportUrl": "https://allmyprinters.com/it/community/",
+     "whatsNew": "Migliorato:\n• Aggiungere una stampante tramite indirizzo: se non risponde nessuna stampante, l’app ora dice se a quell’indirizzo non risponde nulla (indirizzo IP sbagliato o un’altra rete come Wi-Fi ospiti, VPN o dati mobili) o se risponde un dispositivo che non è una stampante.\n• Segnala un problema: se non hai ancora aggiunto la stampante, puoi indicarne marca e modello. Il registro mostra anche cosa ha fatto la fotocamera, senza indirizzi.\n\nCorretto:\n• Stampanti Klipper (ad es. Snapmaker U1): una nuova stampa con lo stesso nome file, ad esempio un altro piatto dello stesso 3MF, ora mostra la propria immagine e il proprio tempo rimanente.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    }
+   ],
+   "reviewDetail": {
+    "id": "eb2389fe-541d-40b7-a624-2e0c62e4ea1a",
+    "contactFirstName": true,
+    "contactLastName": true,
+    "contactPhone": true,
+    "contactEmail": true,
+    "demoAccountName": false,
+    "demoAccountPassword": false,
+    "demoAccountRequired": false,
+    "notes": "AllMyPrinters controls 3D printers on the user's own home network (LAN). No acco"
+   },
+   "build": "24"
+  },
+  {
+   "id": "9fdf3476-a243-49a7-9a87-1fd342228819",
+   "attributes": {
+    "platform": "IOS",
+    "versionString": "0.24.26",
+    "appStoreState": "READY_FOR_SALE",
+    "appVersionState": "READY_FOR_DISTRIBUTION",
+    "copyright": "2026 Christian Hietzker",
+    "reviewType": "APP_STORE",
+    "releaseType": "AFTER_APPROVAL",
+    "earliestReleaseDate": null,
+    "usesIdfa": null,
+    "downloadable": true,
+    "createdDate": "2026-12-04T17:56:37-08:00"
+   },
+   "localizations": [
+    {
+     "id": "590efe37-7edf-4f12-8331-62b15997c4b4",
+     "description": "AllMyPrinters reúne todas tus impresoras 3D en una sola app, directamente en tu ",
+     "locale": "es-ES",
+     "keywords": "impresora 3d,impresión 3d,filamento,bobina,laminador,gcode,stl,3mf,monitor,nfc,cámara,modelos",
+     "marketingUrl": "https://allmyprinters.com/es/",
+     "promotionalText": "Todas tus impresoras 3D en una app: estado en directo, cámara, laminado y bobinas de filamento, directamente en tu red doméstica, sin la nube del fabricante.",
+     "supportUrl": "https://allmyprinters.com/es/community/",
+     "whatsNew": "Novedades:\n• Cámaras: una página muestra a la vez la imagen en directo de todas las impresoras, con nombre, estado y progreso. Toca una imagen para pantalla completa y amplía con dos dedos.\n• Pantalla de inicio: en Ajustes → General eliges qué muestra «Mis impresoras»: bobinas plegadas en una línea, impresoras imprimiendo como línea estrecha.\n• Traslado desde 3DSEARCH Filament: importa tus bobinas con un código de traslado en lugar de un archivo (Bobinas → Importar bobinas → Desde 3DSEARCH).\n\nMejorado:\n• Añadir una impresora a mano: la app indica si lo introducido no es una dirección, es una dirección de acceso remoto (p. ej. OctoEverywhere) o un nombre que no llega a ninguna impresora.\n• Enviar una impresión: tras un corte breve de conexión, la app lo intenta una vez más por sí sola, solo si la impresora está accesible y libre; nunca dos veces.\n• Cámara: «La cámara está ocupada» si la imagen ya está abierta en otra app.\n• Bambu Lab: el mensaje indica dónde están LAN Only y el modo desarrollador en tu modelo.\n\nCorregido:\n• Snapmaker U1: la calibración de flujo cubre ahora cada cabezal que usa la impresión.\n• QIDI Q2 sin QIDI Box muestra una bobina en lugar de 16 ranuras vacías.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "7cc41789-631f-4a63-b0c5-396f76ec245a",
+     "description": "AllMyPrinters réunit toutes tes imprimantes 3D dans une seule app – directement ",
+     "locale": "fr-FR",
+     "keywords": "imprimante 3d,impression 3d,filament,bobine,slicer,gcode,stl,3mf,surveillance,nfc,caméra,modèles",
+     "marketingUrl": "https://allmyprinters.com/fr/",
+     "promotionalText": "Toutes tes imprimantes 3D dans une app : état en direct, caméra, découpe et bobines de filament – directement sur ton réseau local, sans cloud du fabricant.",
+     "supportUrl": "https://allmyprinters.com/fr/community/",
+     "whatsNew": "Nouveau :\n• Caméras : une page affiche en même temps l’image en direct de toutes les imprimantes, avec nom, état et progression. Touche une image pour le plein écran et zoome à deux doigts.\n• Écran d’accueil : dans Réglages → Général, choisis ce qu’affiche « Mes imprimantes » – bobines repliées sur une ligne, imprimantes en cours sur une ligne fine.\n• Passer de 3DSEARCH Filament : importe tes bobines avec un code de transfert au lieu d’un fichier (Bobines → Importer des bobines → Depuis 3DSEARCH).\n\nAmélioré :\n• Ajouter une imprimante à la main : l’app indique si la saisie n’est pas une adresse, est une adresse d’accès à distance (p. ex. OctoEverywhere) ou un nom qui n’atteint aucune imprimante.\n• Envoyer une impression : après une brève coupure, l’app réessaie une fois d’elle-même – seulement si l’imprimante est joignable et inactive, jamais deux fois.\n• Caméra : « La caméra est occupée » si l’image est déjà ouverte dans une autre appli.\n• Bambu Lab : le message indique où trouver LAN Only et le mode développeur sur ton modèle.\n\nCorrigé :\n• Snapmaker U1 : la calibration du débit couvre désormais chaque tête utilisée par l’impression.\n• QIDI Q2 sans QIDI Box affiche une bobine au lieu de 16 emplacements vides.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c53158df-0da8-4e6c-8973-cbf0d8084a72",
+     "description": "AllMyPrinters brings all your 3D printers into one app – directly on your home n",
+     "locale": "en-US",
+     "keywords": "3d printer,3d printing,filament,spool,slicer,gcode,stl,3mf,printer monitor,nfc,camera,models",
+     "marketingUrl": "https://allmyprinters.com/en/",
+     "promotionalText": "All your 3D printers in one app: live status, camera, slicing and filament spools – directly on your home network, no manufacturer cloud needed.",
+     "supportUrl": "https://allmyprinters.com/en/community/",
+     "whatsNew": "New:\n• Cameras: one page shows the live view of every printer at once, with name, status and progress. Tap a picture for full screen and zoom in with two fingers.\n• Home screen: in Settings → General you choose what “My printers” shows – fold the spools into one line, show printing printers as a slim line.\n• Moving from 3DSEARCH Filament: import your spools with a moving code instead of a file (Spools → Import spools → From 3DSEARCH).\n\nImproved:\n• Adding a printer by hand: the app now says when the input is not an address, a remote-access address (e.g. OctoEverywhere) or a name that reaches no printer.\n• Sending a print: after a short connection hiccup the app tries once more by itself – only if the printer is reachable and idle, so a print never starts twice.\n• Camera: “The camera is busy” when the picture is already open in another app.\n• Bambu Lab: the message says where to find LAN Only and developer mode on your model.\n\nFixed:\n• Snapmaker U1: flow calibration now covers every head the print uses.\n• QIDI Q2 without QIDI Box shows one spool instead of 16 empty slots.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "ef4e685f-5424-46f8-b5c4-5ffe415eeb60",
+     "description": "AllMyPrinters riunisce tutte le tue stampanti 3D in un’unica app – direttamente ",
+     "locale": "it",
+     "keywords": "stampante 3d,stampa 3d,filamento,bobina,slicer,gcode,stl,3mf,monitoraggio,nfc,camera,modelli",
+     "marketingUrl": "https://allmyprinters.com/it/",
+     "promotionalText": "Tutte le tue stampanti 3D in un’unica app: stato in diretta, camera, slicing e bobine di filamento – direttamente nella rete di casa, senza cloud del produttore.",
+     "supportUrl": "https://allmyprinters.com/it/community/",
+     "whatsNew": "Novità:\n• Fotocamere: una pagina mostra insieme l’immagine dal vivo di tutte le stampanti, con nome, stato e avanzamento. Tocca un’immagine per lo schermo intero e ingrandisci con due dita.\n• Schermata iniziale: in Impostazioni → Generale scegli cosa mostra «Le mie stampanti»: bobine chiuse in una riga, stampanti in stampa come riga sottile.\n• Trasferimento da 3DSEARCH Filament: importa le bobine con un codice di trasferimento invece di un file (Bobine → Importa bobine → Da 3DSEARCH).\n\nMigliorato:\n• Aggiungere una stampante a mano: l’app ora dice se l’inserimento non è un indirizzo, è un indirizzo di accesso remoto (ad es. OctoEverywhere) o un nome che non raggiunge nessuna stampante.\n• Inviare una stampa: dopo una breve interruzione l’app riprova da sola una volta, solo se la stampante è raggiungibile e libera; mai due volte.\n• Fotocamera: «La fotocamera è occupata» se l’immagine è già aperta in un’altra app.\n• Bambu Lab: il messaggio indica dove trovare LAN Only e la modalità sviluppatore sul tuo modello.\n\nCorretto:\n• Snapmaker U1: la calibrazione del flusso ora copre ogni testina usata dalla stampa.\n• QIDI Q2 senza QIDI Box mostra una bobina invece di 16 slot vuoti.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "e6ae1a4b-ee03-4d5d-9548-2b3c195f350d",
+     "description": "AllMyPrinters bringt alle deine 3D-Drucker in eine App – direkt im Heimnetz, ohn",
+     "locale": "de-DE",
+     "keywords": "3D-Drucker,3D-Druck,Filament,Spule,Slicer,G-Code,STL,3MF,Druckerüberwachung,NFC,Kamera,Modelle",
+     "marketingUrl": "https://allmyprinters.com/de/",
+     "promotionalText": "Alle 3D-Drucker in einer App: Status live, Kamera, Slicen und Filamentspulen – direkt im Heimnetz, ohne Hersteller-Cloud.",
+     "supportUrl": "https://allmyprinters.com/de/community/",
+     "whatsNew": "Neu:\n• Kameras: Eine Seite zeigt das Live-Bild aller Drucker auf einmal, mit Name, Zustand und Fortschritt. Bild antippen für Vollbild, mit zwei Fingern zoomen.\n• Startseite: Unter Einstellungen → Allgemein wählst du, was „Meine Drucker“ zeigt – Spulen zu einer Zeile zuklappen, druckende Drucker als schmale Zeile.\n• Umzug von 3DSEARCH Filament: Spulen mit Umzugscode statt Datei übernehmen (Spulen → Spulen übernehmen → Von 3DSEARCH).\n\nVerbessert:\n• Drucker von Hand hinzufügen: Die App sagt jetzt, wenn die Eingabe keine Adresse ist, eine Fernzugangs-Adresse (z. B. OctoEverywhere) oder ein Name, unter dem kein Drucker antwortet.\n• Druck senden: Nach einem kurzen Verbindungsaussetzer versucht die App es einmal selbst – nur wenn der Drucker erreichbar ist und nicht druckt, nie doppelt.\n• Kamera: „Die Kamera ist gerade belegt“, wenn das Bild schon in einer anderen App offen ist.\n• Bambu Lab: Die Meldung sagt, wo LAN Only und Entwicklermodus an deinem Modell stehen.\n\nBehoben:\n• Snapmaker U1: Die Flusskalibrierung erfasst jetzt jeden Kopf, den der Druck nutzt.\n• QIDI Q2 ohne QIDI Box zeigt eine Spule statt 16 leerer Fächer.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "eac27d18-e8d4-46d8-9c2d-b6dc6e07bdc5",
+     "description": "AllMyPrinters brengt al je 3D-printers samen in één app – rechtstreeks in je thu",
+     "locale": "nl-NL",
+     "keywords": "3d-printer,3d-printen,filament,spoel,slicer,gcode,stl,3mf,printerbewaking,nfc,camera,modellen",
+     "marketingUrl": "https://allmyprinters.com/nl/",
+     "promotionalText": "Al je 3D-printers in één app: live status, camera, slicen en filamentspoelen – rechtstreeks in je thuisnetwerk, zonder cloud van de fabrikant.",
+     "supportUrl": "https://allmyprinters.com/nl/community/",
+     "whatsNew": "Nieuw:\n• Camera’s: één pagina toont tegelijk het livebeeld van alle printers, met naam, status en voortgang. Tik op een beeld voor volledig scherm en zoom in met twee vingers.\n• Startscherm: onder Instellingen → Algemeen kies je wat ‘Mijn printers’ toont – spoelen ingeklapt tot één regel, printende printers als smalle regel.\n• Verhuizen van 3DSEARCH Filament: neem je spoelen over met een verhuiscode in plaats van een bestand (Spoelen → Spoelen overnemen → Vanuit 3DSEARCH).\n\nVerbeterd:\n• Printer met de hand toevoegen: de app zegt nu als de invoer geen adres is, een adres voor toegang op afstand (bijv. OctoEverywhere) of een naam waarop geen printer reageert.\n• Print versturen: na een korte verbindingsonderbreking probeert de app het zelf nog één keer – alleen als de printer bereikbaar is en niet print, nooit dubbel.\n• Camera: ‘De camera is bezet’ als het beeld al in een andere app openstaat.\n• Bambu Lab: de melding zegt waar LAN Only en de ontwikkelaarsmodus op jouw model staan.\n\nOpgelost:\n• Snapmaker U1: de flowkalibratie omvat nu elke kop die de print gebruikt.\n• QIDI Q2 zonder QIDI Box toont één spoel in plaats van 16 lege vakken.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    }
+   ],
+   "reviewDetail": {
+    "id": "cd4b8dcd-0011-4b48-a105-ba5539f046bb",
+    "contactFirstName": true,
+    "contactLastName": true,
+    "contactPhone": true,
+    "contactEmail": true,
+    "demoAccountName": false,
+    "demoAccountPassword": false,
+    "demoAccountRequired": false,
+    "notes": "AllMyPrinters controls 3D printers on the user's own home network (LAN). No acco"
+   },
+   "build": "23"
+  },
+  {
+   "id": "aa81ee9e-1b1c-48bc-aea4-008ab1306373",
+   "attributes": {
+    "platform": "IOS",
+    "versionString": "0.24.22",
+    "appStoreState": "READY_FOR_SALE",
+    "appVersionState": "READY_FOR_DISTRIBUTION",
+    "copyright": "2026 Christian Hietzker",
+    "reviewType": "APP_STORE",
+    "releaseType": "AFTER_APPROVAL",
+    "earliestReleaseDate": null,
+    "usesIdfa": null,
+    "downloadable": true,
+    "createdDate": "2026-12-04T01:23:50-08:00"
+   },
+   "localizations": [
+    {
+     "id": "701b903c-bf68-470d-8e7c-6790d26fa732",
+     "description": "AllMyPrinters réunit toutes tes imprimantes 3D dans une seule app – directement ",
+     "locale": "fr-FR",
+     "keywords": "imprimante 3d,impression 3d,filament,bobine,slicer,gcode,stl,3mf,surveillance,nfc,caméra,modèles",
+     "marketingUrl": "https://allmyprinters.com/fr/",
+     "promotionalText": "Toutes tes imprimantes 3D dans une app : état en direct, caméra, découpe et bobines de filament – directement sur ton réseau local, sans cloud du fabricant.",
+     "supportUrl": "https://allmyprinters.com/fr/community/",
+     "whatsNew": "Amélioré :\n• Bambu Lab : si l’imprimante ne signale ni clé USB ni carte SD, la fiche de l’imprimante l’indique désormais aussi. Pour imprimer depuis l’app, il faut un support de stockage (FAT32 ou exFAT).\n• Si un démarrage d’impression échoue, le rapport anonyme inclut désormais aussi la raison technique des erreurs de connexion (sans adresses ni noms).",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "7beb2724-2a94-495a-9d36-583d36f6f2c5",
+     "description": "AllMyPrinters reúne todas tus impresoras 3D en una sola app, directamente en tu ",
+     "locale": "es-ES",
+     "keywords": "impresora 3d,impresión 3d,filamento,bobina,laminador,gcode,stl,3mf,monitor,nfc,cámara,modelos",
+     "marketingUrl": "https://allmyprinters.com/es/",
+     "promotionalText": "Todas tus impresoras 3D en una app: estado en directo, cámara, laminado y bobinas de filamento, directamente en tu red doméstica, sin la nube del fabricante.",
+     "supportUrl": "https://allmyprinters.com/es/community/",
+     "whatsNew": "Mejorado:\n• Bambu Lab: si la impresora no detecta memoria USB ni tarjeta SD, ahora también lo indica la tarjeta de la impresora. Para imprimir desde la app necesita un almacenamiento (FAT32 o exFAT).\n• Si falla el inicio de una impresión, el informe anónimo ahora incluye también el motivo técnico de los errores de conexión (sin direcciones ni nombres).",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "698a1bc1-1f6d-445e-82cb-05221a2fd78a",
+     "description": "AllMyPrinters brings all your 3D printers into one app – directly on your home n",
+     "locale": "en-US",
+     "keywords": "3d printer,3d printing,filament,spool,slicer,gcode,stl,3mf,printer monitor,nfc,camera,models",
+     "marketingUrl": "https://allmyprinters.com/en/",
+     "promotionalText": "All your 3D printers in one app: live status, camera, slicing and filament spools – directly on your home network, no manufacturer cloud needed.",
+     "supportUrl": "https://allmyprinters.com/en/community/",
+     "whatsNew": "Improved:\n• Bambu Lab: if the printer reports no USB stick or SD card, the printer card now says so too. Printing from the app needs a storage medium in the printer (FAT32 or exFAT).\n• When a print start fails, the anonymous print start report now includes the technical reason for connection errors as well (without addresses or names).",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "a7f6b970-9c17-4ca2-bed3-4166277c47a8",
+     "description": "AllMyPrinters brengt al je 3D-printers samen in één app – rechtstreeks in je thu",
+     "locale": "nl-NL",
+     "keywords": "3d-printer,3d-printen,filament,spoel,slicer,gcode,stl,3mf,printerbewaking,nfc,camera,modellen",
+     "marketingUrl": "https://allmyprinters.com/nl/",
+     "promotionalText": "Al je 3D-printers in één app: live status, camera, slicen en filamentspoelen – rechtstreeks in je thuisnetwerk, zonder cloud van de fabrikant.",
+     "supportUrl": "https://allmyprinters.com/nl/community/",
+     "whatsNew": "Verbeterd:\n• Bambu Lab: als de printer geen USB-stick of SD-kaart meldt, staat dat nu ook op de printerkaart. Om vanuit de app te printen is opslag nodig (FAT32 of exFAT).\n• Als een printstart mislukt, bevat de anonieme printstartmelding nu ook bij verbindingsfouten de technische reden (zonder adressen of namen).",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "c7337dbf-f46f-4223-8143-b35dd91afe68",
+     "description": "AllMyPrinters bringt alle deine 3D-Drucker in eine App – direkt im Heimnetz, ohn",
+     "locale": "de-DE",
+     "keywords": "3D-Drucker,3D-Druck,Filament,Spule,Slicer,G-Code,STL,3MF,Druckerüberwachung,NFC,Kamera,Modelle",
+     "marketingUrl": "https://allmyprinters.com/de/",
+     "promotionalText": "Alle 3D-Drucker in einer App: Status live, Kamera, Slicen und Filamentspulen – direkt im Heimnetz, ohne Hersteller-Cloud.",
+     "supportUrl": "https://allmyprinters.com/de/community/",
+     "whatsNew": "Verbessert:\n• Bambu Lab: Meldet der Drucker keinen USB-Stick bzw. keine SD-Karte, steht das jetzt auch auf der Druckerkarte. Zum Drucken aus der App braucht er ein Speichermedium (FAT32 oder exFAT).\n• Scheitert ein Druckstart, enthält die anonyme Druckstart-Meldung jetzt auch bei Verbindungsfehlern den technischen Grund (ohne Adressen und Namen).",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "1078a923-1b0b-41df-af88-1b35a7716918",
+     "description": "AllMyPrinters riunisce tutte le tue stampanti 3D in un’unica app – direttamente ",
+     "locale": "it",
+     "keywords": "stampante 3d,stampa 3d,filamento,bobina,slicer,gcode,stl,3mf,monitoraggio,nfc,camera,modelli",
+     "marketingUrl": "https://allmyprinters.com/it/",
+     "promotionalText": "Tutte le tue stampanti 3D in un’unica app: stato in diretta, camera, slicing e bobine di filamento – direttamente nella rete di casa, senza cloud del produttore.",
+     "supportUrl": "https://allmyprinters.com/it/community/",
+     "whatsNew": "Migliorato:\n• Bambu Lab: se la stampante non segnala né chiavetta USB né scheda SD, ora lo indica anche la scheda della stampante. Per stampare dall’app serve un supporto di memoria (FAT32 o exFAT).\n• Se l’avvio di una stampa non riesce, il rapporto anonimo ora include anche il motivo tecnico degli errori di connessione (senza indirizzi né nomi).",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    }
+   ],
+   "reviewDetail": {
+    "id": "31506d12-6b64-426e-b8db-1e515d796a83",
+    "contactFirstName": true,
+    "contactLastName": true,
+    "contactPhone": true,
+    "contactEmail": true,
+    "demoAccountName": false,
+    "demoAccountPassword": false,
+    "demoAccountRequired": false,
+    "notes": "AllMyPrinters controls 3D printers on the user's own home network (LAN). No acco"
+   },
+   "build": "22"
+  },
+  {
+   "id": "ff61e573-344a-4668-879a-8f0173b1ad28",
+   "attributes": {
+    "platform": "IOS",
+    "versionString": "0.24.21",
+    "appStoreState": "READY_FOR_SALE",
+    "appVersionState": "READY_FOR_DISTRIBUTION",
+    "copyright": "2026 Christian Hietzker",
+    "reviewType": "APP_STORE",
+    "releaseType": "AFTER_APPROVAL",
+    "earliestReleaseDate": null,
+    "usesIdfa": null,
+    "downloadable": true,
+    "createdDate": "2026-12-03T05:34:57-08:00"
+   },
+   "localizations": [
+    {
+     "id": "d63d95ed-87f3-4ec0-a8f4-d2bbdf66eebc",
+     "description": "AllMyPrinters reúne todas tus impresoras 3D en una sola app, directamente en tu ",
+     "locale": "es-ES",
+     "keywords": "impresora 3d,impresión 3d,filamento,bobina,laminador,gcode,stl,3mf,monitor,nfc,cámara,modelos",
+     "marketingUrl": "https://allmyprinters.com/es/",
+     "promotionalText": "Todas tus impresoras 3D en una app: estado en directo, cámara, laminado y bobinas de filamento, directamente en tu red doméstica, sin la nube del fabricante.",
+     "supportUrl": "https://allmyprinters.com/es/community/",
+     "whatsNew": "Mejorado:\n• Snapmaker U1: si la cámara deja de enviar imágenes nuevas, la vista en directo lo indica en lugar de mostrar «LIVE».\n• Flashforge: si la impresora rechaza una impresión, su respuesta exacta se incluye al informar de un problema.\n\nCorregido:\n• Tocar un campo de texto ya no amplía la página. Antes, la barra inferior podía salirse a medias de la pantalla y el cursor de «Informar de un problema» quedaba desplazado.\n• Elegoo, Bambu Lab, Anycubic y Creality: si la conexión se corta después de subir el archivo, la app se vuelve a conectar y luego inicia la impresión.\n• El registro enviado con «Informar de un problema» ya no contiene las direcciones que escribiste.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "a1e7e0f8-efb9-4129-a849-79a7eee68b72",
+     "description": "AllMyPrinters réunit toutes tes imprimantes 3D dans une seule app – directement ",
+     "locale": "fr-FR",
+     "keywords": "imprimante 3d,impression 3d,filament,bobine,slicer,gcode,stl,3mf,surveillance,nfc,caméra,modèles",
+     "marketingUrl": "https://allmyprinters.com/fr/",
+     "promotionalText": "Toutes tes imprimantes 3D dans une app : état en direct, caméra, découpe et bobines de filament – directement sur ton réseau local, sans cloud du fabricant.",
+     "supportUrl": "https://allmyprinters.com/fr/community/",
+     "whatsNew": "Amélioré :\n• Snapmaker U1 : si la caméra n’envoie plus de nouvelles images, la vue en direct l’indique au lieu d’afficher « LIVE ».\n• Flashforge : si l’imprimante refuse une impression, sa réponse exacte est jointe quand vous signalez un problème.\n\nCorrigé :\n• Toucher un champ de saisie ne zoome plus la page. Avant, la barre du bas pouvait sortir à moitié de l’écran et le curseur de « Signaler un problème » était décalé.\n• Elegoo, Bambu Lab, Anycubic et Creality : si la connexion tombe après l’envoi, l’app se reconnecte puis lance l’impression.\n• Le journal joint à « Signaler un problème » ne contient plus les adresses saisies.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "7d50c637-489f-4ec6-b95d-7cd24d0256fa",
+     "description": "AllMyPrinters brings all your 3D printers into one app – directly on your home n",
+     "locale": "en-US",
+     "keywords": "3d printer,3d printing,filament,spool,slicer,gcode,stl,3mf,printer monitor,nfc,camera,models",
+     "marketingUrl": "https://allmyprinters.com/en/",
+     "promotionalText": "All your 3D printers in one app: live status, camera, slicing and filament spools – directly on your home network, no manufacturer cloud needed.",
+     "supportUrl": "https://allmyprinters.com/en/community/",
+     "whatsNew": "Improved:\n• Snapmaker U1: if the camera stops sending new images, the live view says so instead of showing “LIVE”.\n• Flashforge: if the printer refuses a print, its exact answer is included when you report a problem.\n\nFixed:\n• Tapping a text field no longer zooms the page in. Before, the bottom bar could slide half out of view and the cursor in “Report a problem” sat next to the text.\n• Elegoo, Bambu Lab, Anycubic and Creality: if the connection drops after the upload, the app reconnects and then starts the print.\n• The log sent with “Report a problem” no longer contains addresses you typed in.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "cf83127b-528c-4f31-b7b0-1f8965f7ef3d",
+     "description": "AllMyPrinters riunisce tutte le tue stampanti 3D in un’unica app – direttamente ",
+     "locale": "it",
+     "keywords": "stampante 3d,stampa 3d,filamento,bobina,slicer,gcode,stl,3mf,monitoraggio,nfc,camera,modelli",
+     "marketingUrl": "https://allmyprinters.com/it/",
+     "promotionalText": "Tutte le tue stampanti 3D in un’unica app: stato in diretta, camera, slicing e bobine di filamento – direttamente nella rete di casa, senza cloud del produttore.",
+     "supportUrl": "https://allmyprinters.com/it/community/",
+     "whatsNew": "Migliorato:\n• Snapmaker U1: se la telecamera smette di inviare nuove immagini, la vista dal vivo lo segnala invece di mostrare «LIVE».\n• Flashforge: se la stampante rifiuta una stampa, la sua risposta esatta viene inclusa quando segnali un problema.\n\nCorretto:\n• Toccare un campo di testo non ingrandisce più la pagina. Prima la barra in basso poteva uscire a metà dallo schermo e il cursore in «Segnala un problema» era spostato.\n• Elegoo, Bambu Lab, Anycubic e Creality: se la connessione cade dopo il caricamento, l’app si riconnette e poi avvia la stampa.\n• Il registro inviato con «Segnala un problema» non contiene più gli indirizzi digitati.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "bd4256c4-6bb8-438b-b724-d064d370dcca",
+     "description": "AllMyPrinters bringt alle deine 3D-Drucker in eine App – direkt im Heimnetz, ohn",
+     "locale": "de-DE",
+     "keywords": "3D-Drucker,3D-Druck,Filament,Spule,Slicer,G-Code,STL,3MF,Druckerüberwachung,NFC,Kamera,Modelle",
+     "marketingUrl": "https://allmyprinters.com/de/",
+     "promotionalText": "Alle 3D-Drucker in einer App: Status live, Kamera, Slicen und Filamentspulen – direkt im Heimnetz, ohne Hersteller-Cloud.",
+     "supportUrl": "https://allmyprinters.com/de/community/",
+     "whatsNew": "Verbessert:\n• Snapmaker U1: Schickt die Kamera keine neuen Bilder mehr, sagt das Live-Bild das, statt „LIVE“ zu zeigen.\n• Flashforge: Lehnt der Drucker einen Druck ab, wird seine genaue Antwort bei „Problem melden“ mitgeschickt.\n\nBehoben:\n• Das Antippen eines Eingabefelds zoomt die Seite nicht mehr hinein. Vorher rutschte die untere Leiste halb aus dem Bild und die Schreibmarke in „Problem melden“ saß neben dem Text.\n• Elegoo, Bambu Lab, Anycubic und Creality: Reißt die Verbindung nach dem Hochladen ab, verbindet die App neu und startet dann den Druck.\n• Das Protokoll bei „Problem melden“ enthält keine eingetippten Adressen mehr.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "9ae04bb3-397a-43b2-acb0-a97617e0a912",
+     "description": "AllMyPrinters brengt al je 3D-printers samen in één app – rechtstreeks in je thu",
+     "locale": "nl-NL",
+     "keywords": "3d-printer,3d-printen,filament,spoel,slicer,gcode,stl,3mf,printerbewaking,nfc,camera,modellen",
+     "marketingUrl": "https://allmyprinters.com/nl/",
+     "promotionalText": "Al je 3D-printers in één app: live status, camera, slicen en filamentspoelen – rechtstreeks in je thuisnetwerk, zonder cloud van de fabrikant.",
+     "supportUrl": "https://allmyprinters.com/nl/community/",
+     "whatsNew": "Verbeterd:\n• Snapmaker U1: als de camera geen nieuwe beelden meer stuurt, zegt het livebeeld dat in plaats van „LIVE” te tonen.\n• Flashforge: als de printer een print weigert, wordt zijn exacte antwoord meegestuurd wanneer je een probleem meldt.\n\nOpgelost:\n• Een tekstveld aantikken zoomt de pagina niet meer in. Eerder kon de onderste balk half uit beeld schuiven en stond de cursor in „Probleem melden” naast de tekst.\n• Elegoo, Bambu Lab, Anycubic en Creality: als de verbinding na het uploaden wegvalt, maakt de app opnieuw verbinding en start daarna de print.\n• Het logboek bij „Probleem melden” bevat geen ingetypte adressen meer.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    }
+   ],
+   "reviewDetail": {
+    "id": "17c597af-51ba-4958-8332-d2d115e7be1f",
+    "contactFirstName": true,
+    "contactLastName": true,
+    "contactPhone": true,
+    "contactEmail": true,
+    "demoAccountName": false,
+    "demoAccountPassword": false,
+    "demoAccountRequired": false,
+    "notes": "AllMyPrinters controls 3D printers on the user's own home network (LAN). No acco"
+   },
+   "build": "21"
+  },
+  {
+   "id": "c69298f1-bc08-445f-997a-c551ff496f8b",
+   "attributes": {
+    "platform": "IOS",
+    "versionString": "0.24.19",
+    "appStoreState": "READY_FOR_SALE",
+    "appVersionState": "READY_FOR_DISTRIBUTION",
+    "copyright": "2026 Christian Hietzker",
+    "reviewType": "APP_STORE",
+    "releaseType": "AFTER_APPROVAL",
+    "earliestReleaseDate": null,
+    "usesIdfa": null,
+    "downloadable": true,
+    "createdDate": "2026-11-30T05:09:48-08:00"
+   },
+   "localizations": [
+    {
+     "id": "6267647c-e6d7-4c3c-a686-3eff1635debf",
+     "description": "AllMyPrinters bringt alle deine 3D-Drucker in eine App – direkt im Heimnetz, ohn",
+     "locale": "de-DE",
+     "keywords": "3D-Drucker,3D-Druck,Filament,Spule,Slicer,G-Code,STL,3MF,Druckerüberwachung,NFC,Kamera,Modelle",
+     "marketingUrl": "https://allmyprinters.com/de/",
+     "promotionalText": "Alle 3D-Drucker in einer App: Status live, Kamera, Slicen und Filamentspulen – direkt im Heimnetz, ohne Hersteller-Cloud.",
+     "supportUrl": "https://allmyprinters.com/de/community/",
+     "whatsNew": "Neu:\n• Fertiger G-Code: Fach vor dem Druck wählen, beim Snapmaker U1 den Kopf.\n• Klipper: eigene Makros starten und Ausgänge schalten, direkt in der Druckerkarte. Du wählst, welche erscheinen.\n• Klipper-Drucker mit mehreren Kameras: Kamera wählen.\n• Spulenverlauf: eigene Einträge löschen, der Rest wird zurückgerechnet.\n\nVerbessert:\n• Klipper: Die Restzeit folgt dem wirklichen Tempo.\n• Erneut drucken aus der Bibliothek wählt das zuletzt benutzte Fach vor.\n• Bambu Lab: klarere Meldungen, wenn der Speicher fehlt oder der Drucker auf den Start nicht antwortet.\n\nBehoben:\n• Bibliothek: „Hochladen“ nimmt wieder STL-, 3MF- und G-Code-Dateien an.\n• Das ⋯-Menü eines Druckers bleibt immer im Bild.\n• Flashforge: Der Check-Code darf Buchstaben enthalten.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "45330309-e89f-4db3-95e3-25ad2ae5cfbd",
+     "description": "AllMyPrinters riunisce tutte le tue stampanti 3D in un’unica app – direttamente ",
+     "locale": "it",
+     "keywords": "stampante 3d,stampa 3d,filamento,bobina,slicer,gcode,stl,3mf,monitoraggio,nfc,camera,modelli",
+     "marketingUrl": "https://allmyprinters.com/it/",
+     "promotionalText": "Tutte le tue stampanti 3D in un’unica app: stato in diretta, camera, slicing e bobine di filamento – direttamente nella rete di casa, senza cloud del produttore.",
+     "supportUrl": "https://allmyprinters.com/it/community/",
+     "whatsNew": "Novità:\n• G-code pronto: scegli lo slot prima della stampa, sulla Snapmaker U1 la testina.\n• Klipper: avvia le tue macro e commuta le uscite dalla scheda della stampante. Scegli tu quali mostrare.\n• Stampanti Klipper con più telecamere: scegli la telecamera.\n• Cronologia della bobina: elimina le voci inserite da te, il resto viene ricalcolato.\n\nMigliorato:\n• Klipper: il tempo residuo segue la velocità reale.\n• Ristampando dalla libreria viene preselezionato l’ultimo slot usato.\n• Bambu Lab: messaggi più chiari se manca la memoria o la stampante non risponde all’avvio.\n\nCorretto:\n• Libreria: il caricamento accetta di nuovo file STL, 3MF e G-code.\n• Il menu ⋯ di una stampante resta sempre sullo schermo.\n• Flashforge: il codice di verifica può contenere lettere.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "d727f6ec-c1c1-4949-baf2-d69032dff2a3",
+     "description": "AllMyPrinters brengt al je 3D-printers samen in één app – rechtstreeks in je thu",
+     "locale": "nl-NL",
+     "keywords": "3d-printer,3d-printen,filament,spoel,slicer,gcode,stl,3mf,printerbewaking,nfc,camera,modellen",
+     "marketingUrl": "https://allmyprinters.com/nl/",
+     "promotionalText": "Al je 3D-printers in één app: live status, camera, slicen en filamentspoelen – rechtstreeks in je thuisnetwerk, zonder cloud van de fabrikant.",
+     "supportUrl": "https://allmyprinters.com/nl/community/",
+     "whatsNew": "Nieuw:\n• Kant-en-klare G-code: kies vóór het printen het slot, op de Snapmaker U1 de kop.\n• Klipper: start je eigen macro’s en schakel uitgangen vanuit de printerkaart. Jij kiest welke verschijnen.\n• Klipper-printers met meerdere camera’s: kies de camera.\n• Spoelgeschiedenis: verwijder je eigen regels, de rest wordt opnieuw berekend.\n\nVerbeterd:\n• Klipper: de resterende tijd volgt de echte snelheid.\n• Opnieuw printen vanuit de bibliotheek kiest het laatst gebruikte slot voor.\n• Bambu Lab: duidelijkere meldingen als de opslag ontbreekt of de printer niet op de start reageert.\n\nOpgelost:\n• Bibliotheek: uploaden accepteert weer STL-, 3MF- en G-code-bestanden.\n• Het ⋯-menu van een printer blijft altijd in beeld.\n• Flashforge: de controlecode mag letters bevatten.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "96b1f46f-bfb4-414f-a35d-206bb5363d1c",
+     "description": "AllMyPrinters brings all your 3D printers into one app – directly on your home n",
+     "locale": "en-US",
+     "keywords": "3d printer,3d printing,filament,spool,slicer,gcode,stl,3mf,printer monitor,nfc,camera,models",
+     "marketingUrl": "https://allmyprinters.com/en/",
+     "promotionalText": "All your 3D printers in one app: live status, camera, slicing and filament spools – directly on your home network, no manufacturer cloud needed.",
+     "supportUrl": "https://allmyprinters.com/en/community/",
+     "whatsNew": "New:\n• Ready-made G-code: choose the slot before printing, on the Snapmaker U1 the toolhead.\n• Klipper: run your own macros and switch outputs from the printer card. You choose which ones appear.\n• Klipper printers with several cameras: choose the camera.\n• Spool history: delete entries you made yourself, the remaining amount is recalculated.\n\nImproved:\n• Klipper: the remaining time follows the real speed.\n• Printing again from the library preselects the slot used last time.\n• Bambu Lab: clearer messages when the storage is missing or the printer does not respond to the start.\n\nFixed:\n• Library: “Upload” accepts STL, 3MF and G-code files again.\n• The ⋯ menu of a printer always stays on screen.\n• Flashforge: the check code can contain letters.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "538801f4-26d5-40d6-bee0-892dcd14b748",
+     "description": "AllMyPrinters réunit toutes tes imprimantes 3D dans une seule app – directement ",
+     "locale": "fr-FR",
+     "keywords": "imprimante 3d,impression 3d,filament,bobine,slicer,gcode,stl,3mf,surveillance,nfc,caméra,modèles",
+     "marketingUrl": "https://allmyprinters.com/fr/",
+     "promotionalText": "Toutes tes imprimantes 3D dans une app : état en direct, caméra, découpe et bobines de filament – directement sur ton réseau local, sans cloud du fabricant.",
+     "supportUrl": "https://allmyprinters.com/fr/community/",
+     "whatsNew": "Nouveau :\n• G-code prêt à imprimer : choisissez l’emplacement avant l’impression, sur la Snapmaker U1 la tête.\n• Klipper : lancez vos propres macros et commutez des sorties depuis la carte de l’imprimante. Vous choisissez lesquelles s’affichent.\n• Imprimantes Klipper avec plusieurs caméras : choisissez la caméra.\n• Historique de la bobine : supprimez vos propres entrées, le reste est recalculé.\n\nAmélioré :\n• Klipper : le temps restant suit la vitesse réelle.\n• Réimprimer depuis la bibliothèque présélectionne le dernier emplacement utilisé.\n• Bambu Lab : messages plus clairs si le stockage manque ou si l’imprimante ne répond pas au lancement.\n\nCorrigé :\n• Bibliothèque : l’envoi accepte de nouveau les fichiers STL, 3MF et G-code.\n• Le menu ⋯ d’une imprimante reste toujours à l’écran.\n• Flashforge : le code de vérification peut contenir des lettres.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "cfb47ddc-04c2-424d-8f1e-423304dd9bbb",
+     "description": "AllMyPrinters reúne todas tus impresoras 3D en una sola app, directamente en tu ",
+     "locale": "es-ES",
+     "keywords": "impresora 3d,impresión 3d,filamento,bobina,laminador,gcode,stl,3mf,monitor,nfc,cámara,modelos",
+     "marketingUrl": "https://allmyprinters.com/es/",
+     "promotionalText": "Todas tus impresoras 3D en una app: estado en directo, cámara, laminado y bobinas de filamento, directamente en tu red doméstica, sin la nube del fabricante.",
+     "supportUrl": "https://allmyprinters.com/es/community/",
+     "whatsNew": "Nuevo:\n• G-code listo: elige la ranura antes de imprimir, en la Snapmaker U1 el cabezal.\n• Klipper: ejecuta tus propias macros y conmuta salidas desde la tarjeta de la impresora. Tú eliges cuáles aparecen.\n• Impresoras Klipper con varias cámaras: elige la cámara.\n• Historial de la bobina: elimina tus propias entradas, el resto se recalcula.\n\nMejorado:\n• Klipper: el tiempo restante sigue la velocidad real.\n• Al volver a imprimir desde la biblioteca se preselecciona la última ranura usada.\n• Bambu Lab: mensajes más claros si falta el almacenamiento o la impresora no responde al inicio.\n\nCorregido:\n• Biblioteca: la subida vuelve a aceptar archivos STL, 3MF y G-code.\n• El menú ⋯ de una impresora siempre queda en pantalla.\n• Flashforge: el código de verificación puede contener letras.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    }
+   ],
+   "reviewDetail": {
+    "id": "44e9a14f-a222-4a73-97f4-b3162cf8ee53",
+    "contactFirstName": true,
+    "contactLastName": true,
+    "contactPhone": true,
+    "contactEmail": true,
+    "demoAccountName": false,
+    "demoAccountPassword": false,
+    "demoAccountRequired": false,
+    "notes": "AllMyPrinters controls 3D printers on the user's own home network (LAN). No acco"
+   },
+   "build": "20"
+  },
+  {
+   "id": "4a68fe51-6560-44c6-b4b3-54e8b81f21eb",
+   "attributes": {
+    "platform": "IOS",
+    "versionString": "0.24.13",
+    "appStoreState": "READY_FOR_SALE",
+    "appVersionState": "READY_FOR_DISTRIBUTION",
+    "copyright": "2026 Christian Hietzker",
+    "reviewType": "APP_STORE",
+    "releaseType": "AFTER_APPROVAL",
+    "earliestReleaseDate": null,
+    "usesIdfa": null,
+    "downloadable": true,
+    "createdDate": "2026-11-28T15:37:37-08:00"
+   },
+   "localizations": [
+    {
+     "id": "44ec85dc-705a-4745-940c-855e93de7bd2",
+     "description": "AllMyPrinters reúne todas tus impresoras 3D en una sola app, directamente en tu ",
+     "locale": "es-ES",
+     "keywords": "impresora 3d,impresión 3d,filamento,bobina,laminador,gcode,stl,3mf,monitor,nfc,cámara,modelos",
+     "marketingUrl": "https://allmyprinters.com/es/",
+     "promotionalText": "Todas tus impresoras 3D en una app: estado en directo, cámara, laminado y bobinas de filamento, directamente en tu red doméstica, sin la nube del fabricante.",
+     "supportUrl": "https://allmyprinters.com/es/community/",
+     "whatsNew": "Nuevo:\n• Editor de placas con varias placas: las piezas que no caben se reparten automáticamente en placas nuevas.\n• Impresoras Klipper en un enchufe inteligente (Moonraker): enciéndelas y apágalas en la app, imprime en una impresora apagada y apágala al terminar.\n• Snapmaker U1: descarga el filamento cabezal por cabezal.\n• Timelapses de impresoras Klipper: míralos, guárdalos y bórralos en la app. También puedes borrar archivos G-code de la impresora.\n• Biblioteca: un modelo puede tener varios archivos.\n\nMejorado:\n• Los ajustes expertos son más claros.\n• Los archivos 3MF con cambio de color por altura se imprimen en color.\n• Inicio de impresión más fiable en impresoras Bambu Lab.\n\nCorregido:\n• La × de la página de la bobina vuelve a verse.\n• «+» en una ranura vacía abre el diálogo para asignar una bobina. Las ranuras cargadas cuyo material no comunica la impresora ya no aparecen como vacías.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "3d2b66c0-073f-4d9a-a66c-aab31f2e4a13",
+     "description": "AllMyPrinters brings all your 3D printers into one app – directly on your home n",
+     "locale": "en-US",
+     "keywords": "3d printer,3d printing,filament,spool,slicer,gcode,stl,3mf,printer monitor,nfc,camera,models",
+     "marketingUrl": "https://allmyprinters.com/en/",
+     "promotionalText": "All your 3D printers in one app: live status, camera, slicing and filament spools – directly on your home network, no manufacturer cloud needed.",
+     "supportUrl": "https://allmyprinters.com/en/community/",
+     "whatsNew": "New:\n• Plate editor with several plates: parts that don’t fit are spread over new plates automatically.\n• Klipper printers on a smart plug (Moonraker): switch them on and off in the app, start a print on a printer that is off, power off after the print.\n• Snapmaker U1: unload filament head by head.\n• Timelapses from Klipper printers: watch, save and delete them in the app. G-code files on the printer can be deleted too.\n• Library: a model can hold several files.\n\nImproved:\n• Expert settings are easier to overview.\n• 3MF files that change color by height print in color.\n• More robust print start on Bambu Lab printers.\n\nFixed:\n• The × on the spool page is visible again.\n• “+” on an empty slot opens the dialog to assign a spool. Loaded slots whose material the printer does not report are no longer shown as empty.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "54930430-c3c7-48c7-b55e-ce57d6b42461",
+     "description": "AllMyPrinters bringt alle deine 3D-Drucker in eine App – direkt im Heimnetz, ohn",
+     "locale": "de-DE",
+     "keywords": "3D-Drucker,3D-Druck,Filament,Spule,Slicer,G-Code,STL,3MF,Druckerüberwachung,NFC,Kamera,Modelle",
+     "marketingUrl": "https://allmyprinters.com/de/",
+     "promotionalText": "Alle 3D-Drucker in einer App: Status live, Kamera, Slicen und Filamentspulen – direkt im Heimnetz, ohne Hersteller-Cloud.",
+     "supportUrl": "https://allmyprinters.com/de/community/",
+     "whatsNew": "Neu:\n• Platten-Editor mit mehreren Platten: Teile, die nicht passen, verteilen sich automatisch auf neue Platten.\n• Klipper-Drucker an einer Schaltsteckdose (Moonraker): in der App ein- und ausschalten, auf einem ausgeschalteten Drucker drucken, nach dem Druck ausschalten.\n• Snapmaker U1: Filament je Kopf entladen.\n• Zeitraffer von Klipper-Druckern: in der App ansehen, sichern und löschen. Auch G-Code-Dateien am Drucker lassen sich löschen.\n• Bibliothek: Ein Modell kann mehrere Dateien haben.\n\nVerbessert:\n• Experten-Einstellungen sind übersichtlicher.\n• 3MF-Dateien mit Farbwechsel nach Höhe werden mehrfarbig gedruckt.\n• Druckstart auf Bambu-Lab-Druckern ist robuster.\n\nBehoben:\n• Das × im Spulenblatt ist wieder sichtbar.\n• „+“ an einem leeren Fach öffnet den Dialog zum Zuordnen einer Spule. Belegte Fächer, deren Material der Drucker nicht meldet, gelten nicht mehr als leer.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "6a480a36-d7a9-4c4c-83d6-4e3a78f783fe",
+     "description": "AllMyPrinters brengt al je 3D-printers samen in één app – rechtstreeks in je thu",
+     "locale": "nl-NL",
+     "keywords": "3d-printer,3d-printen,filament,spoel,slicer,gcode,stl,3mf,printerbewaking,nfc,camera,modellen",
+     "marketingUrl": "https://allmyprinters.com/nl/",
+     "promotionalText": "Al je 3D-printers in één app: live status, camera, slicen en filamentspoelen – rechtstreeks in je thuisnetwerk, zonder cloud van de fabrikant.",
+     "supportUrl": "https://allmyprinters.com/nl/community/",
+     "whatsNew": "Nieuw:\n• Plaateditor met meerdere platen: onderdelen die niet passen worden automatisch over nieuwe platen verdeeld.\n• Klipper-printers op een slimme stekker (Moonraker): in de app in- en uitschakelen, printen op een printer die uit staat, na de print uitschakelen.\n• Snapmaker U1: filament per kop uitladen.\n• Timelapses van Klipper-printers: bekijken, bewaren en verwijderen in de app. Ook G-code-bestanden op de printer kun je verwijderen.\n• Bibliotheek: een model kan meerdere bestanden hebben.\n\nVerbeterd:\n• Expertinstellingen zijn overzichtelijker.\n• 3MF-bestanden met kleurwissel op hoogte worden in kleur geprint.\n• Betrouwbaardere printstart op Bambu Lab-printers.\n\nOpgelost:\n• De × op de spoelpagina is weer zichtbaar.\n• „+” op een leeg slot opent het venster om een spoel toe te wijzen. Geladen slots waarvan de printer het materiaal niet doorgeeft, gelden niet meer als leeg.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "9a228ae4-536d-49ab-bb96-8716d7f0b5af",
+     "description": "AllMyPrinters réunit toutes tes imprimantes 3D dans une seule app – directement ",
+     "locale": "fr-FR",
+     "keywords": "imprimante 3d,impression 3d,filament,bobine,slicer,gcode,stl,3mf,surveillance,nfc,caméra,modèles",
+     "marketingUrl": "https://allmyprinters.com/fr/",
+     "promotionalText": "Toutes tes imprimantes 3D dans une app : état en direct, caméra, découpe et bobines de filament – directement sur ton réseau local, sans cloud du fabricant.",
+     "supportUrl": "https://allmyprinters.com/fr/community/",
+     "whatsNew": "Nouveau :\n• Éditeur de plateau avec plusieurs plateaux : les pièces qui ne tiennent pas sont réparties automatiquement sur de nouveaux plateaux.\n• Imprimantes Klipper sur prise connectée (Moonraker) : les allumer et les éteindre dans l’app, lancer une impression sur une imprimante éteinte, éteindre après l’impression.\n• Snapmaker U1 : décharger le filament tête par tête.\n• Timelapses des imprimantes Klipper : les regarder, les enregistrer et les supprimer dans l’app. Les fichiers G-code de l’imprimante peuvent aussi être supprimés.\n• Bibliothèque : un modèle peut contenir plusieurs fichiers.\n\nAmélioré :\n• Les réglages experts sont plus clairs.\n• Les fichiers 3MF qui changent de couleur selon la hauteur s’impriment en couleur.\n• Lancement d’impression plus fiable sur les imprimantes Bambu Lab.\n\nCorrigé :\n• Le × de la page bobine est de nouveau visible.\n• « + » sur un emplacement vide ouvre la fenêtre pour attribuer une bobine. Les emplacements chargés dont l’imprimante ne signale pas la matière ne sont plus affichés comme vides.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "58abd427-5408-4f6f-b27a-4fb1074d0fdc",
+     "description": "AllMyPrinters riunisce tutte le tue stampanti 3D in un’unica app – direttamente ",
+     "locale": "it",
+     "keywords": "stampante 3d,stampa 3d,filamento,bobina,slicer,gcode,stl,3mf,monitoraggio,nfc,camera,modelli",
+     "marketingUrl": "https://allmyprinters.com/it/",
+     "promotionalText": "Tutte le tue stampanti 3D in un’unica app: stato in diretta, camera, slicing e bobine di filamento – direttamente nella rete di casa, senza cloud del produttore.",
+     "supportUrl": "https://allmyprinters.com/it/community/",
+     "whatsNew": "Novità:\n• Editor del piatto con più piatti: i pezzi che non ci stanno vengono distribuiti automaticamente su nuovi piatti.\n• Stampanti Klipper su presa smart (Moonraker): accendile e spegnile dall’app, avvia una stampa su una stampante spenta, spegnila a fine stampa.\n• Snapmaker U1: scarica il filamento testina per testina.\n• Timelapse delle stampanti Klipper: guardali, salvali ed eliminali nell’app. Puoi eliminare anche i file G-code sulla stampante.\n• Libreria: un modello può contenere più file.\n\nMigliorato:\n• Le impostazioni per esperti sono più chiare.\n• I file 3MF con cambio colore in base all’altezza vengono stampati a colori.\n• Avvio della stampa più affidabile sulle stampanti Bambu Lab.\n\nCorretto:\n• La × della pagina della bobina è di nuovo visibile.\n• «+» su uno slot vuoto apre la finestra per assegnare una bobina. Gli slot carichi di cui la stampante non comunica il materiale non risultano più vuoti.",
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    }
+   ],
+   "reviewDetail": {
+    "id": "f59150b1-0244-430f-9433-72e8375b41d0",
+    "contactFirstName": true,
+    "contactLastName": true,
+    "contactPhone": true,
+    "contactEmail": true,
+    "demoAccountName": false,
+    "demoAccountPassword": false,
+    "demoAccountRequired": false,
+    "notes": "AllMyPrinters controls 3D printers on the user's own home network (LAN). No acco"
+   },
+   "build": "18"
+  },
+  {
+   "id": "c6ff5bb0-9c5a-47e0-85cc-36bd12a57a90",
+   "attributes": {
+    "platform": "IOS",
+    "versionString": "0.24.0",
+    "appStoreState": "READY_FOR_SALE",
+    "appVersionState": "READY_FOR_DISTRIBUTION",
+    "copyright": "2026 Christian Hietzker",
+    "reviewType": "APP_STORE",
+    "releaseType": "MANUAL",
+    "earliestReleaseDate": null,
+    "usesIdfa": null,
+    "downloadable": true,
+    "createdDate": "2026-11-23T05:00:33-08:00"
+   },
+   "localizations": [
+    {
+     "id": "d1ca1bb7-513f-4a8d-952e-7ef0243e02d2",
+     "description": "AllMyPrinters réunit toutes tes imprimantes 3D dans une seule app – directement ",
+     "locale": "fr-FR",
+     "keywords": "imprimante 3d,impression 3d,filament,bobine,slicer,gcode,stl,3mf,surveillance,nfc,caméra,modèles",
+     "marketingUrl": "https://allmyprinters.com/fr/",
+     "promotionalText": "Toutes tes imprimantes 3D dans une app : état en direct, caméra, découpe et bobines de filament – directement sur ton réseau local, sans cloud du fabricant.",
+     "supportUrl": "https://allmyprinters.com/fr/community/",
+     "whatsNew": null,
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "080812ff-90d4-437f-9d39-4f38109de943",
+     "description": "AllMyPrinters riunisce tutte le tue stampanti 3D in un’unica app – direttamente ",
+     "locale": "it",
+     "keywords": "stampante 3d,stampa 3d,filamento,bobina,slicer,gcode,stl,3mf,monitoraggio,nfc,camera,modelli",
+     "marketingUrl": "https://allmyprinters.com/it/",
+     "promotionalText": "Tutte le tue stampanti 3D in un’unica app: stato in diretta, camera, slicing e bobine di filamento – direttamente nella rete di casa, senza cloud del produttore.",
+     "supportUrl": "https://allmyprinters.com/it/community/",
+     "whatsNew": null,
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "349fb8bf-f861-4666-8a03-5ba4f89222c0",
+     "description": "AllMyPrinters brengt al je 3D-printers samen in één app – rechtstreeks in je thu",
+     "locale": "nl-NL",
+     "keywords": "3d-printer,3d-printen,filament,spoel,slicer,gcode,stl,3mf,printerbewaking,nfc,camera,modellen",
+     "marketingUrl": "https://allmyprinters.com/nl/",
+     "promotionalText": "Al je 3D-printers in één app: live status, camera, slicen en filamentspoelen – rechtstreeks in je thuisnetwerk, zonder cloud van de fabrikant.",
+     "supportUrl": "https://allmyprinters.com/nl/community/",
+     "whatsNew": null,
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "80664e59-e842-43a9-b5a0-559073141bef",
+     "description": "AllMyPrinters bringt alle deine 3D-Drucker in eine App – direkt im Heimnetz, ohn",
+     "locale": "de-DE",
+     "keywords": "3D-Drucker,3D-Druck,Filament,Spule,Slicer,G-Code,STL,3MF,Druckerüberwachung,NFC,Kamera,Modelle",
+     "marketingUrl": "https://allmyprinters.com/de/",
+     "promotionalText": "Alle 3D-Drucker in einer App: Status live, Kamera, Slicen und Filamentspulen – direkt im Heimnetz, ohne Hersteller-Cloud.",
+     "supportUrl": "https://allmyprinters.com/de/community/",
+     "whatsNew": null,
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "856f447d-2abc-499d-a598-b90994cf1377",
+     "description": "AllMyPrinters reúne todas tus impresoras 3D en una sola app, directamente en tu ",
+     "locale": "es-ES",
+     "keywords": "impresora 3d,impresión 3d,filamento,bobina,laminador,gcode,stl,3mf,monitor,nfc,cámara,modelos",
+     "marketingUrl": "https://allmyprinters.com/es/",
+     "promotionalText": "Todas tus impresoras 3D en una app: estado en directo, cámara, laminado y bobinas de filamento, directamente en tu red doméstica, sin la nube del fabricante.",
+     "supportUrl": "https://allmyprinters.com/es/community/",
+     "whatsNew": null,
+     "screenshotSets": [
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "49c1ee1a-0dc8-470c-8661-7dc7c08ad9f3",
+     "description": "AllMyPrinters brings all your 3D printers into one app – directly on your home n",
+     "locale": "en-US",
+     "keywords": "3d printer,3d printing,filament,spool,slicer,gcode,stl,3mf,printer monitor,nfc,camera,models",
+     "marketingUrl": "https://allmyprinters.com/en/",
+     "promotionalText": "All your 3D printers in one app: live status, camera, slicing and filament spools – directly on your home network, no manufacturer cloud needed.",
+     "supportUrl": "https://allmyprinters.com/en/community/",
+     "whatsNew": null,
+     "screenshotSets": [
+      {
+       "type": "APP_IPHONE_67",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      },
+      {
+       "type": "APP_IPAD_PRO_3GEN_129",
+       "n": 6,
+       "states": [
+        "COMPLETE"
+       ]
+      }
+     ]
+    }
+   ],
+   "reviewDetail": {
+    "id": "03456d25-b9ee-42a6-83c7-6fb17392c417",
+    "contactFirstName": true,
+    "contactLastName": true,
+    "contactPhone": true,
+    "contactEmail": true,
+    "demoAccountName": false,
+    "demoAccountPassword": false,
+    "demoAccountRequired": false,
+    "notes": "AllMyPrinters controls 3D printers on the user's own home network (LAN). No acco"
+   },
+   "build": "12"
+  }
+ ],
+ "builds": [
+  {
+   "id": "4af21e5e-1431-4298-8c45-1f67a335be7f",
+   "build": "26",
+   "state": "VALID",
+   "uploaded": "2026-12-11T00:37:19-08:00",
+   "expired": false,
+   "encryption": false,
+   "version": "0.26.5",
+   "beta": {
+    "internalBuildState": "IN_BETA_TESTING",
+    "externalBuildState": "READY_FOR_BETA_SUBMISSION",
+    "autoNotifyEnabled": true
+   }
+  },
+  {
+   "id": "b854c410-46f3-490a-ae1a-25021680d54c",
+   "build": "25",
+   "state": "VALID",
+   "uploaded": "2026-12-10T12:37:12-08:00",
+   "expired": false,
+   "encryption": false,
+   "version": "0.26.5",
+   "beta": {
+    "internalBuildState": "IN_BETA_TESTING",
+    "externalBuildState": "READY_FOR_BETA_SUBMISSION",
+    "autoNotifyEnabled": true
+   }
+  },
+  {
+   "id": "78e70552-5d99-4d07-8141-4e0897f330f8",
+   "build": "24",
+   "state": "VALID",
+   "uploaded": "2026-12-08T02:28:47-08:00",
+   "expired": true,
+   "encryption": false,
+   "version": "0.24.36",
+   "beta": {
+    "internalBuildState": "EXPIRED",
+    "externalBuildState": "EXPIRED",
+    "autoNotifyEnabled": true
+   }
+  },
+  {
+   "id": "319d856f-b6b1-475c-8849-7c55f2721540",
+   "build": "23",
+   "state": "VALID",
+   "uploaded": "2026-12-04T17:56:44-08:00",
+   "expired": true,
+   "encryption": false,
+   "version": "0.24.26",
+   "beta": {
+    "internalBuildState": "EXPIRED",
+    "externalBuildState": "EXPIRED",
+    "autoNotifyEnabled": true
+   }
+  },
+  {
+   "id": "8e9208b4-e2eb-4861-809e-17d169fdae16",
+   "build": "22",
+   "state": "VALID",
+   "uploaded": "2026-12-04T01:23:57-08:00",
+   "expired": true,
+   "encryption": false,
+   "version": "0.24.22"
+  },
+  {
+   "id": "9739a0af-cf4d-49f7-bc79-945715810c2f",
+   "build": "21",
+   "state": "VALID",
+   "uploaded": "2026-12-03T05:34:32-08:00",
+   "expired": true,
+   "encryption": false,
+   "version": "0.24.21"
+  },
+  {
+   "id": "d2d87880-eff7-4ff5-b110-1f32cfce65f2",
+   "build": "20",
+   "state": "VALID",
+   "uploaded": "2026-11-30T05:26:10-08:00",
+   "expired": true,
+   "encryption": false,
+   "version": "0.24.19"
+  },
+  {
+   "id": "45f1d126-2f6f-4d88-a1c9-74befe68de5a",
+   "build": "19",
+   "state": "VALID",
+   "uploaded": "2026-11-29T14:24:14-08:00",
+   "expired": true,
+   "encryption": false,
+   "version": "0.24.17"
+  }
+ ],
+ "betaGroups": [
+  {
+   "name": "Team",
+   "internal": true,
+   "publicLink": null
+  }
+ ],
+ "reviewSubmissions": [
+  {
+   "id": "8375d96d-0a15-4da4-b69d-edf2a9526676",
+   "state": "WAITING_FOR_REVIEW",
+   "platform": "IOS",
+   "submitted": "2026-12-11T16:29:54.932Z",
+   "items": 1
+  },
+  {
+   "id": "e49b06c3-49cb-412a-94a5-95007a649b37",
+   "state": "COMPLETE",
+   "platform": "IOS",
+   "submitted": "2026-12-11T08:47:13.143Z",
+   "items": 1
+  },
+  {
+   "id": "23d69dd0-c5ec-4f32-8d15-99d03f5e0e62",
+   "state": "COMPLETE",
+   "platform": "IOS",
+   "submitted": "2026-12-08T10:32:21.45Z",
+   "items": 1
+  },
+  {
+   "id": "51ecd99d-3923-4c6f-8939-c0c2a84e9199",
+   "state": "COMPLETE",
+   "platform": "IOS",
+   "submitted": "2026-12-05T02:03:44.641Z",
+   "items": 1
+  },
+  {
+   "id": "24369c8d-6e96-43bc-aa8a-18cddd292df7",
+   "state": "COMPLETE",
+   "platform": "IOS",
+   "submitted": "2026-12-04T09:26:24.237Z",
+   "items": 1
+  },
+  {
+   "id": "0cf02f6e-f865-4b5a-810f-e6a025ca6901",
+   "state": "COMPLETE",
+   "platform": "IOS",
+   "submitted": "2026-12-03T13:49:23.797Z",
+   "items": 1
+  },
+  {
+   "id": "0109b881-061f-4db2-a316-8b70bf3fd17e",
+   "state": "COMPLETE",
+   "platform": "IOS",
+   "submitted": "2026-11-30T13:32:58.118Z",
+   "items": 1
+  },
+  {
+   "id": "567e1333-a759-4807-8222-e132fa19ccc0",
+   "state": "COMPLETE",
+   "platform": "IOS",
+   "submitted": "2026-11-29T01:32:12.031Z",
+   "items": 1
+  },
+  {
+   "id": "525aeb7c-b9d6-4623-ba06-897e78b5d1f0",
+   "state": "COMPLETE",
+   "platform": "IOS",
+   "submitted": "2026-11-26T10:22:30.14Z",
+   "items": 1
+  }
+ ],
+ "priceSchedule": [
+  200,
+  "6838309171",
+  [
+   "0.0"
+  ]
+ ],
+ "availability": [
+  200,
+  {
+   "availableInNewTerritories": true
+  },
+  {
+   "territories": 175,
+   "available": 174
+  }
+ ],
+ "fehler": []
+}
