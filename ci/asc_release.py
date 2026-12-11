@@ -122,6 +122,24 @@ def resubmit(c):
             ok('Leere Einreichung aus dem Fehlversuch geschlossen', st2, j2)
     time.sleep(10); print('     Zustand', state(find(c['version'])), flush=True)
 
+def cancel(c):
+    """Laufende Prüfung zurückziehen (11.12.2026, User: U1-Druckstart-Fehler in 0.26.5 → neuer Build): Einreichung WAITING_FOR_REVIEW
+    bzw. IN_REVIEW mit dieser Version auf canceled; danach steht die Version auf DEVELOPER_REJECTED (wieder änderbar)."""
+    v = find(c['version'])
+    if not v: errors.append('Version fehlt'); return
+    print('     Zustand vorher', state(v), flush=True)
+    n = 0
+    for sst in ('WAITING_FOR_REVIEW', 'IN_REVIEW'):
+        st, j = req('GET', f'/reviewSubmissions?filter[app]={APP_ID}&filter[platform]=IOS&filter[state]={sst}')
+        for r in (j.get('data') or []) if st == 200 else []:
+            st2, j2 = req('PATCH', f"/reviewSubmissions/{r['id']}", {'data': {'type': 'reviewSubmissions', 'id': r['id'], 'attributes': {'canceled': True}}})
+            if ok(f'Einreichung ({sst}) zurückgezogen', st2, j2): n += 1
+    if not n: print('     keine laufende Einreichung gefunden', flush=True)
+    for _ in range(20):
+        time.sleep(15); s_ = state(find(c['version'])); print('     Zustand', s_, flush=True)
+        if s_ in EDITABLE: return
+    errors.append('Version nach dem Zurückziehen nicht änderbar')
+
 def beta(c):
     """Build in die externe TestFlight-Gruppe + Beta-Prüfung (30.11.2026, User: „reiche Testflight ein“). Gibt keine Testerdaten aus."""
     b = None
@@ -166,7 +184,7 @@ def betaclose(c):
 if __name__ == '__main__':
     mode, out = sys.argv[1], sys.argv[2]; os.makedirs(out, exist_ok=True)
     c = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'store', 'release.json'), encoding='utf-8'))
-    {'release': release, 'update': update, 'submit': submit, 'resubmit': resubmit, 'beta': beta, 'betaclose': betaclose}[mode](c)
+    {'release': release, 'cancel': cancel, 'update': update, 'submit': submit, 'resubmit': resubmit, 'beta': beta, 'betaclose': betaclose}[mode](c)
     R = inspect(); R['fehler'] = errors
     json.dump(R, open(os.path.join(out, 'inspect.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(f'{len(errors)} FEHLER: {errors}' if errors else 'ALLES OK'); sys.exit(1 if errors else 0)
