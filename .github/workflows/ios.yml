@@ -9,15 +9,34 @@ concurrency:
   group: ios
   cancel-in-progress: true
 jobs:
-  # drei unabhängige Teile gleichzeitig, je ein eigener Mac (17.12.2026: nacheinander 40 bis über 70 Min.)
+  # Was für genau diesen Code schon bestanden ist (Zweig ci-ok), läuft nicht noch einmal; „Run workflow“ prüft immer alles
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      teile: ${{ steps.p.outputs.teile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: p
+        run: |
+          L=""; for t in geraet ipad iphone; do
+            if [ "$GITHUB_EVENT_NAME" = push ] && sh .github/schon.sh "$t"; then echo "$t: schon bestanden"; else L="$L,\"$t\""; fi
+          done
+          echo "teile=[${L#,}]" | tee -a "$GITHUB_OUTPUT"
+  # Teile nacheinander: GitHub gibt uns oft nur einen Mac, und wer 15 Min. vergeblich wartet, wird abgebrochen (17.12.2026, Läufe 56 + 57)
   teil:
+    needs: plan
+    if: needs.plan.outputs.teile != '[]'
     name: ${{ matrix.teil }}
     runs-on: xcode-27
     timeout-minutes: 75
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
-        teil: [iphone, ipad, geraet]
+        teil: ${{ fromJSON(needs.plan.outputs.teile) }}
     env:
       TEIL: ${{ matrix.teil }}
     steps:
@@ -85,13 +104,16 @@ jobs:
           retention-days: 7
   # „SMOKE OK“ nur, wenn alle drei Teile bestanden sind
   ergebnis:
-    needs: teil
+    needs: [plan, teil]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           pattern: teil-*
           merge-multiple: true
@@ -100,7 +122,16 @@ jobs:
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p ci-out
+          mkdir -p ci-out /tmp/alt
+          # früher Bestandenes (gleicher Code) übernehmen; nicht bestandene Teile von damals nicht
+          if sh .github/schon.sh iphone || sh .github/schon.sh ipad || sh .github/schon.sh geraet; then
+            git archive origin/ci-ok | tar x -C /tmp/alt; rm -f /tmp/alt/smoke.txt /tmp/alt/LAUF.txt
+            for t in iphone ipad geraet; do
+              if [ -f "/tmp/alt/ok-$t" ] && [ ! -f "ci-out/ok-$t" ]; then rm -f "ci-out/smoke-$t.txt"; echo "bestanden in einem früheren Lauf mit demselben Code" >> "/tmp/alt/smoke-$t.txt"; fi
+              [ -f "/tmp/alt/ok-$t" ] || rm -f "/tmp/alt/smoke-$t.txt"
+            done
+            for f in /tmp/alt/*; do [ -e "ci-out/$(basename "$f")" ] || cp -r "$f" ci-out/; done
+          fi
           ST=success; for t in iphone ipad geraet; do [ -f "ci-out/ok-$t" ] || ST=failure; done
           { for t in iphone ipad geraet; do echo "== $t"; cat "ci-out/smoke-$t.txt" 2>/dev/null || true; done; [ $ST = success ] && echo "SMOKE OK" || echo "SMOKE FEHLER"; } > ci-out/smoke.txt
           # GitHub lehnt Dateien über 100 MB ab (dann fehlte das ganze Ergebnis): Großes auf Anfang + Ende kürzen
@@ -108,5 +139,6 @@ jobs:
           printf '%s\n' "commit ${GITHUB_SHA}" "lauf ${GITHUB_RUN_ID}" "status $ST" "zeit $(date -u +%FT%TZ)" > ci-out/LAUF.txt
           cd ci-out && git init -q -b ci && git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "ci ${GITHUB_RUN_ID} ${GITHUB_SHA}"
           ok=0; for k in 1 2 3; do git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci > /tmp/push.txt 2>&1 && { ok=1; break; }; sleep 5; done
+          if ls ok-* >/dev/null 2>&1; then git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci:ci-ok > /tmp/push3.txt 2>&1 || echo "ci-ok nicht aktualisiert"; fi
           [ $ok = 1 ] || { sed "s/${TOKEN}/***/g" /tmp/push.txt > /tmp/push2.txt; sh ../ci/meldung.sh "Zweig ci" /tmp/push2.txt; exit 1; }
           [ $ST = success ]
