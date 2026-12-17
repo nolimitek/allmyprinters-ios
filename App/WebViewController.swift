@@ -190,6 +190,19 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         p.present(animated: true)
     }
 
+    // ── Teilen-Menü (native('share')): iPad zeigt es als Blase, die braucht einen Ankerpunkt ──
+    func shareText(_ text: String, title: String, done: @escaping (Bool) -> Void) {
+        let v = UIActivityViewController(activityItems: [ShareText(text, title)], applicationActivities: nil)
+        if let p = v.popoverPresentationController {
+            p.sourceView = view
+            p.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            p.permittedArrowDirections = []
+        }
+        var shown = true
+        presentSafe(v) { shown = false }
+        done(shown)
+    }
+
     // ── Navigation: eigene Seite bleibt in der App, alles Fremde öffnet Safari ──
     func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let u = a.request.url, let sch = u.scheme?.lowercased() else { decisionHandler(.cancel); return }
@@ -208,6 +221,17 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
         Log.write("geladen \(w.url?.absoluteString ?? "")")
         edgeCheck(w)
+        #if DEBUG
+        // Simulator-Lauf: -ampTap <id> tippt nach dem Laden auf ein Element und hält fest, was die App darüber zeigt (Teilen-Menü)
+        if let el = UserDefaults.standard.string(forKey: "ampTap"), !el.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in
+                self?.js("var b = document.getElementById('\(el)'); if (b) b.click();")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                    Log.write("getippt \(el): " + (self?.presentedViewController.map { String(describing: type(of: $0)) } ?? "nichts"))
+                }
+            }
+        }
+        #endif
         if UserDefaults.standard.string(forKey: "ampDiag") == "1" { if w.url?.host == Agent.host { Diag.agent(self) } else { Diag.run(self) } }
     }
 
@@ -250,6 +274,15 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
     }
 
     static func tr(_ de: String, _ en: String) -> String { (Locale.preferredLanguages.first ?? "en").hasPrefix("de") ? de : en }
+}
+
+/// Geteilter Text mit Betreff (Mail)
+final class ShareText: NSObject, UIActivityItemSource {
+    private let text: String, title: String
+    init(_ text: String, _ title: String) { self.text = text; self.title = title }
+    func activityViewControllerPlaceholderItem(_ c: UIActivityViewController) -> Any { text }
+    func activityViewController(_ c: UIActivityViewController, itemForActivityType t: UIActivity.ActivityType?) -> Any? { text }
+    func activityViewController(_ c: UIActivityViewController, subjectForActivityType t: UIActivity.ActivityType?) -> String { title }
 }
 
 /// WKUserContentController hält seine Empfänger fest → Umweg, damit die Brücke freigegeben werden kann

@@ -40,6 +40,8 @@
     document.querySelectorAll('a[data-amp-site]').forEach(a => { a.href = 'https://allmyprinters.com/' + lang + '/' + a.dataset.ampSite + '/'; });   // Community (15.11.2026)
     // Unterstützen ☕ (28.11.2026): nur im Browser (Agent, allmyprinters.com/web) — in der Android-/iPhone-App nie (Store-Regeln: kein Spendenlink nach außen)
     if (!window.AMPNative) document.querySelectorAll('.amp-coffee-lnk').forEach(a => { a.hidden = false; });
+    // Der Agent stellt sich vor (17.12.2026): nur in der App mit eigener Oberfläche; gekoppelt oder im Browser ist er ja schon da
+    if (window.AMPNative && !(window.FM && FM.agent)) document.querySelectorAll('.amp-agent-lnk').forEach(a => { a.hidden = false; });
     document.title = S.app_title;
   });
 })();

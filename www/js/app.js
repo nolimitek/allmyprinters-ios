@@ -1299,7 +1299,7 @@ function drawPrinters() {
     bindOnboard(); bindAmpCard();
     return;
   }
-  let html = prHead('overview') + ampCardHtml();
+  let html = prHead('overview') + (window.ampAgCard ? ampAgCard() : '');
   // Drucke ohne Spule im Fach liefen an der Abbuchung vorbei (08.10.2026: 1.322 von 1.503 Aufträgen) — Hinweis nur, solange ein Fach leer zugeordnet ist
   const open = d.connections.some(c => c.printers.some(p => !p.locked && p.slots.some(sl => sl.material && !sl.spool_id && !sl.locked)));
   const ob = onboardHtml(d);
@@ -1627,7 +1627,7 @@ function slotCard(prov, p, sl) {
     const spin = p.online && p.busy && !(p.job && p.job.paused) && (sl.inuse || (sl.single && (p.slots || []).length === 1));
     return `<div class="slot has${sl.inuse ? ' printing' : ''}${spin ? ' run' : ''}">${headHas}
       <a class="slot-spool" href="#s${sp.id}">${spoolFace(sp)}<span><b>${esc(title(sp))}</b><span class="hint">${esc(sub(sp))}</span><span class="num">${g(sp.left)} · ${Math.round(+sp.pct || 0)} %</span></span></a>${sp.left < 1 ? `<div class="slot-out"><span class="hint warn-t">${esc(sp.over > 0 ? t('slot_over', { g: g(sp.over) }) : t('slot_used_up'))}</span>
-        <span class="slot-btns"><button type="button" class="btn sm pri" data-act="assign" data-empty="1" ${attrs}>${t('slot_new_spool')}</button><button type="button" class="btn sm ghost" data-act="left" data-spool="${sp.id}" data-sname="${esc(title(sp))}">${t('left_btn')}</button></span></div>` : ''}${macro}</div>`;
+        <span class="slot-btns"><button type="button" class="btn sm pri" data-act="assign" data-empty="1" ${attrs}>${t('slot_new_spool')}</button><button type="button" class="btn sm ghost" data-act="left" data-spool="${sp.id}" data-sname="${esc(title(sp))}">${t('left_btn')}</button></span></div>` : ''}${macro}${window.ampSlotX ? ampSlotX(p, sl, sp) : ''}</div>`;
   }
   const reports = sl.remain_pct !== null && sl.remain_pct !== undefined ? `<div class="fill"><i style="width:${+sl.remain_pct}%;background:${esc(sl.color)}"></i></div><span class="hint">${t('slot_reports', { d: BOX_NAME[prov] || '', n: sl.remain_pct })}</span>` : '';
   return `<div class="slot needs${sl.inuse ? ' printing' : ''}">${head}<span class="hint">${t('slot_unknown')}${sl.pending_g > 0 ? ' · ' + t('slot_used_since', { n: sl.pending_g }) : ''}</span>${reports}
@@ -3277,7 +3277,7 @@ async function viewPrint() {
       ${L.map((x, i) => `<div class="pstl" data-i="${i}"><span class="t"><b>${esc(x.file.name)}</b><span class="hint">${fsize(x.file.size)}</span></span>
         <label class="pstl-n"><span>${esc(S.psd_stl_count)}</span><input class="in" type="number" min="1" max="100" step="1" value="${x.copies}" data-cp></label>
         ${multi ? `<span class="pstl-sl"><span class="sw lg" data-sw></span><select class="in" data-fs aria-label="${esc(S.psd_stl_slot)}"><option value="">${esc(S.psd_stl_slot_def)}</option>
-          ${usable.map(sl => `<option value="${sl.index}"${String(sl.index) === x.slot ? ' selected' : ''}>${esc(tf('pc_slot_n', sl.label) + ' · ' + sl.material)}</option>`).join('')}</select></span>` : ''}
+          ${usable.map(sl => `<option value="${sl.index}"${String(sl.index) === x.slot ? ' selected' : ''}>${esc((window.ampDot && AMP.agent ? ampDot(sl.color) : '') + tf('pc_slot_n', sl.label) + ' · ' + sl.material)}</option>`).join('')}</select></span>` : ''}
         ${L.length > 1 ? `<button type="button" class="x-btn" data-rm aria-label="${esc(S.psd_stl_rm)}" title="${esc(S.psd_stl_rm)}">×</button>` : ''}</div>`).join('')}</div>
       <button type="button" class="btn sm" id="pstlmore">+ ${esc(S.psd_stl_add)}</button>${multi ? `<p class="hint">${esc(S.psd_stl_slot_hint)}</p>` : ''}`;
     box.hidden = false;
@@ -3789,7 +3789,7 @@ async function viewPrint() {
       ${m.fils.map(f => `<div class="pmap-row"><span class="pmap-src"><span class="sw lg" style="${f.color ? 'background:' + esc(f.color) : ''}"></span>
         <span class="t"><b>${esc(tf('psd_map_fil', f.ext))}</b>${f.type ? `<span class="hint">${esc(tf('psd_map_mat', f.type))}</span>` : ''}${f.role ? `<span class="hint">${esc(S['psd_map_role_' + f.role] || '')}</span>` : ''}</span></span>
         <span class="hint">→</span><span class="sw lg" data-sw="${f.ext}"></span>
-        <select class="in" data-ext="${f.ext}">${m.slots.map(s => `<option value="${s.index}"${(ps.lib && ps.lib.edMap && ps.lib.edMap[f.ext] != null ? +ps.lib.edMap[f.ext] : m.auto[f.ext]) === s.index ? ' selected' : ''}>${esc(tf('pc_slot_n', s.label) + ' · ' + s.material)}</option>`).join('')}</select></div>`).join('')}
+        <select class="in" data-ext="${f.ext}">${m.slots.map(s => `<option value="${s.index}"${(ps.lib && ps.lib.edMap && ps.lib.edMap[f.ext] != null ? +ps.lib.edMap[f.ext] : m.auto[f.ext]) === s.index ? ' selected' : ''}>${esc((window.ampDot && AMP.agent ? ampDot(s.color) : '') + tf('pc_slot_n', s.label) + ' · ' + s.material)}</option>`).join('')}</select></div>`).join('')}
       <div style="margin-top:12px"><button type="button" class="btn pri" id="pmapgo">${esc(S.psd_map_btn)}</button></div><div class="status" id="pmapstatus" hidden></div>`;
     box.hidden = false;
     if (ps.lib && ps.lib.edMap && m.fils.every(f => m.slots.some(s => s.index === +ps.lib.edMap[f.ext]))) setTimeout(() => { const g = $('#pmapgo'); if (g && !g.disabled) g.click(); }, 0);
@@ -5233,6 +5233,10 @@ function route() {
   if (o) return { v: 'printers', sub: 'connect', fill: [o[1], o[2]] };
   if (h === 'cams') return { v: 'printers', sub: 'cams' };
   if (h === 'pqueue') return { v: 'printers', sub: 'pqueue' };
+  if (h === 'requests') return { v: 'requests', tab: 'requests' };
+  if (/^requests\/(\d+|page|cat|price)$/.test(h)) return { v: 'requests', tab: 'requests', id: h.slice(9) };
+  if (h === 'costs') return { v: 'costs', tab: 'costs' };
+  if (h === 'studio') return { v: 'studio', tab: 'studio' };
   if (h === 'locations') return { v: 'locations', tab: 'spools' };
   if (h === 'catalog') return { v: 'catalog', tab: 'spools' };
   if (h === 'print') return { v: 'print', tab: 'print' };
@@ -5246,9 +5250,10 @@ function route() {
   if (h === 'guide' || h.startsWith('guide/')) return { v: 'guide', tab: 'printers', sec: h.slice(6) };
   if (h === 'import') return { v: 'import', tab: 'spools' };
   if (h === 'news') return { v: 'news', tab: 'settings' };
+  if (h === 'agent') return { v: 'agent', tab: 'settings' };
   const pfm = /^print\/file\/(\d+)$/.exec(h);   // „Drucken“ auf einer Karte der Druck-Warteschlange (printqueue.php, 22.10.2026)
   if (pfm) return { v: 'print', tab: 'printers', file: +pfm[1] };
-  const sgm = /^settings\/(general|print|spools|alerts|agent|data)$/.exec(h);
+  const sgm = /^settings\/(general|print|spools|alerts|agent|extras|data)$/.exec(h);
   if (sgm) return { v: 'settings', group: sgm[1], anchor: 'sg-' + sgm[1] };
   if (h === 'io') return { v: 'settings', anchor: 'io' };
   if (h === 'community' && !FM.community) return { v: 'printers' };
@@ -5313,6 +5318,9 @@ async function render() {
     else if (r.v === 'printers' && r.sub === 'queue') await viewQueue();
     else if (r.v === 'printers' && r.sub === 'cams') await viewCams();
     else if (r.v === 'printers' && r.sub === 'pqueue') await viewPQueue();
+    else if (r.v === 'requests') await ampViewOrders(r.id);
+    else if (r.v === 'costs') await viewCosts();
+    else if (r.v === 'studio') await viewStudio();
     else if (r.v === 'printers' && r.sub === 'library') await viewLib(r.file);
     else if (r.v === 'printers' && r.sub === 'orders') await viewOrders(r.order);
     else if (r.v === 'print') await viewPrint();
@@ -5326,6 +5334,7 @@ async function render() {
     else if (r.v === 'guide') await viewGuide(r.sec);
     else if (r.v === 'import') await viewImport();
     else if (r.v === 'news') await viewNews();
+    else if (r.v === 'agent') await viewAgentInfo();
     else if (r.v === 'printers' && r.share) {
       history.replaceState(null, '', '#jobs'); lastView = 'jobs';
       await viewPrinters('jobs');
@@ -5435,9 +5444,11 @@ function ampUnreach(p) {
   const be = p.agent && p.agent.backend;
   const k = p.amp_err === 'key' ? (be === 'bambu' ? 'amp_bb_wrong' : be === 'elegoo' ? 'amp_cc_wrong' : be === 'flashforge' ? 'amp_ff_wrong' : 'amp_unreach_key')
     : p.amp_err === 'lan' ? (be === 'anycubic' ? 'amp_ac_lan' : 'amp_ff_lan') : null;
+  // Verbindungs-Doktor (14.12.2026, kostenlos, nur Agent): „Warum offline?“ prüft und sagt in einem Satz, was zu tun ist
+  const doc = AMP.agent && !p.ro && p.host && ['unreach', 'key', 'lan'].includes(p.amp_err) ? `<button type="button" class="btn sm pri" data-ampdoc="${esc(p.id)}">${esc(t('amp_doc_btn'))}</button>` : '';
   // Nicht erreichbar: vielleicht neue IP → „Adresse ändern“ gleich hier (10.11.2026)
-  if (!k && p.amp_err === 'unreach' && p.amp_block) return ampBlockedNote(p.host, p.amp_block_win, p.amp_block, p.amp_block_sec);
-  const addr = !k && p.amp_err === 'unreach' ? `<div class="amp-acts"><button type="button" class="btn sm" data-act="amp_addr" data-pid="${esc(p.id)}" data-name="${esc(p.name)}">${esc(t('amp_addr_btn'))}</button></div>` : '';
+  if (!k && p.amp_err === 'unreach' && p.amp_block) return ampBlockedNote(p.host, p.amp_block_win, p.amp_block, p.amp_block_sec).replace(/<\/div>$/, doc ? `<div class="amp-acts">${doc}</div></div>` : '</div>');
+  const addr = !k && p.amp_err === 'unreach' ? `<div class="amp-acts">${doc}<button type="button" class="btn sm" data-act="amp_addr" data-pid="${esc(p.id)}" data-name="${esc(p.name)}">${esc(t('amp_addr_btn'))}</button></div>` : doc ? `<div class="amp-acts">${doc}</div>` : '';
   return `<div class="note warn-note">${esc(k ? t(k) : t('amp_unreach', { h: p.host || '' }))}${p.amp_detail ? `<br><small>${esc(String(p.amp_detail).slice(0, 160))}</small>` : ''}${ampHelpLinks(be || 'moonraker')}${addr}</div>`;
 }
 
@@ -5870,7 +5881,7 @@ async function viewGcode() {
             <small>${sp ? esc(t('amp_charge')) + ' ' + esc(title(sp) + ' · ' + sub(sp)) + ' (' + esc(where) + ')' : esc(where) + ' – ' + esc(t('amp_no_spool'))}</small>
             ${bad ? `<small class="warn-t">${esc(t('amp_mismatch', { m: smat, f: fmat }))}</small>` : ''}
             ${mapOn ? `<select class="in amp-gcslot" data-gct="${i}" aria-label="${esc(t('amp_gc_slot'))}">${sl ? '' : '<option value="" selected>–</option>'}${p.slots.filter(s => !s.single).map(s => { const x = s.spool_id ? st.spools.find(q => q.id === s.spool_id) : null, m = (x && x.material) || s.material;
-              return `<option value="${s.index}"${sl && s.index === sl.index ? ' selected' : ''}>${esc(slotName(s) + (m ? ' · ' + m : ' · ' + t('slot_empty')))}</option>`; }).join('')}</select>` : ''}</span>
+              return `<option value="${s.index}"${sl && s.index === sl.index ? ' selected' : ''}>${esc((AMP.agent ? ampDot((x && x.color) || s.color) : '') + slotName(s) + (m ? ' · ' + m : ' · ' + t('slot_empty')))}</option>`; }).join('')}</select>` : ''}</span>
           ${sl ? `<button type="button" class="btn sm ghost" data-act="assign" ${slotAttrs(p, sl)}>${esc(sp ? t('slot_change') : t('slot_assign'))}</button>` : '<span></span>'}</div>`;
       }).join('') + `</div>`;
     } else if (p && !pr.err) h += `<p class="hint">${esc(t('amp_no_grams'))}</p>`;
@@ -5958,13 +5969,14 @@ const ampTimeMode = () => { let v = ''; try { v = localStorage.getItem('amp_time
 const LANG_NAME = { de: 'Deutsch', en: 'English', fr: 'Français', es: 'Español', it: 'Italiano', nl: 'Nederlands' };
 // ── Einstellungen: aufklappbare Gruppen (17.11.2026) ──
 // #settings/<gruppe> öffnet die Gruppe; sonst die zuletzt offene (localStorage amp_set_open). Immer nur eine offen.
-const AMP_SG = ['general', 'print', 'spools', 'alerts', 'agent', 'data'];
+const AMP_SG = ['general', 'print', 'spools', 'alerts', 'agent', 'extras', 'data'];   // extras: Zusatzfunktionen (14.12.2026, nur Agent)
 const AMP_SG_IC = {
   general: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
   print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14v7h10v-7"/></svg>',
   spools: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6M12 15v6"/></svg>',
   alerts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
   agent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>',
+  extras: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M17.5 14v7M14 17.5h7"/></svg>',
   data: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>',
 };
 function ampSgWant(group) {
@@ -6027,7 +6039,9 @@ async function viewSettings(group) {
     <section class="card amp-card amp-lowset"><h2>${esc(t('amp_low_h'))}</h2><p class="hint">${esc(t('amp_low_p'))}</p><div id="slow"></div></section>
     <section class="card amp-card amp-adj"><h2>${esc(t('amp_adj_h'))}</h2><p class="hint">${esc(t('amp_adj_p'))}</p><div id="sadj"></div></section>
     <section class="card amp-card amp-spush"><h2>${esc(t('amp_spush_h'))}</h2><p class="hint">${esc(t('amp_spush_p'))}</p>
-      <label class="chk row"><input type="checkbox" id="sspush"> ${esc(t('amp_spush_on'))}</label></section>`],
+      <label class="chk row"><input type="checkbox" id="sspush"> ${esc(t('amp_spush_on'))}</label></section>
+    ${AMP.agent ? `<section class="card amp-card amp-chipset"><h2>${esc(t('amp_chip_h'))}</h2><p class="hint">${esc(t('amp_chip_p'))}</p>
+      <label class="chk row"><input type="checkbox" id="schip"> ${esc(t('amp_chip_on'))}</label></section>` : ''}`],
     ['alerts', `
     ${window.AMPNative || AMP.agent ? '<section class="card amp-card amp-notif" id="snotif"></section>' : ''}
     ${AMP.agent && AMP.remote ? '<section class="card amp-card amp-ntc" id="sntc"></section>' : ''}
@@ -6035,9 +6049,12 @@ async function viewSettings(group) {
     ['agent', `
     ${window.AMPNative && !AMP.agent ? '<section class="card amp-card amp-agentc" id="sagent"></section>' : ''}
     ${AMP.remote ? '<section class="card amp-card amp-remote" id="sremote"></section>' : ''}
+    ${AMP.agent && AMP.remote ? '<section class="card amp-card amp-shall" id="sshare"></section>' : ''}
     ${AMP.agent && AMP.remote ? '<section class="card amp-card amp-pw" id="spw"></section>' : ''}
     ${AMP.agent && AMP.remote ? '<section class="card amp-card amp-ha" id="sha"></section>' : ''}
     ${AMP.agent && AMP.remote && !ampIOSApp() ? '<section class="card amp-card amp-plan" id="splan"></section>' : ''}`],
+    // Zusatzfunktionen (14.12.2026, Agent 0.27.0, Pro, ab Werk aus): Druckaufträge, Kosten je Druck, Zeitraffer-Studio
+    ['extras', `${AMP.agent && AMP.remote ? '<section class="card amp-card amp-xset" id="sxtra"></section>' : ''}`],
     ['data', `
     <section class="card amp-card amp-libloc"><h2>${esc(t('amp_lib_loc_h'))}</h2><div id="slibloc"></div></section>
     <section class="card amp-card"><h2>${esc(t('amp_backup_h'))}</h2><p class="hint">${esc(t('amp_backup_p'))}</p>
@@ -6057,6 +6074,8 @@ async function viewSettings(group) {
   if (AMP.agent && AMP.remote) ampMcpDraw();
   if (AMP.agent && AMP.remote) ampNtcDraw();
   if (AMP.agent && AMP.remote) ampPlanDraw();
+  if (AMP.agent && AMP.remote) ampXDraw();
+  if (AMP.agent && AMP.remote) ampShareAllDraw();
   ampNotifDraw();
   ampWatchDraw();
   ampAgentDraw();
@@ -6078,6 +6097,7 @@ async function viewSettings(group) {
     view.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b));
   });
   ampAdjDraw();
+  ampChipSet();   // Spulen vom Chip (U1, 14.12.2026)
   // Spule im Fach auch am Drucker eintragen (16.11.2026, Bambu-AMS + Elegoo CC2): Standard an
   api('settings_get', {}).then(r => {
     const cb = $('#sspush'); if (!cb) return;
@@ -6142,6 +6162,7 @@ function ampAgentDraw() {
   const box = $('#sagent'); if (!box) return;
   box.innerHTML = `<h2>${esc(t('amp_ag_h'))}</h2><p class="hint">${esc(t('amp_ag_p'))}</p><p class="hint">${esc(t('amp_ag_how'))}</p>
     <div class="amp-acts"><button type="button" class="btn pri" id="sagscan">${esc(t('amp_ag_scan'))}</button></div>
+    <p class="hint amp-gt-none"><a href="#agent">${esc(t('amp_gt_none'))}</a></p>
     <form class="amp-pf-row" id="sagf" style="margin-top:10px"><input class="in" id="sagin" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${esc(t('amp_ag_paste_ph'))}">
       <button type="submit" class="btn sm">${esc(t('amp_ag_go'))}</button></form>`;
   $('#sagscan').onclick = () => openScanner();
@@ -6173,6 +6194,104 @@ if (window.AMPNative && !AMP.agent) setTimeout(async () => {
   } catch (e) { console.error('agent_restore', e); }
 }, 600);
 
+// ── Den Agenten in der App vorstellen (17.12.2026, User: „ja bau alle 4 sachen“) ──────────────────────────────────
+// Nur in der App mit eigener Oberfläche (nicht gekoppelt). Store-Regeln: kein Preis, kein Pro, kein Link auf /pro/ (Apple 3.1.1, Google
+// Payments), keine anderen Handy-Systeme nennen (Apple 2.3.10), die App läuft weiter ohne (Apple 4.2.3). Genannt wird nur, was im Agenten
+// ohne Bezahlen geht (private/agent-plans.json „free“) — darum nichts über „unterwegs“.
+const agApp = () => !!window.AMPNative && !AMP.agent;
+const ampAgLink = L2 => agApp() ? `<a href="#agent">${esc(t('amp_nt_agent_link'))}</a>`
+  : `<a href="https://allmyprinters.com/${L2}/agent/" target="_blank" rel="noopener">${esc(t('amp_nt_agent_link'))}</a>`;
+// Links aus der App auf unsere Website immer in der neutralen Ansicht (?app=1: ohne Pro-Links und Kontomenü), auch in der gekoppelten App
+if (window.AMPNative) document.addEventListener('click', e => {
+  const a = e.target && e.target.closest && e.target.closest('a[href^="https://allmyprinters.com/"]');
+  if (!a) return;
+  try { const u = new URL(a.href); if (/^\/(de|en|fr|es|it|nl)\//.test(u.pathname) && !u.searchParams.has('app')) { u.searchParams.set('app', '1'); a.href = u.href; } } catch (x) {}
+}, true);
+const AG_PC = 'allmyprinters.com/pc';   // Kurzadresse zum Abtippen; der geteilte Link trägt from=app (neutrale Ansicht + im Zugriffsprotokoll zählbar)
+/** Teilen-Menü des Handys; ohne (Browser, sehr alte Hülle): Teilen des Browsers, sonst kopieren. Wir verschicken nichts selbst. */
+async function ampShareText(title, text) {
+  try { await AMP.native('share', { title, text }); return; } catch (e) {}
+  if (navigator.share) { try { await navigator.share({ title, text }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  await ampCopy(text);
+}
+const AG_IC = [
+  '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  '<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7H7l1.5-2.5h7L17 7h2.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="13" r="3.5"/>',
+  '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>',
+  '<path d="M4 11 12 4l8 7v8.5a.5.5 0 0 1-.5.5h-15a.5.5 0 0 1-.5-.5z"/><path d="M12 20v-6M12 14l-3-2.5M12 14l3-2.5"/>'];
+const agIc = p => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+async function viewAgentInfo() {
+  if (!agApp()) { location.replace('#settings'); return; }
+  const L2 = ['de', 'en', 'fr', 'es', 'it', 'nl'].includes(LANG) ? LANG : 'en';
+  view.innerHTML = `<div class="amp-guide amp-gt">
+    <h1>${esc(t('amp_gt_h'))}</h1><p class="lead">${esc(t('amp_gt_p'))}</p>
+    <section class="card amp-card amp-gt-send"><button type="button" class="btn pri" id="gtsend">${agIc('<path d="M12 15V3M8 7l4-4 4 4"/><path d="M5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7"/>')}${esc(t('amp_gt_send'))}</button>
+      <p class="amp-gt-type"><span>${esc(t('amp_gt_type'))}</span><b>${AG_PC}</b></p></section>
+    <section class="card amp-card"><ul class="amp-gt-l">${AG_IC.map((ic, i) => `<li>${agIc(ic)}<div><b>${esc(t(`amp_gt_${i + 1}h`))}</b><span>${esc(t(`amp_gt_${i + 1}p`))}</span></div></li>`).join('')}</ul></section>
+    <section class="card amp-card"><h2>${esc(t('amp_gt_how'))}</h2><ol class="amp-gt-s">${t('amp_gt_steps').split('|').map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+      <p class="hint">${esc(t('amp_gt_on'))}</p></section>
+    <div class="amp-gt-more"><a class="btn" href="#settings/agent">${esc(t('amp_gt_have'))}</a>
+      <a href="https://allmyprinters.com/${L2}/agent/install/" target="_blank" rel="noopener">${esc(t('amp_gt_guide'))}</a></div></div>`;
+  $('#gtsend').onclick = () => ampShareText(t('amp_gt_subj'), t('amp_gt_msg').split('|').join('\n') + '\nhttps://' + AG_PC + '/?from=app');
+}
+
+// Karte „Dein Druck wurde fertig, während die App zu war“ auf der Druckerseite: nur Android (User 17.12.: iPhone erst, wenn sie sich bewährt),
+// nur wer die App an mindestens 3 verschiedenen Tagen geöffnet hat. × oder „Mehr erfahren“ → kommt nie wieder; wer sie stehen lässt, sieht
+// sie 24 Stunden lang und insgesamt bei höchstens 3 Drucken. Alles nur auf dem Gerät (localStorage amp_agc), es geht nichts an uns.
+const AGC_K = 'amp_agc', AGC_MIN = 2 * 60e3, AGC_MAX = 3 * 864e5, AGC_SHOW = 864e5;
+const agcGet = () => { try { return JSON.parse(localStorage.getItem(AGC_K)) || {}; } catch (e) { return {}; } };
+const agcSet = s => { try { localStorage.setItem(AGC_K, JSON.stringify(s)); } catch (e) {} };
+const agcOn = () => agApp() && !ampIOSApp() && !agcGet().x;
+const agcJobs = () => { try { return (AMP.db && AMP.db.jobs) || []; } catch (e) { return []; } };
+let agcBack = null, agcHid = false;   // agcBack: {t: zuletzt offen, run: [damals laufende Drucke], back: wieder offen}
+function agcLeave(tick) {
+  if (!agcOn()) return;
+  if (tick && agcBack && Date.now() - agcBack.back < 3 * 60e3) return;   // Rückkehr noch nicht ausgewertet → den alten Stand stehen lassen
+  agcBack = null;
+  const s = agcGet(); s.off = { t: Date.now(), run: agcJobs().filter(j => j.status === 1).map(j => j.id).slice(-20) }; agcSet(s);
+}
+function agcReturn() {
+  if (!agcOn()) return;
+  const s = agcGet(), d = new Date(), day = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  s.days = s.days || [];
+  if (s.days.length < 3 && !s.days.includes(day)) { s.days.push(day); agcSet(s); }
+  const gone = s.off ? Date.now() - s.off.t : 0;
+  agcBack = s.off && gone >= AGC_MIN && gone <= AGC_MAX ? { t: s.off.t, run: s.off.run || [], back: Date.now() } : null;
+}
+/** Nach der Rückkehr: Ist in der Zwischenzeit ein Druck fertig geworden? Der Drucker meldet das erst beim Abgleich, darum bei jedem Zeichnen. */
+function agcScan() {
+  const b = agcBack; if (!b) return;
+  const s = agcGet(), ms = x => x ? Date.parse(String(x).replace(' ', 'T') + 'Z') : 0;
+  if ((s.days || []).length >= 3 && (s.n || 0) < 3) {
+    // Läuft der Verlauf im Drucker (Klipper), stimmt die Endzeit; sonst setzt die App sie beim ersten Abgleich (wenige Sekunden nach der Rückkehr)
+    const j = agcJobs().filter(x => x.status === 2 && x.state !== 'before_connect' && !(s.seen || []).includes(x.id)
+      && (b.run.includes(x.id) ? ms(x.end) <= b.back + 25e3 : ms(x.end) > b.t && ms(x.end) <= b.back)).sort((x, y) => ms(y.end) - ms(x.end))[0];
+    if (j) { s.hit = { t: Date.now(), name: String(j.title || j.file || '').slice(0, 120) }; s.n = (s.n || 0) + 1; s.seen = (s.seen || []).concat(j.id).slice(-5); agcSet(s); agcBack = null; return; }
+  }
+  if (Date.now() - b.back > 3 * 60e3) agcBack = null;
+}
+window.ampAgCard = () => {
+  if (!agcOn()) return '';
+  agcScan();
+  const h = agcGet().hit; if (!h || Date.now() - h.t > AGC_SHOW) return '';
+  return `<section class="card amp-card amp-agc" id="agcard"><button type="button" class="amp-agc-x" data-agc="x" aria-label="${esc(t('amp_agc_x'))}" title="${esc(t('amp_agc_x'))}">×</button>
+    ${agIc(AG_IC[0])}<div><b>${esc(t('amp_agc_h'))}</b>${h.name ? `<small>${esc(h.name)}</small>` : ''}<p>${esc(t('amp_agc_p'))}</p>
+    <a class="btn sm pri" href="#agent" data-agc="go">${esc(t('amp_agc_btn'))}</a></div></section>`;
+};
+if (window.AMPNative && !AMP.agent) {
+  document.addEventListener('click', e => {
+    const b = e.target && e.target.closest && e.target.closest('[data-agc]'); if (!b) return;
+    const s = agcGet(); agcSet({ x: Date.now(), how: b.dataset.agc, n: s.n || 0 });
+    const c = document.getElementById('agcard'); if (c) c.remove();
+  });
+  AMP.on('pause', () => { agcLeave(); agcHid = true; });
+  AMP.on('resume', () => { agcHid = false; agcReturn(); });
+  // Wird die App ohne „pause“ beendet (Akku leer, Absturz), steht hier höchstens eine Minute alt, wann sie zuletzt offen war
+  setInterval(() => { if (!agcHid && document.visibilityState !== 'hidden') agcLeave(true); }, 60e3);
+  agcReturn();
+}
+
 // ── Benachrichtigungen + Neuigkeiten (14.11.2026) ──────────────────────────────────────────
 // Drucke: NUR mit Agent (läuft rund um die Uhr, die App nicht): Agent → allmyprinters.com/api/push.php → Firebase → App.
 // Inhalt Ende-zu-Ende: den Schlüssel erzeugt das Handy, er geht nur durch den Tunnel an den Agenten (Einstellungen je Handy im Agenten).
@@ -6196,7 +6315,7 @@ async function ampWatchDraw() {
   const head = `<h2>${esc(t('amp_w_h'))}</h2><p class="hint">${esc(t('amp_w_p'))}</p>`;
   if (!(AMP.agent && AMP.remote)) {
     box.innerHTML = head + `<ul class="amp-w-list"><li>${esc(t('amp_w_plate_h'))}</li><li>${esc(t('amp_w_ai_h'))}</li></ul>
-      <p class="hint">${esc(t('amp_w_need_agent'))}</p><p class="hint"><a href="https://allmyprinters.com/${L2}/agent/" target="_blank" rel="noopener">${esc(t('amp_nt_agent_link'))}</a></p>`;
+      <p class="hint">${esc(t('amp_w_need_agent'))}</p><p class="hint">${ampAgLink(L2)}</p>`;
     return;
   }
   let w;
@@ -6283,7 +6402,7 @@ async function ampNotifDraw() {
     : `<div class="note">${esc(t('amp_nt_perm_need'))} <button type="button" class="btn sm pri" id="sntallow">${esc(t('amp_nt_allow'))}</button></div>`;
   h += `<h3>${esc(t('amp_nt_print_h'))}</h3>`;
   if (!app) h += `<p class="hint">${esc(t('amp_nt_browser'))}</p>`;
-  else if (!agentApp) h += `<p class="hint">${esc(t('amp_nt_need_agent'))}</p><p class="hint"><a href="https://allmyprinters.com/${L2}/agent/" target="_blank" rel="noopener">${esc(t('amp_nt_agent_link'))}</a></p>`;
+  else if (!agentApp) h += `<p class="hint">${esc(t('amp_nt_need_agent'))}</p><p class="hint">${ampAgLink(L2)}</p>`;
   else if (pushOff) h += ampProNote('push');
   else if (push.err) h += `<div class="note warn-note">${esc(ampNtErr(push.err))}</div>`;
   else if (!push.avail) h += `<div class="note">${esc(t('amp_nt_err_off'))}</div>`;
@@ -7850,7 +7969,8 @@ const ampSpool = s => `<span class="amp-sf">${spoolFace(s)}</span>`;
  *  Antippen klappt „Fächer und Spulen“ auf und springt zum Fach. Ein-Spulen-Drucker: keine Reihe. */
 const ampSlotsOpen = new Set();
 function ampTubes(prov, p) {
-  if ((p.slots || []).length < 2) return '';
+  const hid = ampSlhLink(p);
+  if ((p.slots || []).length < 2) return hid;
   const going = p.online && p.busy && !(p.job && p.job.paused);
   // Neue Anordnung (20.11.2026): Kopfzeile „Fächer · ACE“ mit Feuchte bzw. Trocknen — die Box selbst steht unter „Steuern“
   const bx = (p.boxes || []).length === 1 ? p.boxes[0] : null;
@@ -7862,7 +7982,7 @@ function ampTubes(prov, p) {
   const dots = shut ? `<span class="amp-tubes-dots">${p.slots.map(sl => { const sp = sl.spool_id ? st.spools.find(x => x.id === sl.spool_id) : null, c = (sp && sp.color) || sl.color;
     return c && (sp || sl.material) ? `<span class="sw" style="background:${esc(c)}"></span>` : ''; }).join('')}</span>` : '';
   const head = `<button type="button" class="amp-tubes-h${shut ? ' shut' : ''}" data-tubefold="${esc(p.id)}" aria-expanded="${!shut}" title="${esc(t('amp_tubes_fold'))}"><b>${esc(t('amp_tubes_h') + (bxName ? ' · ' + bxName : ''))}</b>${bxTxt ? `<span class="${bx && bx.dry ? 'amp-dry' : bx && bx.humidity >= 40 ? 'warn-t' : ''}">${esc(bxTxt)}</span>` : ''}${dots}<span class="amp-tubes-chev">${I_CHEV}</span></button>`;
-  if (shut) return head;
+  if (shut) return head + hid;
   return head + `<div class="amp-tubes" role="list">${p.slots.map(sl => {
     const label = sl.label ?? String(sl.index + 1), sp = sl.spool_id ? st.spools.find(x => x.id === sl.spool_id) : null;
     const empty = !sp && (!sl.material || !sl.color) && !sl.unknown;
@@ -7871,14 +7991,16 @@ function ampTubes(prov, p) {
     const val = empty ? t('amp_tube_empty') : sp ? g(sp.left) : sl.material || '';
     const face = empty ? (sl.locked ? '' : '+') : spoolFace(sp || { color: sl.color || '#888888', pct });
     const mat = empty ? t('amp_tube_empty') : sl.material || (sp && sp.material) || '?';
-    const stx = empty ? '' : sl.inuse && going ? t('amp_tube_run') : sp ? (low ? t('amp_tube_low', { g: g(sp.left) }) : g(sp.left)) : sl.locked ? '' : t('amp_tube_assign');
-    const scls = sl.inuse && going ? ' run' : !empty && !sp && !sl.locked ? ' asg' : '';
+    // Agent (14.12.2026): andere Spule im Fach (#88) / neu vom Chip (U1) — Antippen öffnet das Fach mit „Spule wechseln“ bzw. „Rückgängig“
+    const xd = AMP.agent && sp && !(sl.inuse && going) ? (sl.diff ? 'dif' : sl.chip_new === sp.id ? 'chip' : '') : '';
+    const stx = empty ? '' : sl.inuse && going ? t('amp_tube_run') : xd ? t(xd === 'dif' ? 'amp_tube_diff' : 'amp_tube_chip') : sp ? (low ? t('amp_tube_low', { g: g(sp.left) }) : g(sp.left)) : sl.locked ? '' : t('amp_tube_assign');
+    const scls = sl.inuse && going ? ' run' : xd ? ' ' + xd : !empty && !sp && !sl.locked ? ' asg' : '';
     // Kachel (24.11.2026): Marke · Farbe der Spule und ein Restbalken (am Handy blendet CSS die Zeile aus)
     const sub = sp ? [ampBrand(sp.brand), sp.color_name].filter(Boolean).join(' · ') : '';
     return `<button type="button" role="listitem" class="amp-tube${empty ? ' amp-te' : ''}${sl.inuse ? ' inuse' : ''}${sl.inuse && going ? ' run' : ''}${low ? ' low' : ''}${crit ? ' crit' : ''}" data-tube="${esc(String(sl.slot_id))}" data-pid="${esc(p.id)}"
       aria-label="${esc(t('amp_tube_open', { s: label }) + ' · ' + (sl.material || '') + ' · ' + val)}"><span class="amp-tube-g">${face}</span>
       <span class="amp-tube-l">${esc(label === 'Ext' ? t('slot_ext') : label)}</span><b class="amp-tube-v">${esc(mat)}</b>${sub ? `<span class="amp-tube-b">${esc(sub)}</span>` : ''}${empty ? '' : `<span class="amp-tube-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>`}${stx ? `<span class="amp-tube-s${scls}">${esc(stx)}</span>` : ''}</button>`;
-  }).join('')}</div>`;
+  }).join('')}</div>` + hid;
 }
 // ── Startseite einstellen (04.12.2026, Facebook: „bei mehreren Druckern muss man länger scrollen“ → User „ja“), je Gerät:
 // amp_home {tubes: false = Spulen zu, compact: true = druckende Drucker als schmale Zeile (app.js pOpenDef, build_web.py)};
@@ -7908,8 +8030,58 @@ function ampSlotsWrap(p, inner) {
     else if (need < ampSlotsShut[p.id]) { ampSlotsShut[p.id] = need; ampShutSave(); }     // weniger zu tun → Maßstab mitnehmen
   }
   const open = ampSlotsOpen.has(p.id);   // Neue Anordnung (20.11.2026): Fächer stehen oben als Spulen, die Liste nur auf Wunsch
-  return `<details class="amp-slots" data-pid="${esc(p.id)}" data-need="${need}"${open ? ' open' : ''}><summary>${esc(t('amp_slots_h'))}</summary>${inner}</details>`;
+  const hb = AMP.agent ? `<p class="amp-slh-b"><button type="button" class="btn sm ghost" data-slhide="${esc(p.id)}">${esc(t('amp_slh_btn'))}</button></p>` : '';
+  return `<details class="amp-slots" data-pid="${esc(p.id)}" data-need="${need}"${open ? ' open' : ''}><summary>${esc(t('amp_slots_h'))}</summary>${inner}${hb}</details>`;
 }
+// ── Fächer ausblenden (15.12.2026, Community #95 Mark: Kobra X + 2 ACE, die Halter am Gerät ungenutzt; nur Agent) ──────────────────
+// backend slotsVis: ausgeblendete Fächer fehlen in p.slots und stehen in p.slots_hidden. Link „N ausgeblendet“ unter der Spulenreihe,
+// „Fächer ausblenden …“ unten in „Fächer und Spulen“; beide öffnen die Auswahl. Einheiten aus der Fachbezeichnung („2-3“, „1A“ → 2 bzw. 1),
+// Name aus p.boxes an dieser Stelle (Kobra X, ACE 1 …).
+function ampSlhLink(p) {
+  const n = (p.slots_hidden || []).length;
+  return n && AMP.agent ? `<button type="button" class="amp-slh-l" data-slhide="${esc(p.id)}">${esc(n === 1 ? t('amp_slh_n1') : t('amp_slh_n', { n }))}</button>` : '';
+}
+function ampSlotHideDlg(pid) {
+  const p = ((pv.data && pv.data.connections) || []).flatMap(c => c.printers || []).find(x => x.id === pid);
+  if (!p) return;
+  const all = [...(p.slots || []).filter(s => !s.single).map(s => ({ ...s, hid: false })), ...(p.slots_hidden || []).map(s => ({ ...s, hid: true }))].sort((a, b) => a.index - b.index);
+  const unit = s => { const m = /^(\d+)(?:-\d+|[A-D])$/.exec(String(s.label ?? '')); return m ? +m[1] : 0; };
+  const gs = []; for (const s of all) { const u = unit(s); let g = gs.find(x => x.u === u); if (!g) gs.push(g = { u, slots: [] }); g.slots.push(s); }
+  const many = gs.length > 1 || (gs[0] && gs[0].u > 0 && (p.boxes || []).length > 1);
+  const gName = u => { const b = (p.boxes || [])[u - 1]; return (b && b.label) || t('amp_slh_unit', { n: u }); };
+  const row = s => { const sp = s.spool_id ? (st.spools || []).find(x => x.id === s.spool_id) : null, c = (sp && sp.color) || s.color;
+    const what = sp ? [sp.material, sp.color_name].filter(Boolean).join(' · ') : s.material || t('amp_slh_empty');
+    return `<label class="amp-slh-s"><input type="checkbox" data-sli="${s.index}"${s.hid ? ' checked' : ''}>${c ? `<span class="sw" style="background:${esc(c)}"></span>` : '<span class="sw none"></span>'}
+      <b>${esc(t('amp_slh_slot', { s: s.label === 'Ext' ? t('slot_ext') : (s.label ?? String(s.index + 1)) }))}</b><small>${esc(what)}</small></label>`; };
+  dlg.innerHTML = `<div class="dlg-h"><b>${esc(t('amp_slh_h'))} · ${esc(p.name || '')}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b"><p class="hint">${esc(t('amp_slh_hint'))}</p>
+      ${gs.map(g => many && g.u > 0 ? `<fieldset class="amp-slh-g"><legend><label><input type="checkbox" data-slg="${g.u}"> <b>${esc(gName(g.u))}</b> <small>${esc(t('amp_slh_grp', { n: g.slots.length }))}</small></label></legend>
+        ${g.slots.map(row).join('')}</fieldset>` : `<div class="amp-slh-g">${g.slots.map(row).join('')}</div>`).join('')}
+      <p class="err" id="amslherr" hidden></p></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-x>${esc(t('cancel'))}</button><button type="button" class="btn pri" id="amslhok">${esc(t('save'))}</button></div>`;
+  const box = dlg.querySelector('.dlg-b');
+  const sync = () => box.querySelectorAll('[data-slg]').forEach(g => {
+    const cs = [...g.closest('fieldset').querySelectorAll('[data-sli]')], on = cs.filter(c => c.checked).length;
+    g.checked = on === cs.length; g.indeterminate = on > 0 && on < cs.length; });
+  box.querySelectorAll('[data-slg]').forEach(g => g.addEventListener('change', () => { g.closest('fieldset').querySelectorAll('[data-sli]').forEach(c => { c.checked = g.checked; }); sync(); }));
+  box.querySelectorAll('[data-sli]').forEach(c => c.addEventListener('change', sync));
+  sync();
+  dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close());
+  dlg.querySelector('#amslhok').onclick = async () => {
+    const hide = [...box.querySelectorAll('[data-sli]:checked')].map(c => +c.dataset.sli), err = dlg.querySelector('#amslherr');
+    if (hide.length && hide.length >= box.querySelectorAll('[data-sli]').length) { err.textContent = t('amp_slh_all'); err.hidden = false; return; }
+    try { await api('slots_hide', { printer_id: pid, hide }); }
+    catch (e) { const c = String((e && e.message) || '').split('\n')[0]; err.textContent = c === 'slots_all' ? t('amp_slh_all') : c || '?'; err.hidden = false; return; }
+    dlg.close();
+    toast(hide.length ? t('amp_slh_ok', { n: hide.length }) : t('amp_slh_none'));
+    try { await loadPrinters(false); if (!dlg.open && view.querySelector('.pcard')) drawPrinters(); } catch (e) {}
+  };
+  dlg.showModal();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-slhide]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); ampSlotHideDlg(b.dataset.slhide);
+}, true);
 document.addEventListener('toggle', e => {
   const d = e.target; if (!d.matches || !d.matches('details.amp-slots')) return;
   const pid = d.dataset.pid;
@@ -8459,7 +8631,7 @@ function ampPwrTiles(p, pid) {
   const pw = p.pwr; if (!pw || !(pw.devs || []).length) return '';
   const tiles = pw.devs.map(d => {
     const main = d.id === pw.main, ro = ampPwrLock(p, d);
-    const sub = d.on == null ? '–' : main && d.on && pw.arm ? t('amp_pwr_arm_s', { t: pw.cool }) : t(d.on ? 'amp_ctl_on' : 'amp_ctl_off');
+    const sub = d.on == null ? '–' : main && d.on && pw.arm ? t('amp_pwr_arm_s', { t: pw.cool }) : t(d.on ? 'amp_ctl_on' : 'amp_ctl_off') + (main && d.on && pw.w != null ? ' · ' + pw.w + ' W' : '');
     const nm = main ? t('amp_pwr_main') : ampPwrName(d.id);
     return `<button type="button" class="amp-ct pw${d.on ? ' on' : ''}${ro ? ' ro' : ''}" role="switch" aria-checked="${d.on ? 'true' : 'false'}" data-amppwr="${esc(d.id)}" data-on="${d.on ? 1 : 0}" data-pid="${pid}" aria-label="${esc(nm)}">
       <span class="amp-ct-t"><b>${esc(nm)}</b><small>${esc(sub)}</small></span><span class="amp-ct-i amp-pwr-i">${I_POWER}</span></button>`;
@@ -8474,7 +8646,7 @@ async function ampPwrSend(pid, id, on) {
   finally { pv.busy = false; }
   if (ok && on) toast(t('amp_pwr_on_toast'));
   // Moonraker meldet den neuen Stand sofort; Klipper braucht nach dem Einschalten einige Sekunden → zweimal nachsehen
-  const re = async () => { try { await loadPrinters(false); if (!dlg.open && view.querySelector('.pcard')) drawPrinters(); else if (dlg.open && dlg.querySelector('.amp-pwrd')) ampPwrDlg(pid); } catch (e) {} };
+  const re = async () => { try { await loadPrinters(false); if (!dlg.open && view.querySelector('.pcard')) drawPrinters(); else if (dlg.open && dlg.querySelector('.amp-pwrd')) ampPwrDlg(pid); else if (dlg.open && dlg.querySelector('.amp-plugd')) ampPlugDlg(pid); } catch (e) {} };
   setTimeout(re, 700); if (on) setTimeout(re, 12000);
 }
 /** Tippen auf Strom (Kachel, Karte, Dialog): an sofort, aus mit Rückfrage. */
@@ -8500,12 +8672,12 @@ function ampPwrCard(card, p) {
   const el = document.createElement('div');
   el.className = 'note amp-pwrnote' + (pw.off ? ' off' : '');
   if (m && m.on === false) {
-    el.innerHTML = `<span class="amp-pwrnote-i">${I_POWER}</span><span class="amp-pwrnote-t"><b>${esc(t('amp_pwr_st_off'))}</b><small>${esc(t('amp_pwr_off_note', { d: m.id }))}</small></span>
+    el.innerHTML = `<span class="amp-pwrnote-i">${I_POWER}</span><span class="amp-pwrnote-t"><b>${esc(t('amp_pwr_st_off'))}</b><small>${esc(t(pw.plug ? 'amp_plug_off_note' : 'amp_pwr_off_note', { d: m.label || m.id }))}</small></span>
       <button type="button" class="btn sm pri" data-amppwr="${esc(m.id)}" data-on="0" data-pid="${pid}">${esc(t('amp_pwr_on_btn'))}</button>`;
     const st = card.querySelector(':scope > .pc-top .pstate');
     if (st) st.lastChild.textContent = t('amp_pwr_st_off');
   } else if (m) {
-    el.innerHTML = `<span class="amp-pwrnote-i">${I_POWER}</span><span class="amp-pwrnote-t"><small>${esc(t('amp_pwr_on_row', { d: m.id }))}</small></span>
+    el.innerHTML = `<span class="amp-pwrnote-i">${I_POWER}</span><span class="amp-pwrnote-t"><small>${esc(t(pw.plug ? 'amp_plug_on_row' : 'amp_pwr_on_row', { d: m.label || m.id }))}</small></span>
       <button type="button" class="btn sm" data-amppwr="${esc(m.id)}" data-on="1" data-pid="${pid}">${esc(t('amp_pwr_off_btn'))}</button>`;
   } else el.innerHTML = `<span class="amp-pwrnote-i">${I_POWER}</span><span class="amp-pwrnote-t"><small>${esc(t('amp_pwr_several'))}</small></span>
       <button type="button" class="btn sm" data-amppwrdlg="${pid}">${esc(t('amp_pwr_menu'))}</button>`;
@@ -8515,6 +8687,7 @@ function ampPwrCard(card, p) {
 /** ⋯ → Stromschalter: Geräte schalten, welches den Drucker versorgt, „Nach dem Druck ausschalten“. Speichert sofort. */
 function ampPwrDlg(pid) {
   const p = ampPrOf(pid); if (!p || !p.pwr) return;
+  if (p.pwr.plug) { ampPlugDlg(pid); return; }   // Steckdose (Pro, 14.12.2026) hat ihren eigenen Dialog
   const pw = p.pwr, one = pw.devs.length === 1 ? pw.devs[0].id : null, cur = pw.chosen ? (pw.main || '') : 'auto';
   const opt = (v, l) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
   dlg.innerHTML = `<form method="dialog" class="amp-pf amp-pwrd"><div class="dlg-h"><b>${esc(t('amp_pwr_menu'))}<small class="amp-pf-sub">${esc(p.name)}</small></b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
@@ -8537,10 +8710,317 @@ function ampPwrDlg(pid) {
   dlg.querySelector('#amppwroff').onchange = e => save({ off_after: e.target.checked });
   if (!dlg.open) dlg.showModal();
 }
+// ── Spulen-Chip (U1) + andere Spule im Fach (14.12.2026) ───────────────────────────────────────────────────────────────────────
+// backend.js chipSlots/slotDiff: slot.chip_new = Spule, die der Agent eben vom Chip angelegt hat (24 h „Rückgängig“), slot.diff = der Drucker
+// meldet im Fach anderes Material/andere Farbe als die zugeordnete Spule (#88). Eingehängt in slotCard (build_web.py: window.ampSlotX).
+/** Farbiger Punkt als Zeichen für Auswahllisten (option kann keine Farbe): nächste der neun Kreis-Emojis nach Farbton/Helligkeit */
+function ampDot(c) {
+  const m = /^#?([0-9a-f]{6})/i.exec(String(c || '')); if (!m) return '';
+  const n = parseInt(m[1], 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn, s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  let h = 0; if (d) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4); if (h < 0) h += 360;
+  const e = l < 0.16 ? '⚫' : l > 0.86 || (s < 0.14 && l >= 0.45) ? '⚪' : s < 0.14 ? '⚫'
+    : h >= 12 && h < 45 && l < 0.42 ? '🟤' : h < 12 || h >= 345 ? '🔴' : h < 38 ? '🟠' : h < 70 ? '🟡' : h < 165 ? '🟢' : h < 245 ? '🔵' : '🟣';
+  return e + ' ';
+}
+window.ampDot = ampDot;
+function ampSlotX(p, sl, sp) {
+  if (!AMP.agent) return '';
+  let h = '';
+  if (sl.chip_new && sp && sl.chip_new === sp.id) h += `<div class="amp-snote amp-schip"><span class="hint">${esc(t('amp_chip_new_note'))}</span>
+    <button type="button" class="btn sm ghost" data-ampchipundo="${esc(sp.id)}">${esc(t('amp_chip_undo'))}</button></div>`;
+  else if (sl.diff) {
+    const m = sl.diff.material, c = sl.diff.color;
+    h += `<div class="amp-snote amp-sdiff">${c ? `<span class="sw" style="background:${esc(c)}"></span>` : ''}<span class="hint warn-t">${esc(m && sp && String(m).toUpperCase() !== String(sp.material || '').toUpperCase() ? t('amp_sdiff_m', { m }) : t('amp_sdiff_c'))}</span>
+      <button type="button" class="btn sm" data-act="assign" ${slotAttrs(p, sl)}>${esc(t('amp_sdiff_btn'))}</button></div>`;
+  }
+  return h;
+}
+window.ampSlotX = ampSlotX;
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('[data-ampchipundo]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  b.disabled = true;
+  try { await api('amp_chip_undo', { spool: +b.dataset.ampchipundo }); toast(t('amp_chip_undone')); }
+  catch (x) { toast(t('err_generic')); }
+  try { await loadPrinters(false); if (!dlg.open && view.querySelector('.pcard')) drawPrinters(); } catch (x) {}
+}, true);
+document.addEventListener('amp-chip', e => {
+  const d = e.detail || {};
+  if (!d.name) return;
+  toast(t(d.how === 'new' ? 'amp_chip_new_toast' : 'amp_chip_known_toast', { n: d.name, s: d.slot }));
+  if (!dlg.open && view.querySelector('.pcard')) loadPrinters(false).then(() => { if (!dlg.open && view.querySelector('.pcard')) drawPrinters(); }).catch(() => {});
+});
+/** Einstellungen → Spulen: „Neue Spulen vom Chip automatisch anlegen“ (nur Agent) */
+function ampChipSet() {
+  const cb = $('#schip'); if (!cb) return;
+  api('settings_get', {}).then(r => {
+    cb.checked = !(r.settings || {}).amp_chip_off;
+    cb.onchange = async () => { await api('settings_save', { k: 'amp_chip_off', v: !cb.checked }).catch(() => {}); toast(t('amp_saved')); };
+  }).catch(() => {});
+}
+
+// ── Steckdose je Drucker (Pro „plug“, 14.12.2026) ───────────────────────────────────────────────────────────────────────────────
+// backend.js plug*: Shelly/Tasmota/Home Assistant. Ist sie eingerichtet, zeigt die Karte sie wie den Moonraker-Stromschalter (entry.pwr,
+// Gerät „plug“). ⋯ → Steckdose öffnet diesen Dialog: Art, Adresse, Testen, „Nach dem Druck ausschalten“, Speichern/Entfernen.
+const ampPlugErr = (e, ty) => { const k = String(e || '').replace(/^plug_/, ''); const m = t('amp_plug_e_' + k, { t: t('amp_plug_t_' + (ty || 'shelly')) }); return m === 'amp_plug_e_' + k ? t('amp_plug_e_net') : m; };
+async function ampPlugDlg(pid, note) {
+  const p = ampPrOf(pid); if (!p) return;
+  const head = `<div class="dlg-h"><b>${esc(t('amp_plug_h'))}<small class="amp-pf-sub">${esc(p.name)}</small></b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>`;
+  const show = html => { dlg.innerHTML = `<form method="dialog" class="amp-pf amp-plugd">${head}${html}</form>`; dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close()); if (!dlg.open) dlg.showModal(); };
+  if (!(await ampFeat('plug'))) {
+    show(`<div class="dlg-b"><p class="hint">${esc(t('amp_plug_p'))}</p>${ampProNote('plug')}</div><div class="dlg-f"><button type="button" class="btn" data-x>${esc(t('close'))}</button></div>`);
+    return;
+  }
+  let r; try { r = await api('amp_plug_get', { printer: pid }); } catch (e) { toast(t('err_generic')); return; }
+  const c = r.cfg || { t: '', host: '', ch: null, url: r.ha_app ? 'http://127.0.0.1:8123' : '', ent: '', off: true }, st = r.st;
+  const stTxt = s => s ? (s.err ? ampPlugErr(s.err, c.t) : s.on == null ? '–' : t(s.on ? 'amp_ctl_on' : 'amp_ctl_off') + (s.on && s.w != null ? ' · ' + s.w + ' W' : '')) : '';
+  const opt = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
+  show(`<div class="dlg-b"><p class="hint">${esc(t('amp_plug_p'))}</p>
+    ${r.cfg ? `<div class="amp-pf-r amp-pwr-r amp-plug-now${st && st.on ? ' on' : ''}"><span class="amp-pwr-i">${I_POWER}</span><span class="amp-pf-t"><b>${esc(t('amp_plug_t_' + c.t))}</b><small id="plugst">${esc(stTxt(st))}</small></span>
+      ${st && typeof st.on === 'boolean' ? `<button type="button" class="btn sm${st.on ? '' : ' pri'}" data-amppwr="plug" data-on="${st.on ? 1 : 0}" data-pid="${esc(pid)}"${st.on && p.online && p.busy ? ' disabled' : ''}>${esc(t(st.on ? 'amp_pwr_off_btn' : 'amp_pwr_on_btn'))}</button>` : ''}</div>` : ''}
+    <label class="fld"><span>${esc(t('amp_plug_type'))}</span><select class="in" id="plugt">${opt('', t('amp_plug_none'), c.t)}${opt('shelly', t('amp_plug_t_shelly'), c.t)}${opt('tasmota', t('amp_plug_t_tasmota'), c.t)}${opt('ha', t('amp_plug_t_ha'), c.t)}</select></label>
+    <div id="plugf"></div>
+    <label class="chk row amp-pwr-chk"><input type="checkbox" id="plugoff"${c.off ? ' checked' : ''}> ${esc(t('amp_plug_off'))}</label>
+    <p class="hint">${esc(t('amp_plug_off_p', { t: r.cool || 50 }))}</p>
+    <div class="status" id="plugmsg" hidden></div></div>
+    <div class="dlg-f">${r.cfg ? `<button type="button" class="btn ghost bad" id="plugrm">${esc(t('amp_plug_remove'))}</button>` : ''}<span class="grow"></span>
+      <button type="button" class="btn" id="plugtest">${esc(t('amp_plug_test'))}</button><button type="button" class="btn pri" id="plugsave">${esc(t('save'))}</button></div>`);
+  const f = dlg.querySelector('#plugf'), ty = dlg.querySelector('#plugt'), msg = dlg.querySelector('#plugmsg');
+  const fld = (id, lbl, val, o = {}) => `<label class="fld"><span>${esc(lbl)}</span><input class="in" id="${id}" type="${o.type || 'text'}" value="${esc(val || '')}"${o.ph ? ` placeholder="${esc(o.ph)}"` : ''} autocomplete="off" spellcheck="false"${o.n ? ` inputmode="numeric"` : ''}>${o.hint ? `<span class="hint">${esc(o.hint)}</span>` : ''}</label>`;
+  const same = v => v === c.t;
+  const draw = () => {
+    const v = ty.value;
+    f.innerHTML = v === 'ha' ? fld('plugurl', t('amp_plug_url'), same(v) || !r.cfg ? c.url : (r.ha_app ? 'http://127.0.0.1:8123' : ''), { ph: 'http://homeassistant.local:8123' })
+        + fld('plugtok', t('amp_plug_tok'), '', { type: 'password', ph: same(v) && c.has_tok ? t('amp_plug_kept') : '', hint: t('amp_plug_tok_hint') })
+        + fld('plugent', t('amp_plug_ent'), same(v) ? c.ent : '', { ph: t('amp_plug_ent_ph') })
+      : v ? fld('plughost', t('amp_plug_host'), same(v) ? c.host : '', { ph: t('amp_plug_host_ph') })
+        + fld('plugch', t(v === 'shelly' ? 'amp_plug_ch_sh' : 'amp_plug_ch_ta'), same(v) && c.ch != null ? String(c.ch) : v === 'shelly' ? '0' : '1', { n: 1 })
+        + fld('plugpw', t('amp_plug_pw'), '', { type: 'password', ph: same(v) && c.has_pw ? t('amp_plug_kept') : '' }) : '';
+    dlg.querySelector('#plugtest').disabled = !v; dlg.querySelector('#plugoff').disabled = !v;
+    msg.hidden = true;
+  };
+  ty.onchange = draw; draw();
+  if (note) { msg.hidden = false; msg.className = 'status ' + (note.ok ? 'ok' : 'err'); msg.textContent = note.txt; }
+  const val = id => { const x = dlg.querySelector('#' + id); return x ? x.value.trim() : ''; };
+  const body = () => ({ printer: pid, t: ty.value, host: val('plughost'), ch: val('plugch'), pw: val('plugpw'), url: val('plugurl'), tok: val('plugtok'), ent: val('plugent'), off: dlg.querySelector('#plugoff').checked });
+  const say = (txt, ok) => { msg.hidden = false; msg.className = 'status ' + (ok ? 'ok' : 'err'); msg.textContent = txt; };
+  const errOf = e => String((e && (e.message || e.error)) || '').split('\n')[0];
+  dlg.querySelector('#plugtest').onclick = async ev => {
+    const b = ev.currentTarget; b.disabled = true; say(t('amp_plug_testing'), true);
+    try { const x = await api('amp_plug_test', body()); if (x.ok) say(t('amp_plug_ok', { s: t(x.on ? 'amp_ctl_on' : 'amp_ctl_off') }) + (x.w != null ? ' · ' + x.w + ' W' : ''), true); else say(ampPlugErr(x.error, ty.value), false); }
+    catch (e) { say(ampPlugErr(errOf(e), ty.value), false); }
+    b.disabled = false;
+  };
+  dlg.querySelector('#plugsave').onclick = async ev => {
+    const b = ev.currentTarget;
+    if (!ty.value) { if (r.cfg) dlg.querySelector('#plugrm').click(); else dlg.close(); return; }
+    b.disabled = true;
+    try {
+      const x = await api('amp_plug_save', body());
+      toast(t('saved'));
+      try { await loadPrinters(false); } catch (e) {}
+      if (x.st && x.st.err) { await ampPlugDlg(pid, { txt: ampPlugErr(x.st.err, ty.value), ok: false }); return; }
+      dlg.close(); if (view.querySelector('.pcard')) drawPrinters();
+    } catch (e) { say(ampPlugErr(errOf(e), ty.value), false); b.disabled = false; }
+  };
+  const rm = dlg.querySelector('#plugrm');
+  if (rm) rm.onclick = async () => {
+    if (!confirm(t('amp_plug_rm_ask'))) return;
+    try { await api('amp_plug_save', { printer: pid, remove: 1 }); toast(t('amp_plug_removed')); } catch (e) { toast(t('err_generic')); }
+    try { await loadPrinters(false); } catch (e) {}
+    dlg.close(); if (view.querySelector('.pcard')) drawPrinters();
+  };
+}
+document.addEventListener('click', e => {
+  const m = e.target.closest && e.target.closest('[data-ampplug]');
+  if (!m) return;
+  const d = m.closest('details'); if (d) d.open = false;
+  ampPlugDlg(m.dataset.ampplug);
+}, true);
+
+// ── Verbindungs-Doktor (14.12.2026, User: „Verbindungs-Doktor“ – kostenlos, nur Agent) ───────────────────────────────────
+// Prüfliste ✓/✗ aus backend.js doctor() + ein Satz, was zu tun ist + passende Knöpfe. „Ergebnis an den Support“ öffnet „Problem melden“;
+// die Meldung trägt dann die Prüfschritte (ohne Adressen) mit.
+const DOC_IC = { ok: '✓', bad: '✗', warn: '!', skip: '–' };
+function ampDocVerdict(r) {
+  const h = r.h || '', kk = r.k;
+  if (r.v === 'key') return t(kk === 'bambu' ? 'amp_bb_wrong' : kk === 'cc2' ? 'amp_cc_wrong' : kk === 'flashforge' ? 'amp_ff_wrong' : 'amp_unreach_key');
+  if (r.v === 'lan') return t(kk === 'acl' ? 'amp_ac_lan' : 'amp_ff_lan');
+  if (r.v === 'blocked') {
+    const s = r.sec, who = s ? (s.kind === 'win' ? t('amp_blocked_by_win') : t('amp_blocked_by', { x: s.name })) : '';
+    return t('amp_doc_v_blocked') + (who ? ' ' + who : '') + ' ' + t(s ? 'amp_blocked_win' : 'amp_blocked_other');
+  }
+  return t('amp_doc_v_' + r.v, { h, n: r.n || 0, a: r.a || '', nh: r.nh || '' });
+}
+function ampDocStep(x) {
+  const c = x.c || '';
+  const txt = x.k === 'net' ? t(c === 'none' ? 'amp_doc_s_net_bad' : c === 'other' ? 'amp_doc_s_net_other' : 'amp_doc_s_net_ok')
+    : x.k === 'plug' ? t('amp_doc_s_plug_' + c)
+    : x.k === 'port' ? t('amp_doc_s_port_' + c, { p: x.p })
+    : x.k === 'other' ? t('amp_doc_s_other')
+    : x.k === 'ip' ? t('amp_doc_s_ip_' + c, { h: x.nh || '' })
+    : x.k === 'acc' ? t('amp_doc_s_acc_' + c)
+    : x.k === 'drops' ? (x.n ? t('amp_doc_s_drops', { n: x.n }) : t('amp_doc_s_drops0')) : x.k;
+  return `<li class="amp-doc-${esc(x.st)}"><span class="amp-doc-ic" aria-hidden="true">${DOC_IC[x.st] || '·'}</span><span>${esc(txt)}</span></li>`;
+}
+async function ampDocDlg(pid) {
+  const pr = ((AMP.db && AMP.db.printers) || []).find(x => x.id === pid) || {};
+  const run = async () => {
+    dlg.innerHTML = `<div class="dlg-h"><b>${esc(t('amp_doc_h', { n: pr.name || '' }))}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+      <div class="dlg-b amp-docd"><p class="hint">${spin(t('amp_doc_run'))}</p></div>`;
+    dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close());
+    if (!dlg.open) dlg.showModal();
+    let r;
+    try { r = await api('amp_doctor', { printer: pid }); }
+    catch (e) { dlg.querySelector('.amp-docd').innerHTML = `<div class="note warn-note">${esc(t('amp_doc_err'))}</div>`; return; }
+    if (!dlg.open) return;
+    r.steps.forEach(x => { if (x.k === 'ip') x.nh = r.nh; });
+    const good = r.v === 'ok';
+    const fix = r.v === 'moved' ? `<button type="button" class="btn pri" id="docmove">${esc(t('amp_doc_move'))}</button>`
+      : r.v === 'plug' ? `<button type="button" class="btn pri" id="docplug">${esc(t('amp_doc_plug_on'))}</button>`
+      : ['dns', 'refused', 'silent', 'silent_noid', 'othernet'].includes(r.v) ? `<button type="button" class="btn" id="docaddr">${esc(t('amp_addr_btn'))}</button>` : '';
+    dlg.querySelector('.amp-docd').innerHTML = `<div class="note${good ? '' : ' warn-note'} amp-doc-v" data-v="${esc(r.v)}">${esc(ampDocVerdict(r))}</div>
+      <ul class="amp-doc">${r.steps.map(ampDocStep).join('')}</ul>
+      <div class="amp-acts">${fix}<button type="button" class="btn" id="docagain">${esc(t('amp_doc_again'))}</button>${good ? '' : `<button type="button" class="btn ghost" id="docrep">${esc(t('amp_doc_send'))}</button>`}</div>`;
+    const q = id => dlg.querySelector('#' + id);
+    q('docagain').onclick = run;
+    if (q('docmove')) q('docmove').onclick = async () => {
+      const b = q('docmove'); b.disabled = true; b.innerHTML = spin(t('amp_doc_move'));
+      try { const x = await api('amp_doctor_fix', { printer: pid, fix: 'move' }); toast(t(x.online ? 'amp_doc_moved_on' : 'amp_doc_moved', { h: x.host })); }
+      catch (e) { toast(t('err_generic')); }
+      try { await loadPrinters(false); } catch (e) {}
+      dlg.close(); if (view.querySelector('.pcard')) drawPrinters();
+    };
+    if (q('docplug')) q('docplug').onclick = async () => {
+      const b = q('docplug'); b.disabled = true; b.innerHTML = spin(t('amp_doc_plug_on'));
+      try { await api('printer_cmd', { printer: pid, cmd: 'power', id: 'plug', on: true }); toast(t('amp_doc_plug_done')); } catch (e) { toast(t('err_generic')); }
+      dlg.close();
+    };
+    if (q('docaddr')) q('docaddr').onclick = () => { dlg.close(); if (window.ampAddrDialog) ampAddrDialog({ pid, name: pr.name || '' }); };
+    if (q('docrep')) q('docrep').onclick = () => { dlg.close(); ampReport(pid, t('amp_doc_rep', { v: [r.h, r.nh, r.a].reduce((x, y) => y ? x.split(y).join('…') : x, ampDocVerdict(r)) }), true); };   // ohne Adressen
+  };
+  await run();
+}
+document.addEventListener('click', e => {
+  const m = e.target.closest && e.target.closest('[data-ampdoc]');
+  if (!m) return;
+  e.preventDefault(); e.stopPropagation();
+  const d = m.closest('details'); if (d) d.open = false;
+  ampDocDlg(m.dataset.ampdoc);
+}, true);
+
+// ── Druck per Link teilen (14.12.2026, Pro „share“, nur Agent, agent/src/share.js) ───────────────────────────────────────────
+// Link allmyprinters.com/s/#… (Schlüssel hinter dem #, Ende-zu-Ende über den Weiterleiter); Betrachter sehen nur Stand + Kamerabild.
+async function ampShareDlg(pid) {
+  if (!await ampFeat('share')) { ampProHint('share'); return; }
+  const pr = ((AMP.db && AMP.db.printers) || []).find(x => x.id === pid) || {};
+  let fresh = '';   // eben erstellter Link (oben hervorgehoben)
+  const untilTxt = x => x.until ? t('amp_sh_until', { t: new Date(x.until).toLocaleString(LANG, { dateStyle: 'short', timeStyle: 'short' }) }) : t('amp_sh_until_print');
+  const copy = async (url, inp) => { try { await navigator.clipboard.writeText(url); toast(t('amp_rm_copied')); } catch (e) { if (inp) { inp.focus(); inp.select(); try { document.execCommand('copy'); toast(t('amp_rm_copied')); } catch (e2) {} } } };
+  const draw = async () => {
+    let r;
+    try { r = await AMP.remote('share_list', { printer: pid }); }
+    catch (e) { dlg.querySelector('.amp-shd').innerHTML = `<div class="note warn-note">${esc(t('amp_sh_e_err'))}</div>`; return; }
+    if (!dlg.open) return;
+    const live = (r.shares || []).filter(x => x.alive), box = dlg.querySelector('.amp-shd');
+    const top = fresh && live.find(x => x.id === fresh);
+    box.innerHTML = `<p class="hint">${esc(t('amp_sh_p'))}</p>
+      ${r.locked ? `<div class="note warn-note">${esc(t('amp_sh_e_locked'))}</div>` : `
+      ${top ? `<div class="amp-sh-new"><b>${esc(t('amp_sh_made'))}</b><div class="amp-sh-link"><input type="text" readonly value="${esc(top.link)}" id="shnew" aria-label="Link"></div>
+        <div class="amp-acts"><button type="button" class="btn pri" data-shcopy="${esc(top.id)}">${esc(t('amp_sh_copy'))}</button>${navigator.share ? `<button type="button" class="btn" data-shshare="${esc(top.id)}">${esc(t('amp_sh_share'))}</button>` : ''}</div></div>` : `
+      <fieldset class="amp-sh-how"><legend>${esc(t('amp_sh_how'))}</legend>
+        <div class="amp-sh-modes" role="radiogroup">${[['print', 'amp_sh_m_print'], ['1h', 'amp_sh_m_1h'], ['24h', 'amp_sh_m_24h'], ['7d', 'amp_sh_m_7d']].map(([m, k]) => {
+          const off = m === 'print' && !r.printing, on = r.printing ? m === 'print' : m === '24h';
+          return `<label class="chip${on ? ' on' : ''}${off ? ' dis' : ''}"><input type="radio" name="shmode" value="${m}"${on ? ' checked' : ''}${off ? ' disabled' : ''}>${esc(t(k))}</label>`; }).join('')}</div>
+        ${r.printing ? '' : `<p class="hint">${esc(t('amp_sh_m_print_no'))}</p>`}
+        ${r.cam ? `<label class="amp-sh-cam"><input type="checkbox" id="shcam" checked> ${esc(t('amp_sh_cam'))}</label>` : ''}
+        <label class="fld amp-sh-tl"><span>${esc(t('amp_sh_title_l'))}</span><input class="in" id="shtitle" maxlength="80" autocomplete="off" placeholder="${esc(t('amp_sh_title_ph'))}"></label>
+        <p class="hint">${esc(t('amp_sh_title_p'))}</p>
+      </fieldset>
+      <div class="amp-acts"><button type="button" class="btn pri" id="shmake">${esc(t('amp_sh_make'))}</button></div>`}
+      ${live.length ? `<h3 class="amp-sh-h">${esc(t('amp_sh_active'))}</h3><ul class="amp-sh-list">${live.map(x => `<li data-sh="${esc(x.id)}">
+        <div>${x.title ? `<b class="amp-sh-tt">${esc(x.title)}</b>` : ''}<b>${esc(untilTxt(x))}</b><small>${esc([x.views ? t('amp_sh_views', { n: x.views }) : '', x.now ? t('amp_sh_now', { n: x.now }) : ''].filter(Boolean).join(' · '))}</small></div>
+        <span class="amp-sh-act"><button type="button" class="btn sm" data-shcopy="${esc(x.id)}">${esc(t('amp_sh_copy'))}</button><button type="button" class="btn sm ghost" data-shtitle="${esc(x.id)}">${esc(t('amp_sh_title_edit'))}</button><button type="button" class="btn sm ghost bad" data-shend="${esc(x.id)}">${esc(t('amp_sh_end'))}</button></span></li>`).join('')}</ul>` : ''}
+      <p class="hint small">${esc(t('amp_sh_hint'))} <a href="#settings/agent" class="amp-sh-alllnk">${esc(t('amp_sh_all_link'))}</a></p>`}`;
+    const byId = id => live.find(x => x.id === id);
+    box.querySelectorAll('.amp-sh-modes input').forEach(i => i.onchange = () => box.querySelectorAll('.amp-sh-modes .chip').forEach(c => c.classList.toggle('on', c.querySelector('input').checked)));
+    box.querySelectorAll('[data-shcopy]').forEach(b => b.onclick = () => { const x = byId(b.dataset.shcopy); if (x) copy(x.link, b.dataset.shcopy === fresh ? box.querySelector('#shnew') : null); });
+    box.querySelectorAll('[data-shshare]').forEach(b => b.onclick = () => { const x = byId(b.dataset.shshare); if (x) navigator.share({ title: t('amp_sh_share_t', { n: pr.name || '' }), url: x.link }).catch(() => {}); });
+    box.querySelectorAll('[data-shend]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { await AMP.remote('share_end', { id: b.dataset.shend }); toast(t('amp_sh_ended')); if (b.dataset.shend === fresh) fresh = ''; } catch (e) { toast(t('amp_sh_e_err')); }
+      draw();
+    });
+    box.querySelectorAll('[data-shtitle]').forEach(b => b.onclick = async () => { if (await ampShareTitle(byId(b.dataset.shtitle))) draw(); });
+    const al = box.querySelector('.amp-sh-alllnk'); if (al) al.onclick = () => dlg.close();
+    const mk = box.querySelector('#shmake');
+    if (mk) mk.onclick = async () => {
+      const m = (box.querySelector('.amp-sh-modes input:checked') || {}).value || '24h', cam = box.querySelector('#shcam');
+      mk.disabled = true; mk.innerHTML = spin(t('amp_sh_make'));
+      try {
+        const tt = box.querySelector('#shtitle');
+        const x = await AMP.remote('share_create', { printer: pid, mode: m, cam: cam ? cam.checked : false, title: tt ? tt.value.trim() : '' });
+        fresh = x.id;
+        if (x.link) copy(x.link);
+      } catch (e) {
+        if (e && e.message === 'plan') { dlg.close(); ampProHint('share'); return; }
+        toast(t(/too_many/.test(e && e.message) ? 'amp_sh_e_too_many' : /not_printing/.test(e && e.message) ? 'amp_sh_m_print_no' : /remote_locked/.test(e && e.message) ? 'amp_sh_e_locked' : 'amp_sh_e_err'));
+      }
+      draw();
+    };
+  };
+  dlg.innerHTML = `<div class="dlg-h"><b>${esc(t('amp_sh_h', { n: pr.name || '' }))}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b amp-shd"><p class="hint">${spin('')}</p></div>`;
+  dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close());
+  if (!dlg.open) dlg.showModal();
+  await draw();
+}
+/** Titel für Zuschauer ändern (0.28.0, Community #91): leer = Dateiname. true = gespeichert */
+async function ampShareTitle(x) {
+  if (!x) return false;
+  const v = prompt(t('amp_sh_title_q'), x.title || '');
+  if (v === null) return false;
+  try { await AMP.remote('share_set', { id: x.id, title: v.trim() }); toast(t('amp_saved')); return true; }
+  catch (e) { if (e && e.message === 'plan') ampProHint('share'); else toast(t('amp_sh_e_err')); return false; }
+}
+/** Einstellungen → Agent: alle aktiven Links über alle Drucker (0.28.0, Community #91 Chad) */
+async function ampShareAllDraw() {
+  const box = $('#sshare'); if (!box) return;
+  const head = `<h2>${esc(t('amp_sh_all_h'))}</h2><p class="hint">${esc(t('amp_sh_all_p'))}</p>`;
+  let r;
+  try { r = await AMP.remote('share_list', {}); } catch (e) { box.hidden = true; return; }   // älterer Agent
+  if (!document.getElementById('sshare')) return;
+  if (!(await ampFeat('share'))) { box.innerHTML = head + ampProNote('share'); return; }
+  const live = (r.shares || []).filter(x => x.alive).sort((a, b) => (b.made || 0) - (a.made || 0));
+  const untilTxt = x => x.until ? t('amp_sh_until', { t: new Date(x.until).toLocaleString(LANG, { dateStyle: 'short', timeStyle: 'short' }) }) : t('amp_sh_until_print');
+  box.innerHTML = head + (live.length ? `<ul class="amp-sh-list amp-sh-all">${live.map(x => `<li data-sh="${esc(x.id)}">
+      <div><b>${esc(x.title || x.name || '?')}</b><small>${esc([x.title ? x.name : '', untilTxt(x), x.views ? t('amp_sh_views', { n: x.views }) : '', x.now ? t('amp_sh_now', { n: x.now }) : ''].filter(Boolean).join(' · '))}</small></div>
+      <span class="amp-sh-act"><button type="button" class="btn sm" data-shcopy="${esc(x.id)}">${esc(t('amp_sh_copy'))}</button><button type="button" class="btn sm ghost" data-shtitle="${esc(x.id)}">${esc(t('amp_sh_title_edit'))}</button><button type="button" class="btn sm ghost bad" data-shend="${esc(x.id)}">${esc(t('amp_sh_end'))}</button></span></li>`).join('')}</ul>`
+    : `<p class="hint">${esc(t('amp_sh_all_none', { m: t('amp_sh_menu') }))}</p>`);
+  const byId = id => live.find(x => x.id === id);
+  box.querySelectorAll('[data-shcopy]').forEach(b => b.onclick = async () => { const x = byId(b.dataset.shcopy); if (!x || !x.link) return; try { await navigator.clipboard.writeText(x.link); toast(t('amp_rm_copied')); } catch (e) { prompt('', x.link); } });
+  box.querySelectorAll('[data-shtitle]').forEach(b => b.onclick = async () => { if (await ampShareTitle(byId(b.dataset.shtitle))) ampShareAllDraw(); });
+  box.querySelectorAll('[data-shend]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await AMP.remote('share_end', { id: b.dataset.shend }); toast(t('amp_sh_ended')); } catch (e) { toast(t('amp_sh_e_err')); }
+    ampShareAllDraw();
+  });
+}
+document.addEventListener('click', e => {
+  const m = e.target.closest && e.target.closest('[data-ampshare]');
+  if (!m) return;
+  e.preventDefault(); e.stopPropagation();
+  const d = m.closest('details'); if (d) d.open = false;
+  ampShareDlg(m.dataset.ampshare);
+}, true);
+
 // Senden an einen ausgeschalteten Drucker: backend.js mrWake schaltet ein und wartet auf Klipper (bis zu 90 s)
 document.addEventListener('amp-pwr', e => {
   const d = e.detail || {};
   if (d.phase === 'on') toast(t('amp_pwr_toast_on', { p: d.name || '' }));
+  if (d.phase === 'auto_off') toast(t('amp_plug_auto_off', { p: d.name || '' }));   // Steckdose nach dem Druck (14.12.2026)
   const tx = document.getElementById('pptxt');
   if (tx && d.phase === 'wait') tx.textContent = t('amp_pwr_wait');
   if (tx && d.phase === 'ready') tx.textContent = t('amp_starting');
@@ -8584,11 +9064,11 @@ function ampRepLink(html, pid) {
   const d = document.createElement('div'); d.innerHTML = String(html || '');
   return ` <button type="button" class="linkbtn amp-replink" data-report="${esc(pid || '')}" data-rep="${esc(d.textContent.trim().slice(0, 300))}">${esc(t('amp_rep_btn'))}</button>`;
 }
-async function ampReport(pid, pre) {
+async function ampReport(pid, pre, raw) {   // raw: pre ist schon der fertige Anfang (Verbindungs-Doktor, 14.12.2026)
   const list = (AMP.db && AMP.db.printers) || [];
   dlg.innerHTML = `<form method="dialog" id="frep" class="amp-rep"><div class="dlg-h"><b>${esc(t('amp_rep_h'))}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
     <div class="dlg-b">
-      <label class="fld"><span>${esc(t('amp_rep_what'))}</span><textarea class="in" name="text" rows="4" maxlength="4000" required placeholder="${esc(t('amp_rep_ph'))}">${pre ? esc(t('amp_rep_pre', { e: pre }) + '\n\n') : ''}</textarea></label>
+      <label class="fld"><span>${esc(t('amp_rep_what'))}</span><textarea class="in" name="text" rows="4" maxlength="4000" required placeholder="${esc(t('amp_rep_ph'))}">${pre ? esc((raw ? pre : t('amp_rep_pre', { e: pre })) + (raw ? '\n' : '\n\n')) : ''}</textarea></label>
       <label class="fld"><span>${esc(t('amp_rep_printer'))}</span><select class="in" name="printer">
         ${list.length > 1 ? `<option value="">${esc(t('amp_rep_all'))}</option>` : ''}${list.map(p => `<option value="${esc(p.id)}"${p.id === pid ? ' selected' : ''}>${esc(p.name + (p.model && p.model !== p.name ? ' · ' + p.model : ''))}</option>`).join('')}
         <option value="-"${!list.length ? ' selected' : ''}>${esc(t('amp_rep_none'))}</option></select></label>
@@ -9517,7 +9997,7 @@ async function ampLibPrint(f, o = {}) {
     if (f.plate) {   // gespeicherte Platte: alle vorhandenen Teile laden, Anzahl und Fach wie gespeichert
       if (!(await ampPlateAllowed())) { back(); return false; }
       const laid = f.parts.some(p => p.ok && Array.isArray(p.inst) && p.inst.length) && await ampFeat('editor');
-      const items = await ampPlateFetch(f.parts.filter(p => p.ok).map(p => ({ id: p.id, name: p.name, n: p.n, slot: p.slot, inst: laid ? p.inst : null, sup: laid ? p.sup || '' : '' })), (i, n) => setL(t('amp_plate_loading', { i, n })));
+      const items = await ampPlateFetch(f.parts.filter(p => p.ok).map(p => ({ id: p.id, name: p.name, n: p.n, slot: p.slot, inst: laid ? p.inst : null, sup: laid ? p.sup || '' : '', zc: laid ? p.zc || null : null, ps: laid ? p.ps || null : null, brim: laid ? p.brim || null : null })), (i, n) => setL(t('amp_plate_loading', { i, n })));
       if (laid) { setL(t('amp_ed_building')); await ampEdPrintPlate(f, items, printer); return true; }   // Anordnung aus dem Editor (19.11.2026)
       ampPlateGo(items, f, printer, ampHandSlot(f.last));
       return true;
@@ -10043,6 +10523,7 @@ function libOpen(f) {
       <datalist id="lbtl">${lbAllTags(lb.d.files).map(x => `<option value="${esc(x)}">`).join('')}</datalist>
       ${f.want || f.plate || f.parent ? '' : '<section class="amp-lbsec amp-lbfiles" id="amplbfiles"></section>'}
       ${f.want ? `<p class="hint">${esc(t('amp_want_since', { d: date(f.created) }))}</p>` : f.plate ? `<p class="hint">${esc([t('amp_plate_parts', { n: f.parts.length }), t('lib_added', { d: date(f.created) }), f.printed ? t('lib_printed_at', { d: date(f.printed) }) : ''].filter(Boolean).join(' · '))}</p>` : `<p class="hint">${esc([f.orig, fsize(f.size), t('lib_added', { d: date(f.created) }), f.printed ? t('lib_printed_at', { d: date(f.printed) }) : '', ampLibWhereTxt(f)].filter(Boolean).join(' · '))}</p>${ampRemoteLine(f)}`}
+      ${f.want || f.plate || !(window.AMP && AMP.agent) ? '' : '<section class="amp-lbsec amp-lbcat" id="amplbcat" hidden></section>'}
       ${f.want ? '' : `<section class="amp-lbsec"><h3>${esc(t('amp_lib_photo'))}</h3><div class="amp-lbphoto">${ph ? `<span class="amp-lbph">${ph}</span>` : ''}<div>
         <p class="hint">${esc(t(f.photo ? 'amp_lib_photo_on' : 'amp_lib_photo_hint'))}</p>
         <label class="btn sm"><input type="file" id="amplbph" accept="image/*" hidden>${esc(t(f.photo ? 'amp_lib_photo_change' : 'amp_lib_photo_add'))}</label>
@@ -10141,6 +10622,7 @@ function libOpen(f) {
     try { const r = await api('amp_lib_photo', { id: f.id, remove: true }); Object.assign(f, r.file); if (lb.save) await lb.save(); libOpen(f); if (view.querySelector('.lbtop')) drawLib(); } catch (e) { fail(e); }
   };
   if (!f.want) ampLibBook(f);
+  if (!f.want && !f.plate && typeof ampLibCat === 'function') ampLibCat(f).catch(() => {});
   // Drucken: STL/3MF → Druckansicht (Slicen); G-Code → direkt senden (viewGcode), beides zählt ins Druckbuch
   // Drucken: gemeinsamer Ablauf (ampLibPrint) — Platte, G-Code direkt, sonst Druckansicht mit dem letzten Drucker vorgewählt.
   // NAS-Fehler fest im Dialog über den Knöpfen (ein Toast wäre für den Text zu kurz)
@@ -10155,7 +10637,7 @@ function libOpen(f) {
   // Platte bearbeiten (19.11.2026): Modell bzw. Platte mit ihren Teilen (und gespeicherter Anordnung) im Editor öffnen
   if ($('#amplbedit')) $('#amplbedit').onclick = async () => {
     const b = $('#amplbedit'), sp = b.querySelector('span'), b0 = sp.textContent; b.disabled = true;
-    const list = f.plate ? f.parts.filter(p => p.ok).map(p => ({ id: p.id, name: p.name, n: p.n, slot: p.slot, inst: p.inst || null, sup: p.sup || '' })) : [{ id: f.id, name: f.name, n: 1, slot: '', ext: f.ext, plate3: lb.ampPlate || 1 }];
+    const list = f.plate ? f.parts.filter(p => p.ok).map(p => ({ id: p.id, name: p.name, n: p.n, slot: p.slot, inst: p.inst || null, sup: p.sup || '', zc: p.zc || null, ps: p.ps || null, brim: p.brim || null })) : [{ id: f.id, name: f.name, n: 1, slot: '', ext: f.ext, plate3: lb.ampPlate || 1 }];
     const ok = await ampEdFromLib(list, f.plate ? f : null, { printer: f.last && f.last.pid ? 'moonraker:' + f.last.pid : null, prog: (i, n) => { sp.textContent = t('amp_plate_loading', { i, n }); } });
     if (!ok) { b.disabled = false; sp.textContent = b0; }
   };
@@ -10297,9 +10779,49 @@ function msLibSheet() {
   const row = (attrs, ico, label, n) => `<button type="button" class="amp-mslrow" ${attrs}>${ico}<span>${esc(label)}</span><b>${n || 0}</b></button>`;
   openSheet(`<div class="sheet-h"><b>${esc(t('amp_mslib_h'))}</b><button type="button" class="x-btn" id="mslx" aria-label="${esc(t('close'))}">×</button></div>
     <div class="sheet-b amp-mslibs">${row('data-lib="*"', I_LIB, t('tab_library'), L.total)}${L.want ? row('data-lib="*" data-libw="1"', I_MARK(true), t('amp_want_filter'), L.want) : ''}
-      ${tops.length ? `<h3>${esc(t('amp_ms_colls'))}</h3>` + tops.map(f => row(`data-lib="${esc(f.path)}"`, I_FOLDER2, f.path, f.n)).join('') : ''}</div>`);
+      ${tops.length ? `<h3>${esc(t('amp_ms_colls'))}</h3>` + tops.map(f => row(`data-lib="${esc(f.path)}"`, I_FOLDER2, f.path, f.n)).join('') : ''}
+      ${S3DI_ON() ? `<button type="button" class="amp-mslrow amp-s3dib" data-s3di="1">${I_IMPORT}<span>${esc(t('amp_s3di_btn'))}</span></button>` : ''}</div>`);
   $('#mslx').onclick = () => closeSheet();
   sheet.querySelectorAll('[data-lib]').forEach(b => b.onclick = () => msToLib(b.dataset.lib, !!b.dataset.libw));
+  const si = sheet.querySelector('[data-s3di]'); if (si) si.onclick = () => msImport();
+}
+// ── Sammlungen von 3DSEARCH übernehmen (11.12.2026, Community #86, User: „dann mach mit datei“): einmalig per Datei, nur im Agenten
+// (neue Funktionen nur noch dort, 10.12.). Die Datei holt der Nutzer im eigenen Browser auf 3dsearch.net (angemeldet, auch Google);
+// AllMyPrinters meldet sich nie bei 3DSEARCH an. Übernehmen macht backend.js amp_s3d_import.
+const S3DI_ON = () => !!(AMP.agent && AMP.remote);
+const S3D_EXPORT = 'https://3dsearch.net/collections_export.php';
+const I_IMPORT = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>';
+function msImport() {
+  closeSheet();
+  dlg.innerHTML = `<div class="dlg-h"><b>${esc(t('amp_s3di_h'))}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b amp-s3di"><p>${esc(t('amp_s3di_p1'))}</p>
+      <p><a class="btn" id="s3didl" href="${S3D_EXPORT}" target="_blank" rel="noopener">${I_IMPORT} ${esc(t('amp_s3di_dl'))}</a></p>
+      <p>${esc(t('amp_s3di_p2'))}</p>
+      <p><label class="btn pri"><input type="file" id="s3dif" accept=".json,application/json" hidden>${esc(t('amp_s3di_pick'))}</label></p>
+      <div id="s3dio" role="status" aria-live="polite"></div>
+      <p class="hint">${esc(t('amp_s3di_once'))}</p></div>`;
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector('[data-x]').onclick = () => dlg.close();
+  $('#s3dif').onchange = async e => {
+    const f = e.target.files && e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    const o = $('#s3dio');
+    o.innerHTML = `<div class="loading">${esc(t('amp_s3di_busy'))}</div>`;
+    let data = null; try { data = JSON.parse(await f.text()); } catch (x) {}
+    let r;
+    if (!data || data.format !== '3dsearch-collections') r = { error: 'bad_file' };
+    else { try { r = await api('amp_s3d_import', { data }); } catch (x) { r = { error: x.message || 'error' }; } }
+    if (!dlg.open || !document.getElementById('s3dio')) return;
+    if (!r || r.error) { o.innerHTML = `<p class="note warn-note">${esc(t(r && r.error === 'bad_file' ? 'amp_s3di_bad' : 'err_generic'))}</p>`; return; }
+    const row = (k, n) => `<div class="amp-s3dir"><span>${esc(t(k))}</span><b>${n}</b></div>`;
+    o.innerHTML = r.total
+      ? `<div class="amp-s3dis">${row('amp_s3di_r_added', r.added)}${r.added ? row('amp_s3di_r_cols', r.cols) : ''}${r.had ? row('amp_s3di_r_had', r.had) : ''}${r.dup ? row('amp_s3di_r_dup', r.dup) : ''}</div>`
+        + (r.added ? `<p><button type="button" class="btn pri" id="s3digo">${esc(t('amp_s3di_go'))}</button></p>` : '')
+      : `<p class="empty">${esc(t('amp_s3di_empty'))}</p>`;
+    const go = document.getElementById('s3digo'); if (go) go.onclick = () => msToLib('*', true);
+    await msLibLoad();
+    msDrawSide(); if (document.getElementById('msbtns')) msDrawBar();
+  };
 }
 /** Suche laden. Gehört die Antwort zu einer älteren Suche (gen), wird sie verworfen. */
 async function msLoad(more) {
@@ -10444,7 +10966,8 @@ function msDrawSide() {
     + sec('area', I_AREAS, t('amp_ms_areas'), '', ['', ...MS_GROUPS].map(k => opt(`data-sbg="${k}"`, msF.group === k, k ? t('amp_g_' + k) : t('amp_mf_area_all'), k ? MS_GICON[k] : I_AREAS)).join(''))
     + sec('lib', I_LIB, t('amp_mslib_h'), '', `<button type="button" class="amp-sbrow" data-lib="*">${I_LIB}<span>${esc(t('tab_library'))}</span><b>${L.total || 0}</b></button>`
       + (L.want ? `<button type="button" class="amp-sbrow" data-lib="*" data-libw="1">${I_MARK(true)}<span>${esc(t('amp_want_filter'))}</span><b>${L.want}</b></button>` : '')
-      + tops.map(f => `<button type="button" class="amp-sbrow" data-lib="${esc(f.path)}">${I_FOLDER2}<span>${esc(f.path)}</span><b>${f.n}</b></button>`).join(''));
+      + tops.map(f => `<button type="button" class="amp-sbrow" data-lib="${esc(f.path)}">${I_FOLDER2}<span>${esc(f.path)}</span><b>${f.n}</b></button>`).join('')
+      + (S3DI_ON() ? `<button type="button" class="amp-sbrow amp-s3dib" data-s3di="1">${I_IMPORT}<span>${esc(t('amp_s3di_btn'))}</span></button>` : ''));
 }
 function msDrawBar() {
   const nf = msFN(msF), L = ms.lib, n = L ? L.total || 0 : 0;
@@ -10551,6 +11074,7 @@ function msBind() {
     if (b.dataset.sbprice !== undefined) return msApply(() => { msF.price = b.dataset.sbprice; });
     if (b.dataset.sbg !== undefined) return msApply(() => { msF.group = b.dataset.sbg; });
     if (b.dataset.lib) return msToLib(b.dataset.lib, !!b.dataset.libw);
+    if (b.dataset.s3di) return msImport();
   });
   $('#msbody').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -11364,6 +11888,11 @@ function ampPrMenu(card, pid) {
     const u = document.createElement('button'); u.type = 'button'; u.dataset.ampunl = pid; u.textContent = t('amp_unl_menu');
     const rm = l.querySelector('.bad'); if (rm) rm.before(u); else l.append(u);
   }
+  // Display des Snapmaker U1 (paxx12 Remote Screen, 12.12.2026) — nur im Agenten, nur wenn /screen/snapshot antwortet (backend scrProbe)
+  if (AMP.agent && pr && pr.scr) {
+    const sc = document.createElement('button'); sc.type = 'button'; sc.dataset.ampscr = pid; sc.textContent = t('amp_scr_menu');
+    const rm = l.querySelector('.bad'); if (rm) rm.before(sc); else l.append(sc);
+  }
   // Makros und Schalter (Klipper, 29.11.2026, #66) — vor „Entfernen“
   if (pr && pr.mac && pr.mac.can) {
     const q = document.createElement('button'); q.type = 'button'; q.dataset.ampmacdlg = pid; q.textContent = t('amp_mac_menu');
@@ -11374,8 +11903,23 @@ function ampPrMenu(card, pid) {
     const c = document.createElement('button'); c.type = 'button'; c.dataset.ampxcam = pid; c.textContent = t('amp_xc_menu');
     const rm = l.querySelector('.bad'); if (rm) rm.before(c); else l.append(c);
   }
+  // Druck per Link teilen (14.12.2026, Pro „share“) — nur im Agenten (Steuerleitung zum Weiterleiter)
+  if (AMP.agent && AMP.remote && pr) {
+    const sh = document.createElement('button'); sh.type = 'button'; sh.dataset.ampshare = pid; sh.textContent = t('amp_sh_menu');
+    const rm = l.querySelector('.bad'); if (rm) rm.before(sh); else l.append(sh);
+  }
+  // Verbindungs-Doktor (14.12.2026) — nur im Agenten, eigene Drucker mit Adresse
+  if (AMP.agent && pr && !pr.ro && pr.host) {
+    const dc = document.createElement('button'); dc.type = 'button'; dc.dataset.ampdoc = pid; dc.textContent = t('amp_doc_menu');
+    const rm = l.querySelector('.bad'); if (rm) rm.before(dc); else l.append(dc);
+  }
+  // Steckdose (Pro „plug“, 14.12.2026) — nur im Agenten, nicht bei Druckern aus einem Hersteller-Konto und nicht, wenn Moonraker den Strom schaltet
+  if (AMP.agent && pr && !pr.ro && !(pr.pwr && (pr.pwr.devs || []).length && !pr.pwr.plug)) {
+    const w = document.createElement('button'); w.type = 'button'; w.dataset.ampplug = pid; w.textContent = t('amp_plug_menu');
+    const rm = l.querySelector('.bad'); if (rm) rm.before(w); else l.append(w);
+  }
   // Stromschalter (Moonraker [power …], 27.11.2026, #64) — vor „Entfernen“
-  if (pr && pr.pwr && (pr.pwr.devs || []).length) {
+  if (pr && pr.pwr && (pr.pwr.devs || []).length && !pr.pwr.plug) {
     const w = document.createElement('button'); w.type = 'button'; w.dataset.amppwrdlg = pid; w.textContent = t('amp_pwr_menu');
     const rm = l.querySelector('.bad'); if (rm) rm.before(w); else l.append(w);
   }
@@ -11650,9 +12194,10 @@ async function ampPfDlg(pid) {
     // Snapmaker U1 (29.11.2026): erster Tipp zeigt den Kopf je Werkzeug (wie zuletzt vorbelegt), zweiter startet
     if (f.tools && f.tools.length && pr.smap && !b.dataset.map) {
       const sl = (pr.slots || []).filter(s => !s.single), mat = s => { const x = s.spool_id ? st.spools.find(q => q.id === s.spool_id) : null; return (x && x.material) || s.material || ''; };
+      const col = s => { const x = s.spool_id ? st.spools.find(q => q.id === s.spool_id) : null; return (x && x.color) || s.color || ''; };
       msg.hidden = false; b.dataset.map = '1';
       msg.innerHTML = f.tools.map(i => { const l = ampLastSlot(f.last || [], i, f.tools.length), s0 = l && sl.find(s => s.index === l.s), d = s0 && mat(s0) && ampSameMat(l.m, mat(s0)) ? s0.index : i;
-        return `<label class="fld amp-pf-map"><span>${esc(f.tools.length > 1 ? t('amp_tool', { n: i + 1 }) : t('amp_gc_slot'))}</span><select class="in" data-pft="${i}">${sl.map(s => `<option value="${s.index}"${s.index === d ? ' selected' : ''}>${esc(slotName(s) + ' · ' + (mat(s) || t('slot_empty')))}</option>`).join('')}</select></label>`; }).join('');
+        return `<label class="fld amp-pf-map"><span>${esc(f.tools.length > 1 ? t('amp_tool', { n: i + 1 }) : t('amp_gc_slot'))}</span><select class="in" data-pft="${i}">${sl.map(s => `<option value="${s.index}"${s.index === d ? ' selected' : ''}>${esc((AMP.agent ? ampDot(col(s)) : '') + slotName(s) + ' · ' + (mat(s) || t('slot_empty')))}</option>`).join('')}</select></label>`; }).join('');
       return;
     }
     const ms = [...msg.querySelectorAll('[data-pft]')]; if (ms.length) f.map = Object.fromEntries(ms.map(x => [x.dataset.pft, +x.value]));
@@ -11817,6 +12362,61 @@ document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-ampunl]'); if (!b) return;
   const d = b.closest('details'); if (d) d.open = false;
   ampUnlDlg(b.dataset.ampunl);
+});
+// ── Display des Snapmaker U1 (12.12.2026, paxx12 Remote Screen, kostenlos, nur Agent). backend amp_screen: ohne x/y = PNG des Bildschirms,
+// mit x/y = dort tippen (Bildpunkte des Displays, aus der Klickstelle auf die echte Bildgröße umgerechnet). Neues Bild erst, wenn das letzte da
+// ist, höchstens ~3×/s (paxx12 zeigt ~2 Hz); nach einem Tipp sofort nachladen. Offen nur, solange der Dialog offen ist.
+async function ampScrDlg(pid) {
+  const pr = ((pv.data && pv.data.connections) || []).flatMap(c => c.printers || []).find(x => String(x.id) === String(pid)) || {};
+  dlg.innerHTML = `<form method="dialog" class="amp-pf amp-scr"><div class="dlg-h"><b>${esc(t('amp_scr_h'))}${pr.name ? `<small class="amp-pf-sub">${esc(pr.name)}</small>` : ''}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b"><p class="hint">${esc(t('amp_scr_hint'))}</p><div class="amp-scr-w" id="ampscrw">${spin(t('amp_scr_load'))}</div><p class="hint" id="ampscrm"></p></div></form>`;
+  const form = dlg.querySelector('.amp-scr'), w = document.getElementById('ampscrw'), m = document.getElementById('ampscrm');
+  let tm = 0, img = null, prev = null, again = false, busy = false;
+  const stop = () => { clearTimeout(tm); tm = 0; if (prev) { URL.revokeObjectURL(prev); prev = null; } };
+  dlg.querySelector('[data-x]').onclick = () => { stop(); dlg.close(); };
+  dlg.addEventListener('close', stop, { once: true });
+  if (!dlg.open) dlg.showModal();
+  const errTxt = er => { const c = (er && er.message) || ''; return c === 'screen_off' ? t('amp_scr_off') : c === 'offline' ? t('amp_dpf_offline') : t('amp_scr_err', { e: c || '?' }); };
+  const poll = async () => {
+    tm = 0;
+    if (!dlg.open || !form.isConnected) return;
+    busy = true; const t0 = Date.now();
+    try {
+      const r = await api('amp_screen', { printer: pid });
+      const bin = atob(r.png || ''), u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const u = URL.createObjectURL(new Blob([u8], { type: 'image/png' }));
+      if (!img) { img = new Image(); img.className = 'amp-scr-img'; img.alt = t('amp_scr_alt', { n: pr.name || '' }); img.draggable = false; w.innerHTML = ''; w.classList.add('on'); w.append(img); img.onclick = tap; }
+      await new Promise(z => { img.onload = z; img.onerror = z; img.src = u; });
+      if (prev) URL.revokeObjectURL(prev);
+      prev = u; m.textContent = ''; m.classList.remove('bad');
+    } catch (er) {
+      if (!img) { w.innerHTML = `<p class="hint bad">${esc(errTxt(er))}</p>`; }
+      else { m.textContent = errTxt(er); m.classList.add('bad'); }
+      if ((er && er.message) === 'screen_off') { busy = false; return; }
+    }
+    busy = false;
+    if (!dlg.open || !form.isConnected) return;
+    const wait = again ? 0 : Math.max(0, 350 - (Date.now() - t0)); again = false;
+    tm = setTimeout(poll, img ? wait : 3000);
+  };
+  async function tap(e) {
+    if (!img || !img.naturalWidth) return;
+    const rc = img.getBoundingClientRect();
+    const x = Math.round((e.clientX - rc.left) / rc.width * img.naturalWidth), y = Math.round((e.clientY - rc.top) / rc.height * img.naturalHeight);
+    const dot = document.createElement('span'); dot.className = 'amp-scr-dot'; dot.style.left = (e.clientX - rc.left) + 'px'; dot.style.top = (e.clientY - rc.top) + 'px';
+    w.append(dot); setTimeout(() => dot.remove(), 450);
+    try { await api('amp_screen', { printer: pid, x, y }); m.textContent = ''; m.classList.remove('bad'); }
+    catch (er) { m.textContent = errTxt(er); m.classList.add('bad'); }
+    // gleich nachsehen, was der Drucker daraus gemacht hat
+    if (!busy) { clearTimeout(tm); tm = setTimeout(poll, 150); } else again = true;
+  }
+  poll();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-ampscr]'); if (!b) return;
+  const d = b.closest('details'); if (d) d.open = false;
+  ampScrDlg(b.dataset.ampscr);
 });
 // Verlauf einer Spule (30.11.2026, Meldung #42): eigene Einträge (von Hand, nachgewogen) löschen, der Bestand wird zurückgerechnet
 // (backend.js spool_use_del). Waage statt des Gewichts mit Griff — das sah wie ein Papierkorb aus, der nicht reagiert.
@@ -12299,6 +12899,1401 @@ async function loadCat() {
   const m = $('#cmore'); if (m) m.onclick = () => { cat.page++; loadCat(); };
 }
 
+// ══ Zusatzfunktionen (14.12.2026, Agent 0.27.0, Pro): Druckaufträge, Kosten je Druck, Zeitraffer-Studio — ab Werk aus ════════════
+// kurze Drucke: „< 1 min“ statt „00 min“, unter einer Stunde ohne führende Null
+const ampHm = s => { s = +s || 0; return s < 60 ? '< 1 min' : s < 3600 ? Math.round(s / 60) + ' min' : hm(s); };
+// User: „nicht standardmäßig aktivieren … über die Einstellungen aktivieren“ + „bau alles auf einmal in den neuen Agent ein“ (Mockups 1–5).
+// Einschalten: Einstellungen → Zusatzfunktionen (Agent /remote extras_get|extras_set). Menüpunkte erscheinen erst danach (ampXNav).
+const AMP_X = ['orders', 'costs', 'studio'];
+// Adresse je Funktion: #requests (#orders gehört der alten 3DSEARCH-Auftragsverwaltung in app.js), #costs, #studio
+const AMP_X_HASH = { orders: 'requests', costs: 'costs', studio: 'studio' };
+const AMP_X_IC = {
+  orders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>',
+  costs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9.2A3.5 3.5 0 0 0 9 11.5c0 3.2 6 1.8 6 5a3.5 3.5 0 0 1-6 1.3M12 5.5v2M12 18v1.5"/></svg>',
+  studio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/><circle cx="9.5" cy="12" r="2.5"/></svg>',
+};
+let ampXState = null;
+async function ampXGet(force) {
+  if (!(AMP.agent && AMP.remote)) return null;
+  if (!force && ampXState && Date.now() - ampXState.at < 20000) return ampXState.d;
+  try { const d = await AMP.remote('extras_get', {}); ampXState = { d, at: Date.now() }; return d; } catch (e) { return ampXState ? ampXState.d : null; }
+}
+/** Menüpunkte „Aufträge“ (oben, mit Zahl), „Kosten“ + „Zeitraffer“ (unter „Mehr“ bzw. im Mehr-Blatt am Handy) */
+async function ampXNav(force) {
+  const d = await ampXGet(force); if (!d) return;
+  const tabs = document.getElementById('tabs'), more = document.querySelector('.amp-navlist'), sheet = document.querySelector('#fmMoreSheet .fmx-ms-grid');
+  const mk = (k, cls) => { const a = document.createElement('a'); a.href = '#' + AMP_X_HASH[k]; a.dataset.v = AMP_X_HASH[k]; a.dataset.xnav = k; a.className = cls; return a; };
+  for (const k of AMP_X) {
+    const on = !!(d[k] && d[k].on);
+    let top = document.querySelector(`#tabs [data-xnav="${k}"], .amp-navlist [data-xnav="${k}"]`);
+    if (!top && on && tabs) {
+      top = mk(k, 'amp-xnav');
+      if (k === 'orders') tabs.insertBefore(top, tabs.querySelector('.amp-navmore'));
+      else if (more) more.insertBefore(top, more.firstChild);
+    }
+    if (top) { top.hidden = !on; top.innerHTML = `<span>${esc(t('amp_x_nav_' + k))}</span>` + (k === 'orders' && d.orders.n ? ` <b class="amp-xn">${d.orders.n}</b>` : ''); }
+    let sm = sheet && sheet.querySelector(`[data-xnav="${k}"]`);
+    if (!sm && on && sheet) { sm = mk(k, ''); const st = sheet.querySelector('[data-v="stats"]'); sheet.insertBefore(sm, st ? st.nextSibling : sheet.firstChild); }
+    if (sm) { sm.hidden = !on; sm.innerHTML = AMP_X_IC[k].replace('<svg ', '<svg width="22" height="22" ') + `<span>${esc(t('amp_x_nav_' + k))}</span>` + (k === 'orders' && d.orders.n ? `<b class="amp-xn">${d.orders.n}</b>` : ''); }
+  }
+  if (NX.on && document.getElementById('ampSide')) nxBadges();   // Seitenleiste/Tablet-Leiste (0.28.0)
+}
+setTimeout(() => { if (AMP.agent && AMP.remote) ampXNav(true); }, 1800);
+setInterval(() => { if (AMP.agent && AMP.remote && document.visibilityState === 'visible') ampXNav(true); }, 60000);
+/** Seite, wenn die Zusatzfunktion aus ist */
+const ampXOff = k => `<section class="card amp-card amp-x-offp"><span class="amp-x-ic big">${AMP_X_IC[k]}</span><h1>${esc(t('amp_x_' + k))}</h1>
+  <p>${esc(t('amp_x_' + k + '_p'))}</p><p class="hint">${esc(t('amp_x_off_p'))}</p><div class="amp-acts"><a class="btn pri" href="#settings/extras">${esc(t('amp_x_off_go'))}</a></div></section>`;
+async function ampXGate(k) {
+  if (!(AMP.agent && AMP.remote)) { location.hash = 'printers'; return false; }
+  const d = await ampXGet(true);
+  if (!d) { view.innerHTML = `<div class="note warn-note">${esc(t('err_generic'))}</div>`; return false; }
+  if (!d[k].allowed) { view.innerHTML = ampProSection(k); return false; }
+  if (!d[k].on) { view.innerHTML = ampXOff(k); return false; }
+  return d;
+}
+
+/** Einstellungen → Zusatzfunktionen */
+async function ampXDraw() {
+  const box = document.getElementById('sxtra'); if (!box) return;
+  const d = await ampXGet(true); if (!document.getElementById('sxtra')) return;
+  if (!d) { box.innerHTML = `<p class="hint">${esc(t('err_generic'))}</p>`; return; }
+  box.innerHTML = `<p class="hint">${esc(t('amp_x_lead'))}</p>` + AMP_X.map(k => {
+    const x = d[k] || {};
+    return `<div class="amp-x-row${x.on ? ' on' : ''}"><span class="amp-x-ic">${AMP_X_IC[k]}</span>
+      <span class="amp-x-t"><b>${esc(t('amp_x_' + k))}</b><small>${esc(t('amp_x_' + k + '_p'))}</small>
+        ${!x.allowed ? `<small class="amp-x-pro">${esc(t('amp_x_pro'))}</small>` : ''}${!x.on ? `<small class="amp-x-when">${esc(t('amp_x_' + k + '_when'))}</small>` : ''}</span>
+      <label class="amp-x-sw" title="${esc(t('amp_x_' + k))}"><input type="checkbox" data-xon="${k}"${x.on ? ' checked' : ''}><i></i></label></div>
+      ${x.on ? `<div class="amp-x-more" id="sx-${k}"></div>` : ''}`;
+  }).join('');
+  box.querySelectorAll('[data-xon]').forEach(cb => cb.onchange = async () => {
+    const k = cb.dataset.xon;
+    if (cb.checked && !(d[k] || {}).allowed) { cb.checked = false; ampProHint(k); return; }
+    cb.disabled = true;
+    try { const r = await AMP.remote('extras_set', { k, on: cb.checked }); ampXState = { d: r, at: Date.now() }; toast(t('amp_saved')); }
+    catch (e) { cb.checked = !cb.checked; if (e && e.message === 'plan') ampProHint(k); else toast(t('err_generic')); }
+    ampXDraw(); ampXNav(true);
+  });
+  ampXNav();
+  if (d.orders.on) ampOrCfgDraw(document.getElementById('sx-orders'));
+  if (d.costs.on) document.getElementById('sx-costs').innerHTML = `<p class="hint">${esc(t('amp_co_set_p'))}</p><div class="amp-acts"><a class="btn sm pri" href="#costs">${esc(t('amp_co_open'))}</a></div>`;
+  if (d.studio.on) ampTlCfgDraw(document.getElementById('sx-studio'));
+}
+
+// ── QR-Code + Link kopieren (Aufträge) ──
+async function ampQrInto(el, text, size) {
+  if (!window.QRCode) await new Promise(ok => { const sc = document.createElement('script'); sc.src = 'vendor/qrcode.min.js'; sc.onload = ok; sc.onerror = ok; document.head.appendChild(sc); });
+  if (!window.QRCode || !el) return;
+  el.innerHTML = ''; new QRCode(el, { text, width: size, height: size, correctLevel: QRCode.CorrectLevel.M });
+}
+const ampCopy = async txt => { try { await navigator.clipboard.writeText(txt); toast(t('amp_or_copied')); } catch (e) { prompt('', txt); } };
+function ampOrPrintQr(url, name) {
+  const w = window.open('', '_blank'); if (!w) return;
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(name || 'AllMyPrinters')}</title><style>body{font:16px system-ui,sans-serif;text-align:center;padding:40px}h1{font-size:28px;margin:0 0 8px}p{color:#56625f}#q{display:inline-block;margin:24px 0}#q img,#q canvas{width:320px;height:320px}</style>
+    <h1>${esc(name || t('amp_or_qr_h'))}</h1><p>${esc(t('amp_or_qr_p'))}</p><div id="q"></div><p style="word-break:break-all;font-size:13px">${esc(url)}</p>`);
+  const q = w.document.getElementById('q');
+  const tmp = document.createElement('div'); document.body.appendChild(tmp); tmp.style.display = 'none';
+  ampQrInto(tmp, url, 640).then(() => { const c = tmp.querySelector('canvas'); if (c) { const img = w.document.createElement('img'); img.src = c.toDataURL('image/png'); q.appendChild(img); img.onload = () => setTimeout(() => w.print(), 200); } tmp.remove(); });
+}
+
+// ── Einstellungen → Zusatzfunktionen → Druckanfragen: Link + QR; alles Weitere unter Anfragen → Seite gestalten (seit 0.32.0) ──
+async function ampOrCfgDraw(box) {
+  if (!box) return;
+  let d; try { d = await AMP.remote('orders_get', { lang: LANG }); } catch (e) { box.innerHTML = `<p class="hint">${esc(t('err_generic'))}</p>`; return; }
+  const c = d.cfg, url = c.short || c.link || '';
+  box.innerHTML = `<div class="amp-or-lk">
+      <div class="amp-or-qr" id="soqr"></div>
+      <div class="amp-or-lkt"><b>${esc(t('amp_or_link_h'))}</b><p class="hint">${esc(t('amp_or_link_p'))}</p>
+        ${url ? `<code class="amp-or-url">${esc(url.length > 70 ? url.slice(0, 64) + '…' : url)}</code>` : `<p class="hint">${esc(t(c.locked ? 'amp_or_locked' : 'amp_or_nolink'))}</p>`}
+        <div class="amp-acts">${url ? `<button type="button" class="btn sm" id="socopy">${esc(t('amp_or_copy'))}</button><button type="button" class="btn sm" id="soprint">${esc(t('amp_or_qr_print'))}</button>` : ''}</div></div></div>
+    <p class="hint">${esc(t('amp_pg_set_p'))}</p>
+    <div class="amp-acts"><a class="btn pri" href="#requests/page">${esc(t('amp_pg_t_page'))}</a><a class="btn" href="#requests/cat">${esc(t('amp_pg_t_cat'))} · ${(d.cat || []).length}</a><a class="btn" href="#requests">${esc(t('amp_or_open'))}</a></div>`;
+  if (url) {
+    ampQrInto(box.querySelector('#soqr'), url, 132);
+    box.querySelector('#socopy').onclick = () => ampCopy(url);
+    box.querySelector('#soprint').onclick = () => ampOrPrintQr(url, c.name);
+  }
+}
+/** Bibliothek → Modell: „Auf meiner Anfrage-Seite anbieten“ (15.12.2026, Community #277 Chad) – nur im Agenten, wenn Druckanfragen an sind */
+async function ampLibCat(f) {
+  const box = document.getElementById('amplbcat'); if (!box) return;
+  const x = await ampXGet(); if (!x || !x.orders || !x.orders.on) return;
+  let r; try { r = await AMP.remote('orders_cat_get', { lib: f.id }); } catch (e) { return; }
+  if (!r || !r.ok || !document.getElementById('amplbcat')) return;
+  box.hidden = false;
+  // Titel + Foto je Eintrag (15.12.2026, Community #285 Chad): nur bei angebotenen Einträgen, Foto nur je Platte (ganzes Modell: Foto unten)
+  const on = n => r.sel.includes(n) || (r.multi && r.sel.includes(0));
+  const tiIn = (n, v, ph) => `<input class="in" type="text" data-catti="${n}" maxlength="80" value="${esc(v || '')}" placeholder="${esc(ph)}" aria-label="${esc(t('amp_lib_cat_ti'))}">`;
+  const plDef = p => f.name + ' · ' + t('amp_or_plate', { n: p.n }) + (p.name ? ' · ' + p.name : '');
+  const plImg = p => p.pp ? `<img src="orders/c/${f.id}-${p.n}?v=${p.ppv}" alt="">` : p.thumb ? `<img class="pv" src="api.php?a=lib_thumb&amp;id=${f.id}&amp;n=${p.n}&amp;v=${esc(String(f.v || 1))}" alt="">` : '<i></i>';
+  box.innerHTML = `<h3>${esc(t('amp_lib_cat_h'))}</h3>
+    <label class="chk row"><input type="checkbox" id="amplbcaton"${r.sel.length ? ' checked' : ''}> ${esc(t('amp_lib_cat_on'))}</label>
+    <div class="amp-lbcat-one amp-lbcat-fo" id="amplbcatfo"${r.sel.length ? '' : ' hidden'}><label class="fld"><span>${esc(t('amp_lib_cat_fo'))}</span><input class="in" type="text" id="amplbcatfoi" list="amplbcatfol" maxlength="160" value="${esc(r.fo || '')}" placeholder="${esc((r.lfo || '').replace(/\//g, ' › ') || t('amp_lib_cat_fo_none'))}"></label>
+      <datalist id="amplbcatfol">${(r.fos || []).map(o => `<option value="${esc(o)}">`).join('')}</datalist><p class="hint">${esc(t('amp_lib_cat_fo_p'))}</p></div>
+    ${r.multi ? `<div class="amp-lbcatpl" id="amplbcatpl"${r.sel.length ? '' : ' hidden'}><p class="hint">${esc(t('amp_lib_cat_pl'))}</p>${r.plates.map(p => `<div class="amp-lbcat-it">
+        <label class="chk row"><input type="checkbox" data-catpl="${p.n}"${on(p.n) ? ' checked' : ''}> ${esc(t('amp_or_plate', { n: p.n }))}${p.name ? ' · ' + esc(p.name) : ''}</label>
+        <div class="amp-lbcat-ed" data-cated="${p.n}"${on(p.n) ? '' : ' hidden'}><span class="amp-lbcat-im">${plImg(p)}</span><div class="amp-lbcat-f">${tiIn(p.n, p.ti, plDef(p))}
+          <div class="amp-lbcat-b"><label class="btn sm ghost"><input type="file" accept="image/*" hidden data-catph="${p.n}">${esc(t(p.pp ? 'amp_lib_cat_pph_chg' : 'amp_lib_cat_pph_add'))}</label>${p.pp ? `<button type="button" class="btn sm ghost" data-catphdel="${p.n}">${esc(t('amp_lib_cat_pph_del'))}</button>` : ''}</div></div></div></div>`).join('')}
+        <p class="hint">${esc(t('amp_lib_cat_ed_p'))}</p></div>`
+      : `<div class="amp-lbcat-one" data-cated="0"${r.sel.length ? '' : ' hidden'}><label class="fld"><span>${esc(t('amp_lib_cat_ti'))}</span>${tiIn(0, r.ti, f.name)}</label></div>`}
+    <p class="hint">${esc(t(r.photo ? 'amp_lib_cat_ph_on' : 'amp_lib_cat_ph'))}</p>
+    <div class="amp-acts" id="amplbcatx"${r.sel.length ? '' : ' hidden'}>${(r.multi ? r.sel.slice().sort((a, b) => a - b) : [0]).map(n => `<button type="button" class="btn sm" data-catfull="${n}">${esc(n ? t('amp_lib_cat_more_pl', { n }) : t('amp_lib_cat_more'))}</button>`).join('')}</div>`;
+  // Beschreibung, Preis, Bilder, Material (Editor unter Anfragen → Katalog)
+  box.querySelectorAll('[data-catfull]').forEach(b => b.onclick = () => { ampOrC.openEd = { lib: f.id, pl: +b.dataset.catfull }; if (dlg.open) dlg.close(); location.hash = '#requests/cat'; });
+  const main = box.querySelector('#amplbcaton'), pp = box.querySelector('#amplbcatpl'), fob = box.querySelector('#amplbcatfo');
+  const shown = () => box.querySelectorAll('[data-cated]').forEach(d => { const n = +d.dataset.cated, c = box.querySelector(`[data-catpl="${n}"]`); d.hidden = !main.checked || (c ? !c.checked : false); });
+  const save = async fromMain => {
+    let pl = [];
+    if (main.checked) {
+      if (!r.multi) pl = [0];
+      else {
+        if (fromMain) box.querySelectorAll('[data-catpl]').forEach(i => { i.checked = true; });
+        pl = [...box.querySelectorAll('[data-catpl]:checked')].map(i => +i.dataset.catpl);
+        if (!pl.length) main.checked = false;
+      }
+    }
+    if (pp) pp.hidden = !main.checked;
+    fob.hidden = !main.checked;
+    shown();
+    try { const q = await AMP.remote('orders_cat_set', { lib: f.id, pl }); r.sel = q.sel || pl; toast(t(pl.length ? 'amp_lib_cat_ok' : 'amp_lib_cat_off')); ampLibCat(f); }
+    catch (e) { toast(/cat_full/.test(e && e.message) ? t('amp_lib_cat_full') : e && e.message === 'plan' ? t('amp_x_pro') : t('err_generic')); }
+  };
+  const meta = async (pl, b) => {
+    try { await AMP.remote('orders_cat_meta', Object.assign({ lib: f.id, pl }, b)); toast(t('amp_saved')); return true; }
+    catch (e) { toast(/bad_file/.test(e && e.message) ? t('amp_lib_photo_err') : e && e.message === 'plan' ? t('amp_x_pro') : t('err_generic')); return false; }
+  };
+  main.onchange = () => save(true);
+  box.querySelectorAll('[data-catpl]').forEach(i => { i.onchange = () => save(false); });
+  box.querySelectorAll('[data-catti]').forEach(i => { i.onchange = () => meta(+i.dataset.catti, { ti: i.value.trim() }); });
+  box.querySelector('#amplbcatfoi').onchange = e => meta(0, { fo: e.target.value.trim() });
+  box.querySelectorAll('[data-catph]').forEach(i => { i.onchange = async () => {
+    const file = i.files && i.files[0]; i.value = ''; if (!file) return;
+    let b64; try { b64 = await ampPhotoShrink(file, 1280); } catch (e) { toast(t('amp_lib_photo_err')); return; }
+    if (await meta(+i.dataset.catph, { b64 })) ampLibCat(f);
+  }; });
+  box.querySelectorAll('[data-catphdel]').forEach(b => { b.onclick = async () => { b.disabled = true; if (await meta(+b.dataset.catphdel, { remove: true })) ampLibCat(f); else b.disabled = false; }; });
+}
+
+// ── Druckanfragen 2 (16.12.2026, Mockups 4+5): Reiter Anfragen | Seite gestalten | Katalog | Preise & Rechnung ──
+const AMP_OR_PG = ['req', 'page', 'cat', 'price'];
+const AMP_PG_IC = {
+  brush: '<path d="M4 20c3 0 5-1.5 5-4 0-1.5-1-2.5-2.5-2.5S4 14.6 4 16v4z"/><path d="M9 14 20 3"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+  truck: '<path d="M3 6h11v10H3zM14 9h4l3 3v4h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
+  euro: '<path d="M17 6.5A6.5 6.5 0 1 0 17 17.5M4 10h9M4 14h9"/>',
+  spool: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>',
+  form: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+  shield: '<path d="M12 3 5 6v5c0 5 3 8.5 7 10 4-1.5 7-5 7-10V6z"/>',
+  share: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6"/>',
+  flow: '<path d="M4 7h11M4 12h16M4 17h8"/><path d="m17 4 3 3-3 3"/>',
+};
+const ampPgIc = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${AMP_PG_IC[k]}</svg>`;
+/** Kopf aller vier Reiter: Titel + Stand, Kurzadresse kopieren, „Seite öffnen“ */
+function ampOrHead(d, pg) {
+  const c = d.cfg, url = c.short || c.link || '', nReq = d.list.filter(o => ['new', 'offer'].includes(o.state)).length;
+  const sh = url ? url.replace(/^https?:\/\//, '').replace(/#.*$/, '') + (url.includes('#') ? '#…' : '') : '';
+  return `<div class="amp-or-head"><h1>${esc(t('amp_x_orders'))} <span class="amp-or-open${c.open ? '' : ' off'}"><i></i>${esc(t(c.open ? 'amp_or_open_on' : 'amp_or_open_off'))}</span></h1>
+      <div class="amp-or-pill">${url ? `<button type="button" class="btn sm" id="orcopy" title="${esc(t('amp_or_copy'))}">${esc(sh.length > 44 ? sh.slice(0, 40) + '…' : sh)}</button><a class="btn sm pri" href="${esc(url)}" target="_blank" rel="noopener">${esc(t('amp_pg_open'))} ↗</a>`
+        : `<span class="hint">${esc(t(c.locked ? 'amp_or_locked' : 'amp_or_nolink'))}</span>`}</div></div>
+    ${c.box && c.box.locked ? `<div class="note warn-note">${esc(t('amp_pg_blocked'))}</div>` : ''}
+    <nav class="amp-or-pgt">${AMP_OR_PG.map(k => `<a href="#requests${k === 'req' ? '' : '/' + k}"${pg === k ? ' class="on" aria-current="page"' : ''}>${esc(t('amp_pg_t_' + k))}${k === 'req' && nReq ? ` <b>${nReq}</b>` : k === 'cat' ? ` <small>· ${(d.cat || []).length}</small>` : ''}</a>`).join('')}</nav>`;
+}
+const ampOrHeadWire = d => { const c = d.cfg, url = c.short || c.link || '', cp = view.querySelector('#orcopy'); if (cp) cp.onclick = () => ampCopy(url); };
+/** Bild für Logo (PNG, Transparenz bleibt) bzw. Titelbild (JPEG) verkleinern */
+async function ampImgShrink(file, max, png) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+    const cx = cv.getContext('2d'); if (!png) { cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); }
+    cx.drawImage(img, 0, 0, cv.width, cv.height);
+    return cv.toDataURL(png ? 'image/png' : 'image/jpeg', 0.86);
+  } finally { URL.revokeObjectURL(url); }
+}
+const ampOrEmbedUrl = u => u.includes('#') ? u.replace('#', '?embed#') : u + '?embed';
+const ampOrPrevUrl = (u, n) => u.includes('#') ? u.replace('#', '?pv=' + n + '#') : u + '?pv=' + n;
+
+// ── Seite gestalten (Mockup 4): alles speichert sofort, die Vorschau rechts lädt danach neu ──
+async function ampOrPage(g) {
+  let d; try { d = await AMP.remote('orders_get', { lang: LANG }); } catch (e) { if (g === navGen) view.innerHTML = `<div class="note warn-note">${esc(t('err_generic'))}</div>`; return; }
+  if (g !== navGen) return;
+  ampOrC.d = d;
+  const c = d.cfg, url = c.short || c.link || '';
+  // Agent über http:// im Heimnetz (nicht localhost): der Browser gibt auch der https-Seite im iframe keine Verschlüsselung (crypto.subtle) →
+  // Vorschau ginge nie (Chad #306, 17.12.2026), deshalb Hinweis + „Seite öffnen“
+  const pvOk = window.isSecureContext !== false;
+  const sw = (k, on) => `<label class="amp-x-sw" title="${esc(t('amp_pg_onoff'))}"><input type="checkbox" data-pk="${k}"${on ? ' checked' : ''}><i></i></label>`;
+  const row = (k, l, p, ctl) => `<div class="amp-pg-row"><span><b>${esc(t(l))}</b>${p ? `<small>${esc(p)}</small>` : ''}</span>${ctl || sw(k, c[k])}</div>`;
+  const sel = (k, opts, cur) => `<select class="in amp-pg-sel" data-pk="${k}"${typeof cur === 'boolean' ? ' data-pb="1"' : ''}>${opts.map(([v, l]) => `<option value="${esc(String(v))}"${String(cur ?? c[k]) === String(v) ? ' selected' : ''}>${esc(t(l))}</option>`).join('')}</select>`;
+  const txt = (k, l, ph, max, type) => `<label class="fld"><span>${esc(t(l))}</span><input class="in" data-pk="${k}" type="${type || 'text'}" maxlength="${max}" value="${esc(c[k] || '')}" placeholder="${esc(ph)}"${type === 'url' ? ' inputmode="url" spellcheck="false" autocapitalize="off"' : ''}></label>`;
+  const money = (k, cls) => `<span class="amp-pg-num${cls ? ' ' + cls : ''}"><input class="in num" data-pk="${k}" data-pn="1" type="number" min="0" step="0.01" inputmode="decimal" value="${+c[k] ? String(+c[k]) : ''}" placeholder="0"><i>${esc(CSYM)}</i></span>`;
+  const card = (ic, h, p, body) => `<section class="card amp-card amp-pg-card"><h3>${ampPgIc(ic)}${esc(t(h))}</h3>${p ? `<p class="hint">${esc(t(p))}</p>` : ''}${body}</section>`;
+  const ini = String(c.name || 'A').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase() || 'A';
+  const stockM = new Set(d.stock_all || []);
+  const fOpt = k => FIELD_OPTS[k].map(v => [v, 'amp_pg_f_' + v]);
+  const FIELD_OPTS = { f_mail: ['req', 'opt', 'off'], f_tel: ['req', 'opt', 'off'], f_due: ['opt', 'off'], f_msg: ['opt', 'off'], f_bill: ['req', 'opt', 'off'] };
+  view.innerHTML = `${ampOrHead(d, 'page')}
+    <div class="amp-pg">
+      <div class="amp-pg-col">
+        ${card('brush', 'amp_pg_look', 'amp_pg_look_p', `<div class="amp-pg-look"><span class="amp-pg-logo">${c.logo ? `<img src="orders/p/logo?v=${c.logo}" alt="">` : `<b>${esc(ini)}</b>`}</span>
+            <span class="amp-pg-cov"${c.cover ? ` style="background-image:url('orders/p/cover?v=${c.cover}')"` : ''}></span>
+            <span class="amp-pg-lb"><span><label class="btn sm"><input type="file" accept="image/png,image/jpeg,image/webp" hidden data-pimg="logo">${esc(t(c.logo ? 'amp_pg_logo_chg' : 'amp_pg_logo_add'))}</label>${c.logo ? `<button type="button" class="btn sm ghost" data-pimgx="logo" title="${esc(t('amp_pg_img_rm'))}" aria-label="${esc(t('amp_pg_img_rm'))}">×</button>` : ''}</span>
+              <span><label class="btn sm"><input type="file" accept="image/png,image/jpeg,image/webp" hidden data-pimg="cover">${esc(t(c.cover ? 'amp_pg_cov_chg' : 'amp_pg_cov_add'))}</label>${c.cover ? `<button type="button" class="btn sm ghost" data-pimgx="cover" title="${esc(t('amp_pg_img_rm'))}" aria-label="${esc(t('amp_pg_img_rm'))}">×</button>` : ''}</span></span></div>
+          ${txt('name', 'amp_or_f_name', t('amp_or_f_name_ph'), 80)}${txt('about', 'amp_or_f_about', t('amp_or_f_about_ph'), 300)}
+          <div class="fld"><span>${esc(t('amp_pg_acc'))}</span><div class="amp-pg-accs">${['', ...(d.accs || [])].map(h => `<button type="button" data-acc="${esc(h)}" class="${(c.acc || '') === h ? 'on' : ''}" style="background:${esc(h || '#0f766e')}" title="${esc(h ? h : t('amp_pg_acc_def'))}" aria-label="${esc(h ? h : t('amp_pg_acc_def'))}">${h ? '' : 'A'}</button>`).join('')}</div></div>`)}
+        ${card('info', 'amp_pg_info', 'amp_pg_info_p', `${txt('reply', 'amp_pg_reply', t('amp_pg_reply_ph'), 40)}${txt('lead', 'amp_pg_lead', t('amp_pg_lead_ph'), 40)}`)}
+        ${card('list', 'amp_pg_what', 'amp_pg_what_p', `${row('m_cat', 'amp_pg_m_cat', t('amp_pg_m_cat_p'))}${row('m_file', 'amp_pg_m_file', t('amp_pg_m_file_p'))}${row('m_link', 'amp_pg_m_link', t('amp_pg_m_link_p'))}${row('cart', 'amp_pg_cart', t('amp_pg_cart_p'))}`)}
+        ${card('truck', 'amp_pg_del', '', `${row('pick_on', 'amp_pg_pick', t('amp_pg_pick_p'))}${txt('pick', 'amp_pg_pick_t', t('amp_pg_pick_ph'), 100)}
+          ${row('ship_on', 'amp_pg_ship', t('amp_pg_ship_p'))}<div class="amp-pg-2"><label class="fld"><span>${esc(t('amp_or_ship_c', { c: CSYM }))}</span>${money('ship')}</label><label class="fld"><span>${esc(t('amp_pg_ship_free'))}</span>${money('ship_free')}</label></div>`)}
+        ${card('flow', 'amp_pg_flow', '', `${row('open', 'amp_or_b_open', t('amp_or_b_open_p'))}
+          <div class="amp-pg-row"><span><b>${esc(t('amp_or_f_max'))}</b><small>${esc(t('amp_or_f_max_p'))}</small></span><input class="in num amp-pg-n" data-pk="max" data-pn="1" type="number" min="1" max="100" value="${+c.max || 10}"></div>
+          ${row('cam', 'amp_or_b_cam', t('amp_or_b_cam_p'))}${row('drop', 'amp_or_b_drop', t('amp_or_b_drop_p'))}${row('mail', 'amp_or_b_mail', t('amp_or_b_mail_p') + (d.mail ? '' : ' ' + t('amp_or_b_mail_no')))}${row('note', 'amp_or_b_note', t('amp_or_b_note_p'))}`)}
+      </div>
+      <div class="amp-pg-col">
+        ${card('euro', 'amp_pg_price', 'amp_pg_price_p', `${row('', 'amp_pg_pr_cat', t('amp_pg_pr_cat_p'), sel('show_pr', [[true, 'amp_pg_pr_show'], [false, 'amp_pg_pr_hide']], c.show_pr !== false))}
+          ${row('', 'amp_pg_pr_file', t('amp_pg_pr_file_p'), sel('guide', [[false, 'amp_pg_guide_off'], [true, 'amp_pg_guide_on']], !!c.guide))}
+          ${row('', 'amp_pg_tax', t('amp_pg_tax_p'), sel('tax', [['', 'amp_pg_tax_none'], ['incl', 'amp_pg_tax_incl'], ['excl', 'amp_pg_tax_excl'], ['kur', 'amp_pg_tax_kur']]))}
+          ${row('', 'amp_pg_minv', t('amp_pg_minv_p'), money('minv', 'sm'))}`)}
+        ${card('spool', 'amp_pg_cols', 'amp_pg_cols_p', `<div class="amp-pg-row top"><span><b>${esc(t('amp_pg_mats'))}</b><small>${esc(t('amp_pg_mats_p'))}</small></span></div>
+          <div class="amp-pg-chips" id="pgmats"><button type="button" data-mat="" class="${(c.mats || []).length ? '' : 'on'}">${esc(t('amp_pg_mats_all'))}</button>${(d.mats || []).map(m => `<button type="button" data-mat="${esc(m)}" class="${(c.mats || []).includes(m) ? 'on' : ''}${stockM.has(m) ? '' : ' none'}" title="${esc(stockM.has(m) ? '' : t('amp_pg_mat_none'))}">${esc(m)}</button>`).join('')}</div>
+          ${row('stock', 'amp_or_b_stock', t('amp_or_b_stock_p'))}
+          <div class="amp-pg-row"><span><b>${esc(t('amp_pg_ming'))}</b><small>${esc(t('amp_pg_ming_p'))}</small></span><span class="amp-pg-num sm"><input class="in num" data-pk="ming" data-pn="1" type="number" min="1" max="1000" step="1" value="${+c.ming || 30}"><i>g</i></span></div>
+          ${row('any', 'amp_pg_any', t('amp_pg_any_p'))}${row('free', 'amp_or_b_free', t('amp_or_b_free_p'))}`)}
+        ${card('form', 'amp_pg_fields', 'amp_pg_fields_p', `${row('', 'amp_pg_fl_mail', t('amp_pg_fl_mail_p'), sel('f_mail', fOpt('f_mail')))}${row('', 'amp_pg_fl_tel', '', sel('f_tel', fOpt('f_tel')))}${row('', 'amp_pg_fl_due', '', sel('f_due', fOpt('f_due')))}
+          ${row('', 'amp_pg_fl_msg', '', sel('f_msg', fOpt('f_msg')))}${row('', 'amp_pg_fl_bill', '', sel('f_bill', fOpt('f_bill')))}`)}
+        ${card('shield', 'amp_pg_legal', 'amp_pg_legal_p', `${txt('imp', 'amp_pg_imp', 'https://…/impressum', 300, 'url')}${txt('agb', 'amp_pg_agb', 'https://…/agb', 300, 'url')}${txt('dsv', 'amp_pg_dsv', 'https://…/datenschutz', 300, 'url')}${txt('wid', 'amp_pg_wid', 'https://…/widerruf', 300, 'url')}
+          ${row('agb_ok', 'amp_pg_agb_ok', t('amp_pg_agb_ok_p'))}<p class="hint">${esc(t('amp_pg_legal_n'))}</p>`)}
+        ${card('share', 'amp_pg_share', '', `${url ? `<div class="amp-or-lk"><div class="amp-or-qr" id="pgqr"></div><div class="amp-acts amp-pg-sh"><button type="button" class="btn sm pri" id="pgcopy">${esc(t('amp_or_copy'))}</button><button type="button" class="btn sm" id="pgprint">${esc(t('amp_or_qr_print'))}</button><button type="button" class="btn sm ghost" id="pgnew">${esc(t('amp_or_newlink'))}</button></div></div>` : `<p class="hint">${esc(t(c.locked ? 'amp_or_locked' : 'amp_or_nolink'))}</p>`}
+          <label class="fld"><span>${esc(t('amp_or_f_slug'))}</span><span class="amp-or-slug"><i>allmyprinters.com/r/</i><input class="in" id="pgslug" maxlength="40" autocapitalize="off" spellcheck="false" value="${esc(c.slug || '')}" placeholder="${esc(t('amp_or_f_slug_ph'))}"><button type="button" class="btn sm" id="pgslugb">${esc(t('save'))}</button></span>
+            <small class="hint">${esc(c.slug && c.box && c.box.slug === c.slug ? t('amp_or_slug_ok') : c.box && /slug_taken/.test(c.box.err || '') ? t('amp_or_slug_taken') : t('amp_or_f_slug_p'))}</small></label>
+          ${url ? `<div class="fld"><span>${esc(t('amp_pg_embed'))}</span><pre class="amp-pg-code" id="pgemb">${esc(`<iframe src="${ampOrEmbedUrl(url)}" width="100%" height="900" style="border:0" loading="lazy" title="${c.name || 'AllMyPrinters'}"></iframe>`)}</pre><div class="amp-acts"><button type="button" class="btn sm" id="pgembc">${esc(t('amp_pg_embed_copy'))}</button></div><small class="hint">${esc(t('amp_pg_embed_p'))}</small></div>` : ''}`)}
+      </div>
+      <aside class="amp-pg-prev"><div class="amp-pg-ph"><b>${esc(t('amp_pg_prev'))}</b><span class="seg"${url && !pvOk ? ' hidden' : ''}><button type="button" data-pv="m" class="on">${esc(t('amp_pg_prev_m'))}</button><button type="button" data-pv="d">${esc(t('amp_pg_prev_d'))}</button></span></div>
+        ${url && !pvOk ? `<div class="amp-pg-nopv" id="pgnopv"><b>${esc(t('amp_pg_prev_no_h'))}</b><p>${esc(t('amp_pg_prev_no_p'))}</p><a class="btn pri" href="${esc(url)}" target="_blank" rel="noopener">${esc(t('amp_pg_open'))} ↗</a></div>`
+          : `<div class="amp-pg-frame" id="pgframe">${url ? `<iframe id="pgif" title="${esc(t('amp_pg_prev'))}" src="${esc(ampOrPrevUrl(url, Date.now()))}"></iframe>` : `<p class="hint">${esc(t('amp_or_nolink'))}</p>`}</div>
+        <p class="hint">${esc(t('amp_pg_prev_p'))}</p>`}</aside>
+    </div>`;
+  ampOrHeadWire(d);
+  // Vorschau: Handy (390 px) oder PC (1280 px verkleinert); nach jedem Speichern neu laden
+  let pvMode = 'm', pvT = null;
+  const fit = () => {
+    const fr = view.querySelector('#pgframe'), f = view.querySelector('#pgif'); if (!fr || !f) return;
+    const W = pvMode === 'm' ? 390 : 1280, H = pvMode === 'm' ? 780 : 1500, k = Math.min(1, fr.clientWidth / W);
+    f.style.width = W + 'px'; f.style.height = H + 'px'; f.style.transform = `scale(${k})`; fr.style.height = Math.round(H * k) + 'px';
+  };
+  const reload = () => { clearTimeout(pvT); pvT = setTimeout(() => { const f = view.querySelector('#pgif'); if (f && url) f.src = ampOrPrevUrl(url, Date.now()); }, 700); };
+  view.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => { pvMode = b.dataset.pv; view.querySelectorAll('[data-pv]').forEach(x => x.classList.toggle('on', x === b)); fit(); });
+  requestAnimationFrame(fit);
+  const onRs = () => { if (!view.querySelector('#pgframe')) { removeEventListener('resize', onRs); return; } fit(); };
+  addEventListener('resize', onRs);
+  // Speichern je Feld
+  const save = async (cfg, el) => {
+    try { const r = await AMP.remote('orders_cfg', { cfg }); Object.assign(c, r.cfg); ampOrC.d.cfg = r.cfg; toast(t('amp_saved')); reload(); return true; }
+    catch (e) { toast(t(/bad_url/.test(e && e.message) ? 'amp_pg_bad_url' : /bad_slug/.test(e && e.message) ? 'amp_or_slug_bad' : e && e.message === 'plan' ? 'amp_x_pro' : 'err_generic')); if (el && el.focus) el.focus(); return false; }
+  };
+  view.querySelectorAll('[data-pk]').forEach(el => {
+    const k = el.dataset.pk;
+    el.onchange = async () => {
+      const v = el.type === 'checkbox' ? el.checked : el.dataset.pb ? el.value === 'true' : el.dataset.pn ? (el.value === '' ? 0 : +el.value) : el.value.trim();
+      const ok = await save({ [k]: v }, el);
+      if (!ok && el.type === 'checkbox') el.checked = !el.checked;
+      if (ok && ['m_cat', 'm_file', 'm_link'].includes(k)) view.querySelectorAll('[data-pk="m_cat"],[data-pk="m_file"],[data-pk="m_link"]').forEach(x => { x.checked = !!c[x.dataset.pk]; });
+      if (ok && ['imp', 'agb', 'dsv', 'wid'].includes(k)) el.value = c[k] || '';
+    };
+  });
+  view.querySelectorAll('[data-acc]').forEach(b => b.onclick = async () => { if (await save({ acc: b.dataset.acc })) view.querySelectorAll('[data-acc]').forEach(x => x.classList.toggle('on', x === b)); });
+  const mats = view.querySelector('#pgmats');
+  mats.querySelectorAll('[data-mat]').forEach(b => b.onclick = async () => {
+    const m = b.dataset.mat; let v = (c.mats || []).slice();
+    v = !m ? [] : v.includes(m) ? v.filter(x => x !== m) : v.concat(m);
+    if (await save({ mats: v })) mats.querySelectorAll('[data-mat]').forEach(x => x.classList.toggle('on', x.dataset.mat ? (c.mats || []).includes(x.dataset.mat) : !(c.mats || []).length));
+  });
+  // Logo + Titelbild
+  view.querySelectorAll('[data-pimg]').forEach(i => i.onchange = async () => {
+    const file = i.files && i.files[0], k = i.dataset.pimg; i.value = ''; if (!file) return;
+    let b64; try { b64 = await ampImgShrink(file, k === 'logo' ? 400 : 1600, k === 'logo'); } catch (e) { toast(t('amp_lib_photo_err')); return; }
+    try { await AMP.remote('orders_page_img', { k, b64 }); toast(t('amp_saved')); ampOrPage(g); } catch (e) { toast(t(/bad_file/.test(e && e.message) ? 'amp_lib_photo_err' : 'err_generic')); }
+  });
+  view.querySelectorAll('[data-pimgx]').forEach(b => b.onclick = async () => { b.disabled = true; try { await AMP.remote('orders_page_img', { k: b.dataset.pimgx, remove: true }); ampOrPage(g); } catch (e) { toast(t('err_generic')); b.disabled = false; } });
+  // Teilen
+  if (url) {
+    ampQrInto(view.querySelector('#pgqr'), url, 112);
+    view.querySelector('#pgcopy').onclick = () => ampCopy(url);
+    view.querySelector('#pgprint').onclick = () => ampOrPrintQr(url, c.name);
+    view.querySelector('#pgnew').onclick = async () => { if (!confirm(t('amp_or_newlink_q'))) return; try { await AMP.remote('orders_link_new', {}); toast(t('amp_saved')); } catch (e) { toast(t('err_generic')); } ampOrPage(g); };
+    const ec = view.querySelector('#pgembc'); if (ec) ec.onclick = () => ampCopy(view.querySelector('#pgemb').textContent);
+  }
+  view.querySelector('#pgslugb').onclick = async () => {
+    const sl = view.querySelector('#pgslug').value.trim().toLowerCase();
+    if (sl && !/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(sl)) { toast(t('amp_or_slug_bad')); return; }
+    if (await save({ slug: sl })) setTimeout(() => { if (g === navGen && ampOrC.pg === 'page') ampOrPage(g); }, 2500);
+  };
+}
+
+// ── Preise & Rechnung: Kalkulation für Angebote (Filament, Strom, Maschinenstunde, Aufschlag) ──
+async function ampOrPrice(g) {
+  let d; try { d = await AMP.remote('orders_get', { lang: LANG }); } catch (e) { if (g === navGen) view.innerHTML = `<div class="note warn-note">${esc(t('err_generic'))}</div>`; return; }
+  if (g !== navGen) return;
+  ampOrC.d = d;
+  const c = d.cfg, rd = v => String(v ?? '').replace(/\.0+$/, '');
+  view.innerHTML = `${ampOrHead(d, 'price')}
+    <section class="card amp-card amp-pg-card amp-pg-narrow"><h3>${ampPgIc('euro')}${esc(t('amp_or_price_h'))}</h3><p class="hint">${esc(t('amp_or_price_p'))}</p>
+      <div class="fgrid">
+        <label class="fld"><span>${esc(t('amp_or_f_rate', { c: CSYM }))}</span><input class="in num" id="sorate" type="number" min="0" step="0.01" value="${rd(c.rate)}"></label>
+        <label class="fld"><span>${esc(t('amp_or_f_markup'))}</span><input class="in num" id="somk" type="number" min="0" max="500" step="1" value="${rd(c.markup)}"></label>
+        <label class="fld"><span>${esc(t('amp_or_f_round'))}</span><select class="in" id="soround">${[0.01, 0.1, 0.5, 1, 5].map(v => `<option value="${v}"${Math.abs((+c.round || 0) - v) < 1e-9 ? ' selected' : ''}>${esc(cur.format(v))}</option>`).join('')}</select></label>
+      </div>
+      <p class="hint">${esc(t('amp_pg_costs_p'))}</p>
+      <div class="amp-acts"><button type="button" class="btn pri" id="sosave">${esc(t('save'))}</button></div></section>
+    <section class="card amp-card amp-pg-card amp-pg-narrow"><h3>${ampPgIc('form')}${esc(t('amp_pg_bill_h'))}</h3><p class="hint">${esc(t('amp_pg_bill_p'))}</p>
+      <div class="amp-acts"><a class="btn" href="#requests/page">${esc(t('amp_pg_t_page'))}</a></div></section>`;
+  ampOrHeadWire(d);
+  view.querySelector('#sosave').onclick = async () => {
+    const cfg = { rate: +view.querySelector('#sorate').value, markup: +view.querySelector('#somk').value, round: +view.querySelector('#soround').value, cur: FM.cur };
+    try { await AMP.remote('orders_cfg', { cfg }); toast(t('amp_saved')); } catch (e) { toast(t('err_generic')); }
+  };
+}
+
+// ── Katalog: Einträge als Karten, „Modell hinzufügen“ aus der Bibliothek, Editor je Eintrag (Mockup 5) ──
+const ampOrCatImg = (x, k) => !k ? '' : k[0] === 'p' ? `orders/c/${esc(x.c)}_${esc(k.slice(1))}` : `api.php?a=lib_thumb&amp;id=${x.lib}&amp;n=${k === 'l' ? 0 : x.pvn || x.pl || 1}&amp;v=${esc(x.v)}`;
+async function ampOrCat(g) {
+  let d; try { d = await AMP.remote('orders_get', { lang: LANG }); } catch (e) { if (g === navGen) view.innerHTML = `<div class="note warn-note">${esc(t('err_generic'))}</div>`; return; }
+  if (g !== navGen) return;
+  ampOrC.d = d;
+  const c = d.cfg, list = d.cat || [], m$ = v => cur.format(v);
+  view.innerHTML = `${ampOrHead(d, 'cat')}
+    <div class="amp-pg-cath"><p class="hint">${esc(t('amp_pg_cat_p'))}${c.m_cat === false ? ' ' + esc(t('amp_pg_cat_off')) : ''}</p><span class="grow"></span><span class="hint">${list.length} / ${d.cat_max || 200}</span><button type="button" class="btn pri" id="pgcatadd">+ ${esc(t('amp_pg_cat_add'))}</button></div>
+    ${list.length ? `<div class="amp-pg-cat">${list.map((x, i) => { const k = (x.im || [])[0], src = ampOrCatImg(x, k);
+      return `<div class="amp-pg-ci" data-ci="${i}"><button type="button" class="im" data-ced="${i}" aria-label="${esc(t('amp_pg_cat_edit'))}">${src ? `<img src="${src}" alt="" loading="lazy" class="${k === 'v' ? 'pv' : ''}">` : '<i></i>'}${x.mat && x.mat.length ? `<span class="tag">${esc(x.mat.join(' / '))}</span>` : ''}</button>
+        <div class="bd"><b>${esc(x.ti || x.name)}</b>${x.pl ? `<small>${esc(t('amp_or_plate', { n: x.pl }))}${x.pn ? ' · ' + esc(x.pn) : ''}</small>` : x.multi ? `<small>${esc(t('amp_pg_cat_all'))}</small>` : ''}${x.ti ? `<small class="hint">${esc(x.name)}</small>` : ''}
+          ${x.ds ? `<p>${esc(x.ds)}</p>` : `<p class="hint">${esc(t('amp_pg_cat_nods'))}</p>`}
+          <div class="ft"><span class="pr${x.pr == null ? ' q' : ''}">${esc(x.pr == null ? t('amp_pg_ask') : m$(x.pr))}</span>${x.fo ? `<small class="amp-or-cfo">${esc(x.fo.replace(/\//g, ' › '))}</small>` : ''}</div>
+          <div class="amp-acts"><button type="button" class="btn sm pri" data-ced="${i}">${esc(t('amp_pg_cat_edit'))}</button><a class="btn sm ghost" href="#library/${x.lib}">${esc(t('amp_pg_cat_lib'))}</a><button type="button" class="btn sm ghost" data-crm="${i}" title="${esc(t('amp_or_cat_rm'))}" aria-label="${esc(t('amp_or_cat_rm'))}">×</button></div></div></div>`; }).join('')}</div>`
+      : `<section class="card amp-card amp-or-empty"><p>${esc(t('amp_or_cat_none'))}</p><p class="hint">${esc(t('amp_pg_cat_none_p'))}</p></section>`}`;
+  ampOrHeadWire(d);
+  view.querySelector('#pgcatadd').onclick = () => ampOrCatPick(g, d);
+  if (ampOrC.openEd) { const q = ampOrC.openEd; ampOrC.openEd = null; const x = list.find(y => y.lib === q.lib && y.pl === q.pl); if (x) ampOrCatEd(x, g, d); }
+  view.querySelectorAll('[data-ced]').forEach(b => b.onclick = () => ampOrCatEd(list[+b.dataset.ced], g, d));
+  view.querySelectorAll('[data-crm]').forEach(b => b.onclick = async () => {
+    const x = list[+b.dataset.crm]; if (!confirm(t('amp_pg_cat_rm_q', { n: x.ti || x.name }))) return;
+    const keep = list.filter(y => y.lib === x.lib && y.pl !== x.pl).map(y => y.pl);
+    b.disabled = true;
+    try { await AMP.remote('orders_cat_set', { lib: x.lib, pl: keep }); } catch (e) { toast(t('err_generic')); }
+    ampOrCat(g);
+  });
+}
+/** Modell aus der Bibliothek in den Katalog holen (ganzes Modell; Platten einzeln in der Bibliothek) */
+async function ampOrCatPick(g, d) {
+  let files = []; try { files = ((await api('lib_list', {})).files || []).filter(f => !f.want && !f.plate && !f.gone); } catch (e) { toast(t('err_generic')); return; }
+  const inCat = new Set((d.cat || []).map(x => x.lib));
+  dlg.innerHTML = `<div class="dlg-h"><b>${esc(t('amp_pg_cat_add'))}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b"><input class="in" id="pgpq" type="search" placeholder="${esc(t('amp_pg_cat_q'))}" aria-label="${esc(t('amp_pg_cat_q'))}"><div class="amp-pg-pick" id="pgpl"></div></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-x>${esc(t('cancel'))}</button></div>`;
+  const draw = q => {
+    const ws = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = files.filter(f => ws.every(w => (f.name + ' ' + (f.folder || '')).toLowerCase().includes(w))).slice(0, 80);
+    dlg.querySelector('#pgpl').innerHTML = hit.length ? hit.map(f => `<button type="button" data-pick="${f.id}"${inCat.has(f.id) ? ' class="in"' : ''}><img src="api.php?a=lib_thumb&amp;id=${f.id}&amp;n=0&amp;v=${esc(String(f.v || 1))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span><b>${esc(f.name)}</b>${f.folder ? `<small>${esc(String(f.folder).replace(/\//g, ' › '))}</small>` : ''}</span>${inCat.has(f.id) ? `<em>${esc(t('amp_pg_cat_in'))}</em>` : ''}</button>`).join('') : `<p class="hint">${esc(t('amp_pg_cat_nohit'))}</p>`;
+    dlg.querySelectorAll('[data-pick]').forEach(b => b.onclick = async () => {
+      const id = +b.dataset.pick;
+      b.disabled = true;
+      try {
+        if (!inCat.has(id)) await AMP.remote('orders_cat_set', { lib: id, pl: [0] });
+        dlg.close();
+        const nd = await AMP.remote('orders_get', { lang: LANG }); ampOrC.d = nd;
+        const x = (nd.cat || []).find(y => y.lib === id);
+        await ampOrCat(g);
+        if (x) ampOrCatEd(x, g, nd);
+      } catch (e) { b.disabled = false; toast(/cat_full/.test(e && e.message) ? t('amp_lib_cat_full') : e && e.message === 'plan' ? t('amp_x_pro') : t('err_generic')); }
+    });
+  };
+  dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close());
+  dlg.querySelector('#pgpq').oninput = e => draw(e.target.value);
+  draw('');
+  dlg.showModal();
+  dlg.querySelector('#pgpq').focus();
+}
+/** Editor je Katalogeintrag (Mockup 5): Titel, Ordner, Beschreibung, Bilder (Reihenfolge, Titelbild), Festpreis/Auf Anfrage, Material; rechts die Karte */
+async function ampOrCatEd(x, g, d) {
+  if (!x) return;
+  let r; try { r = await AMP.remote('orders_cat_get', { lib: x.lib }); } catch (e) { toast(t('err_generic')); return; }
+  if (!r || !r.ok) { toast(t('amp_or_gone')); return; }
+  const m0 = x.pl && r.multi ? (r.plates.find(p => p.n === x.pl) || {}) : r;   // Angaben des Eintrags
+  const v = { ti: m0.ti || '', ds: m0.ds || '', pr: m0.pr, mat: (m0.mat || []).slice(), fo: r.fo || '', phs: (m0.phs || []).slice() };
+  let fixed = v.pr != null;
+  const key = x.c, m$ = n => cur.format(n), stockN = mm => (d.stock || []).filter(s => !mm.length || mm.includes(s.mat)).length;
+  const defName = x.name + (x.pl ? ' · ' + t('amp_or_plate', { n: x.pl }) + (x.pn ? ' · ' + x.pn : '') : '');
+  dlg.classList.add('wide');
+  dlg.innerHTML = `<div class="dlg-h"><b class="amp-ce-h">${esc(t('amp_pg_ce_on'))} <label class="amp-x-sw"><input type="checkbox" id="ceon" checked><i></i></label></b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b amp-ce"><div class="amp-ce-l">
+      <p class="hint">${esc(t('amp_pg_ce_from'))} <a href="#library/${x.lib}">${esc(defName)}</a></p>
+      <div class="amp-pg-2"><label class="fld"><span>${esc(t('amp_lib_cat_ti'))}</span><input class="in" id="ceti" maxlength="80" value="${esc(v.ti)}" placeholder="${esc(defName)}"></label>
+        <label class="fld"><span>${esc(t('amp_lib_cat_fo'))}</span><input class="in" id="cefo" list="cefol" maxlength="160" value="${esc(v.fo)}" placeholder="${esc((r.lfo || '').replace(/\//g, ' › ') || t('amp_lib_cat_fo_none'))}"><datalist id="cefol">${(r.fos || []).map(o => `<option value="${esc(o)}">`).join('')}</datalist></label></div>
+      <label class="fld"><span>${esc(t('amp_pg_ce_ds'))}</span><textarea class="in" id="ceds" rows="4" maxlength="1000" placeholder="${esc(t('amp_pg_ce_ds_ph'))}">${esc(v.ds)}</textarea><small class="hint">${esc(t('amp_pg_ce_ds_p'))}</small></label>
+      <div class="fld"><span>${esc(t('amp_pg_ce_ph'))}</span><div class="amp-ce-phs" id="ceph"></div><small class="hint" id="ceph_h"></small></div>
+      <div class="amp-pg-2 top"><div class="fld"><span>${esc(t('amp_pg_ce_pr'))}</span><div class="amp-ce-opt" id="ceprk"><button type="button" data-fx="1"><b>${esc(t('amp_pg_ce_fix'))}</b><small>${esc(t('amp_pg_ce_fix_p'))}</small></button><button type="button" data-fx="0"><b>${esc(t('amp_pg_ask'))}</b><small>${esc(t('amp_pg_ce_ask_p'))}</small></button></div>
+          <div class="amp-ce-pr" id="ceprw"><span class="amp-pg-num"><input class="in num" id="cepr" type="number" min="0" max="100000" step="0.01" inputmode="decimal" value="${v.pr != null ? v.pr : ''}"><i>${esc(CSYM)}</i></span><small class="hint" id="ceeg">${esc(t('amp_pg_ce_each'))}</small></div></div>
+        <div class="fld"><span>${esc(t('amp_pg_ce_mat'))}</span><div class="amp-pg-chips" id="cemat"><button type="button" data-cm="">${esc(t('amp_pg_ce_mat_all'))}</button>${(r.mats || d.mats || []).map(mm => `<button type="button" data-cm="${esc(mm)}">${esc(mm)}</button>`).join('')}</div><small class="hint" id="cemath"></small></div></div>
+    </div>
+    <div class="amp-ce-r"><span class="hint">${esc(t('amp_pg_ce_card'))}</span><div class="amp-ce-card" id="cecard"></div><p class="hint">${esc(t('amp_pg_ce_card_p'))}</p></div></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-x>${esc(t('cancel'))}</button><button type="button" class="btn pri" id="cesave">${esc(t('save'))}</button></div>`;
+  const $d = s => dlg.querySelector(s);
+  const close = () => { dlg.close(); };
+  dlg.addEventListener('close', () => dlg.classList.remove('wide'), { once: true });
+  dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = close);
+  const imgSrc = () => v.phs.length ? `orders/c/${esc(key)}_${v.phs[0]}` : r.photo ? `api.php?a=lib_thumb&amp;id=${x.lib}&amp;n=0&amp;v=${esc(String(r.v || x.v))}` : `api.php?a=lib_thumb&amp;id=${x.lib}&amp;n=${x.pvn || x.pl || 1}&amp;v=${esc(String(r.v || x.v))}`;
+  const card = () => {
+    const ti = $d('#ceti').value.trim() || defName, ds = $d('#ceds').value.trim(), pr = fixed && $d('#cepr').value !== '' ? +$d('#cepr').value : null;
+    $d('#cecard').innerHTML = `<div class="im">${v.phs.length || r.photo ? `<img src="${imgSrc()}" alt="">` : `<img class="pv" src="${imgSrc()}" alt="" onerror="this.remove()">`}${v.mat.length ? `<span class="tag">${esc(t('amp_pg_ce_only', { m: v.mat.join(' / ') }))}</span>` : ''}</div>
+      <div class="bd"><b>${esc(ti)}</b>${ds ? `<p>${esc(ds)}</p>` : ''}<div class="ft"><span class="pr${pr == null ? ' q' : ''}">${esc(pr == null ? t('amp_pg_ask') : m$(pr))}</span><i class="add">+</i></div></div>`;
+  };
+  const phDraw = () => {
+    $d('#ceph').innerHTML = v.phs.map((nr, i) => `<span class="ph" draggable="true" data-ph="${nr}"><img src="orders/c/${esc(key)}_${nr}" alt="">${i ? `<button type="button" class="first" data-phf="${nr}" title="${esc(t('amp_pg_ce_first'))}">★</button>` : `<em>${esc(t('amp_pg_ce_cover'))}</em>`}<button type="button" class="x" data-phx="${nr}" aria-label="${esc(t('amp_lib_cat_pph_del'))}" title="${esc(t('amp_lib_cat_pph_del'))}">×</button></span>`).join('')
+      + (v.phs.length < 6 ? `<label class="ph add"><input type="file" accept="image/*" multiple hidden id="cephin">+ ${esc(t('amp_pg_ce_addph'))}</label>` : '');
+    $d('#ceph_h').textContent = v.phs.length ? t('amp_pg_ce_ph_p') : t('amp_pg_ce_ph_none');
+    const meta = async b => { try { const q = await AMP.remote('orders_cat_meta', Object.assign({ lib: x.lib, pl: x.pl }, b)); v.phs = q.phs || []; phDraw(); card(); return true; } catch (e) { toast(/bad_file/.test(e && e.message) ? t('amp_lib_photo_err') : /ph_full/.test(e && e.message) ? t('amp_pg_ce_ph_full') : t('err_generic')); return false; } };
+    const inp = $d('#cephin');
+    if (inp) inp.onchange = async () => {
+      const fs2 = [...(inp.files || [])].slice(0, 6 - v.phs.length); inp.value = '';
+      for (const f of fs2) { let b64; try { b64 = await ampPhotoShrink(f, 1600); } catch (e) { toast(t('amp_lib_photo_err')); continue; } if (!(await meta({ b64 }))) break; }
+    };
+    dlg.querySelectorAll('[data-phx]').forEach(b => b.onclick = () => meta({ phdel: +b.dataset.phx }));
+    dlg.querySelectorAll('[data-phf]').forEach(b => b.onclick = () => meta({ phord: [+b.dataset.phf, ...v.phs.filter(n => n !== +b.dataset.phf)] }));
+    // Reihenfolge per Ziehen
+    let drag = null;
+    dlg.querySelectorAll('.ph[data-ph]').forEach(el => {
+      el.ondragstart = e => { drag = +el.dataset.ph; e.dataTransfer.effectAllowed = 'move'; };
+      el.ondragover = e => { e.preventDefault(); el.classList.add('ov'); };
+      el.ondragleave = () => el.classList.remove('ov');
+      el.ondrop = e => { e.preventDefault(); el.classList.remove('ov'); const to = +el.dataset.ph; if (drag == null || drag === to) return; const o = v.phs.filter(n => n !== drag); o.splice(o.indexOf(to) + (v.phs.indexOf(drag) < v.phs.indexOf(to) ? 1 : 0), 0, drag); meta({ phord: o }); };
+    });
+  };
+  const prDraw = () => {
+    $d('#ceprk').querySelectorAll('[data-fx]').forEach(b => b.classList.toggle('on', (b.dataset.fx === '1') === fixed));
+    $d('#ceprw').hidden = !fixed; card();
+  };
+  const matDraw = () => {
+    $d('#cemat').querySelectorAll('[data-cm]').forEach(b => b.classList.toggle('on', b.dataset.cm ? v.mat.includes(b.dataset.cm) : !v.mat.length));
+    $d('#cemath').textContent = t(v.mat.length ? 'amp_pg_ce_mat_n' : 'amp_pg_ce_mat_alln', { m: v.mat.join(' / '), n: stockN(v.mat) }); card();
+  };
+  $d('#ceprk').querySelectorAll('[data-fx]').forEach(b => b.onclick = () => { fixed = b.dataset.fx === '1'; prDraw(); if (fixed) $d('#cepr').focus(); });
+  $d('#cemat').querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { const mm = b.dataset.cm; v.mat = !mm ? [] : v.mat.includes(mm) ? v.mat.filter(y => y !== mm) : v.mat.concat(mm); matDraw(); });
+  ['#ceti', '#ceds', '#cepr'].forEach(s => { $d(s).oninput = card; });
+  phDraw(); prDraw(); matDraw();
+  // Richtwert aus dem Druck (Schätzung der Platte, gemerkt)
+  const eg = sug => { $d('#ceeg').textContent = t('amp_pg_ce_each') + (sug != null ? ' · ' + t('amp_pg_ce_eg', { p: m$(sug) }) : ''); };
+  if (x.eg != null) eg(x.eg); else AMP.remote('orders_cat_est', { lib: x.lib, pl: x.pl }).then(q => { if (dlg.open) eg(q && q.sug); }).catch(() => {});
+  $d('#ceon').onchange = async e => {
+    if (e.target.checked) return;
+    if (!confirm(t('amp_pg_cat_rm_q', { n: x.ti || x.name }))) { e.target.checked = true; return; }
+    const keep = (d.cat || []).filter(y => y.lib === x.lib && y.pl !== x.pl).map(y => y.pl);
+    try { await AMP.remote('orders_cat_set', { lib: x.lib, pl: keep }); close(); } catch (er) { e.target.checked = true; toast(t('err_generic')); }
+    if (ampOrC.pg === 'cat') ampOrCat(g);
+  };
+  $d('#cesave').onclick = async () => {
+    const pr = fixed ? $d('#cepr').value : '';
+    if (fixed && (pr === '' || !(+pr >= 0))) { toast(t('amp_or_e_price')); $d('#cepr').focus(); return; }
+    const b = { lib: x.lib, pl: x.pl, ti: $d('#ceti').value.trim(), ds: $d('#ceds').value.trim(), pr: fixed ? +pr : null, mat: v.mat };
+    const fo = $d('#cefo').value.trim();
+    $d('#cesave').disabled = true;
+    try {
+      await AMP.remote('orders_cat_meta', b);
+      if (fo !== (r.fo || '')) await AMP.remote('orders_cat_meta', { lib: x.lib, fo });
+      toast(t('amp_saved')); close();
+      if (ampOrC.pg === 'cat' && location.hash.startsWith('#requests')) ampOrCat(g);
+    } catch (e) { $d('#cesave').disabled = false; toast(/bad_price/.test(e && e.message) ? t('amp_or_e_price') : e && e.message === 'plan' ? t('amp_x_pro') : t('err_generic')); }
+  };
+  if (!dlg.open) dlg.showModal();
+}
+
+// ── Seite #orders (Mockup 1a) ──
+const AMP_OR_TABS = { new: ['new', 'offer'], acc: ['accepted'], run: ['printing'], done: ['done', 'picked', 'declined', 'cancelled'] };
+const ampOrC = { tab: 'new', sel: null, d: null, timer: null };
+const ampAgo = ts => { const s = Math.max(0, (Date.now() - ts) / 1000); return s < 90 ? t('amp_or_now') : s < 5400 ? t('amp_or_min', { n: Math.round(s / 60) }) : s < 129600 ? t('amp_or_hours', { n: Math.round(s / 3600) }) : new Date(ts).toLocaleDateString(LANG, { day: 'numeric', month: 'short' }); };
+const ampOrDots = cs => (cs || []).length ? cs.map(x => x.free ? `<i class="amp-or-dot free" title="${esc(x.name)}"></i>` : `<i class="amp-or-dot" style="background:${esc(x.hex)}" title="${esc([x.name, x.mat].filter(Boolean).join(' '))}"></i>`).join('') : `<span class="hint">${esc(t('amp_or_any_color'))}</span>`;
+const ampOrBadge = s => `<span class="amp-or-st st-${esc(s)}">${esc(t('amp_or_s_' + s))}</span>`;
+// Katalog (15.12.2026): Modellname (+ Platte) statt Dateiname; Farben je Filament „Farbe 1: …“ bzw. „wie im Modell“
+const ampOrTitle = o => o.cat ? o.cat.ti || o.cat.name + (o.cat.multi && o.cat.pl ? ' · ' + t('amp_or_plate', { n: o.cat.pl }) : '') : o.file.name;
+const ampOrColTxt = cs => (cs || []).map(c => (c.f ? t('amp_or_col_n', { n: c.f }) + ': ' : '') + (c.as ? t('amp_or_col_as') : c.free ? c.name + ' (' + t('amp_or_col_free') + ')' : [c.name, c.mat].filter(Boolean).join(' '))).filter(Boolean).join(', ');
+async function ampViewOrders(id) {
+  const g = navGen;
+  ampOrC.pg = AMP_OR_PG.includes(String(id)) ? String(id) : 'req';
+  view.innerHTML = `<h1>${esc(t('amp_x_orders'))}</h1><div class="loading">${esc(t('loading'))}</div>`;
+  const x = await ampXGate('orders'); if (!x || g !== navGen) return;
+  clearInterval(ampOrC.timer);
+  if (ampOrC.pg === 'page') return ampOrPage(g);
+  if (ampOrC.pg === 'cat') return ampOrCat(g);
+  if (ampOrC.pg === 'price') return ampOrPrice(g);
+  if (id && /^\d+$/.test(String(id))) ampOrC.sel = +id;
+  await ampOrDraw(g);
+  clearInterval(ampOrC.timer);
+  ampOrC.timer = setInterval(() => { if (g !== navGen) { clearInterval(ampOrC.timer); return; } if (document.visibilityState === 'visible' && !view.querySelector('.amp-or-det :focus')) ampOrDraw(g, true); }, 15000);
+}
+async function ampOrDraw(g, quiet) {
+  let d; try { d = await AMP.remote('orders_get', { lang: LANG }); } catch (e) { if (!quiet) view.innerHTML = `<div class="note warn-note">${esc(t('err_generic'))}</div>`; return; }
+  if (g !== navGen) return;
+  ampOrC.d = d;
+  const c = d.cfg, url = c.short || c.link || '';
+  const n = k => d.list.filter(o => AMP_OR_TABS[k].includes(o.state)).length;
+  const list = d.list.filter(o => AMP_OR_TABS[ampOrC.tab].includes(o.state));
+  const keep = quiet && view.querySelector('#ordet') ? view.querySelector('#ordet') : null;
+  view.innerHTML = `${ampOrHead(d, 'req')}
+    <span class="seg amp-or-tabs">${Object.keys(AMP_OR_TABS).map(k => `<button type="button" data-ot="${k}" class="${ampOrC.tab === k ? 'on' : ''}">${esc(t('amp_or_t_' + k))}${n(k) ? ` <b>${n(k)}</b>` : ''}</button>`).join('')}</span>
+    <div class="amp-or-grid${ampOrC.sel ? ' has-sel' : ''}"><div class="amp-or-list">${list.length ? list.map(o => `<button type="button" class="amp-or-card${o.id === ampOrC.sel ? ' sel' : ''}${o.unread ? ' unread' : ''}" data-oid="${o.id}">
+        <span class="amp-or-th">${o.thumb ? `<img src="orders/t/${o.id}?v=${o.made}" alt="" loading="lazy">` : `<i>${esc((o.file.ext || (o.url ? t('amp_or_link') : '?')).toUpperCase())}</i>`}</span>
+        <span class="amp-or-ct"><b>${esc(o.name)}</b><span>${esc(ampOrTitle(o))}</span><small>${esc(ampAgo(o.made))} · ${o.cart && (o.items || []).length > 1 ? esc(t('amp_plate_n_models', { n: o.items.length })) : o.n + '×'}${o.ship ? ' · ' + esc(t('amp_or_del_ship')) : ''} ${ampOrDots(o.cart ? (o.items || []).flatMap(it => it.colors || []).slice(0, 8) : o.colors)}</small></span>
+        <span class="amp-or-cr">${ampOrBadge(o.state)}${o.price != null ? `<b>${esc(cur.format(o.price + (o.shipc > 0 ? o.shipc : 0)))}</b>` : ''}${o.state === 'printing' && o.prog != null ? `<small>${Math.round(o.prog)} %</small>` : ''}</span></button>`).join('')
+        : `<div class="amp-or-empty"><p>${esc(t(d.list.length ? 'amp_or_empty_tab' : 'amp_or_empty'))}</p>${!d.list.length && url ? `<p class="hint">${esc(t('amp_or_empty_p'))}</p>` : ''}</div>`}</div>
+      <div class="amp-or-det" id="ordet">${ampOrC.sel ? '' : `<p class="hint amp-or-pick">${esc(t('amp_or_pick'))}</p>`}</div></div>`;
+  if (keep && ampOrC.sel) view.querySelector('#ordet').replaceWith(keep);
+  view.querySelectorAll('[data-ot]').forEach(b => b.onclick = () => { ampOrC.tab = b.dataset.ot; ampOrC.sel = null; ampOrDraw(g); });
+  view.querySelectorAll('[data-oid]').forEach(b => b.onclick = () => { ampOrC.sel = +b.dataset.oid; history.replaceState(null, '', '#requests/' + ampOrC.sel); ampOrDraw(g); });
+  ampOrHeadWire(d); void url;
+  if (ampOrC.sel && !(keep && quiet)) ampOrDet(ampOrC.sel, g);
+  if (!quiet || d.counts.attn !== ((ampXState && ampXState.d && ampXState.d.orders.n) || 0)) ampXNav(true);
+}
+async function ampOrDet(id, g) {
+  const box = view.querySelector('#ordet'); if (!box) return;
+  box.innerHTML = `<p class="hint">${spin(t('loading'))}</p>`;
+  let r; try { r = await AMP.remote('orders_one', { id }); } catch (e) { if (g === navGen) box.innerHTML = `<p class="hint">${esc(t('amp_or_gone'))}</p>`; return; }
+  if (g !== navGen || !view.querySelector('#ordet')) return;
+  const o = r.order, s = r.sug, est = o.est || {}, st = o.state;
+  const pre = ['new', 'offer', 'cancelled'].includes(st);
+  const money = v => v == null ? '–' : esc(cur.format(v));
+  const rowP = (l, d2, v) => `<tr><td>${esc(l)}<small>${d2}</small></td><td>${money(v)}</td></tr>`;
+  const hh = v => dur(Math.max(1, Math.round(v * 60)));
+  const hexCols = (o.cart ? (o.items || []).flatMap(it => it.colors || []) : o.colors || []).filter(c => c.hex);   // freie Farben (nur Text) zählen beim Abgleich nicht
+  const pr = (r.printers || []).map(p => ({ p, ok: hexCols.every(c => p.cols.some(x => ampColDist(x.hex, c.hex) < 90)) }))
+    .sort((a, b) => (b.ok - a.ok) || (a.p.busy - b.p.busy));
+  const estTxt = est.kind === 'file' ? t('amp_or_est_file') : est.kind === 'mesh' ? t('amp_or_est_mesh') : '';
+  // Link statt Datei (Community #93): bis die Werkstatt die Datei anhängt, gibt es keinen Preisvorschlag/Druck
+  const needF = !!o.url && !o.file.ext, urlHost = o.url ? (() => { try { return new URL(o.url).hostname.replace(/^www\./, ''); } catch (e) { return o.url; } })() : '';
+  const canAtt = !['declined', 'cancelled', 'picked'].includes(st);
+  const shipOn = !!o.ship, shipV0 = o.shipc ?? (s && s.ship != null ? s.ship : +((ampOrC.d && ampOrC.d.cfg.ship) || 0));
+  // Kontakt (Anfrage-Seite 2): Telefon, Rechnungsadresse, AGB bestätigt
+  const contactH = `${o.tel ? `<dt>${esc(t('amp_or_tel'))}</dt><dd><a href="tel:${esc(o.tel.replace(/[^\d+]/g, ''))}">${esc(o.tel)}</a></dd>` : ''}${o.bill ? `<dt>${esc(t('amp_or_bill'))}</dt><dd><span class="amp-or-addr">${esc(o.bill)}</span></dd>` : ''}${o.agb_at ? `<dt>${esc(t('amp_or_agb'))}</dt><dd>${esc(t('amp_or_agb_at', { d: new Date(o.agb_at).toLocaleString(LANG, { dateStyle: 'medium', timeStyle: 'short' }) }))}</dd>` : ''}`;
+  // Mehrere Modelle (Warenkorb): Positionen mit Bild, Farben, Preis (Festpreis bzw. Schätzung) und je Position drucken / Warteschlange
+  const lineOf = i => s && s.cart ? (s.lines || []).find(l => l.i === i) : null;
+  const cartH = !o.cart ? '' : `<dl class="amp-or-cdl"><dt>${esc(t('amp_or_due'))}</dt><dd>${o.due ? esc(new Date(o.due + 'T12:00').toLocaleDateString(LANG, { dateStyle: 'medium' })) : '–'}</dd>
+      ${shipOn || (ampOrC.d && ampOrC.d.cfg.ship_on) ? `<dt>${esc(t('amp_or_del'))}</dt><dd>${esc(t(shipOn ? 'amp_or_del_ship' : 'amp_or_del_pick'))}${shipOn && o.addr ? `<span class="amp-or-addr">${esc(o.addr)}</span>` : ''}</dd>` : ''}${contactH}</dl>
+    <div class="amp-or-its">${(o.items || []).map((it, i) => { const l = lineOf(i), dn = Math.min(it.prints || 0, it.n);
+      return `<div class="amp-or-it${it.gone ? ' gone' : ''}"><span class="th">${it.img ? `<img src="orders/i/${o.id}-${i}?v=${o.made}" alt="" loading="lazy">` : '<i></i>'}</span>
+        <span class="tx"><b>${esc(it.ti || it.name)}</b>${it.ti || (it.multi && it.pl) ? `<small>${it.ti ? esc(it.name) : ''}${it.multi && it.pl ? (it.ti ? ' · ' : '') + esc(t('amp_or_plate', { n: it.pl })) + (it.pn ? ' (' + esc(it.pn) + ')' : '') : ''}</small>` : ''}
+          <small>${ampOrDots(it.colors)} ${esc(ampOrColTxt(it.colors))}</small>${it.gone ? `<small class="errc">${esc(t('amp_or_it_gone'))}</small>` : ''}
+          ${['accepted', 'printing', 'done'].includes(st) && it.prints ? `<small>${esc(t('amp_or_it_done', { a: dn, n: it.n }))}</small>` : ''}${it.prog != null ? `<small>${esc(it.pname || '')} · ${Math.round(it.prog)} %</small>` : ''}</span>
+        <span class="n">${it.n}×</span>
+        <span class="p">${l ? (l.fixed ? `<b>${money(l.sum)}</b><small>${esc(t('amp_or_it_fixed', { p: cur.format(l.up) }))}</small>` : l.sum != null ? `<b>≈ ${money(l.sum)}</b><small>${esc(t('amp_or_it_est'))}</small>` : '<small>–</small>') : ''}</span>
+        ${['accepted', 'printing'].includes(st) && !it.gone ? `<span class="a">${it.libc ? `<a class="btn sm" href="#library/${it.libc}">${esc(t('amp_or_a_print'))}</a>` : `<button type="button" class="btn sm" data-oi="lib" data-i="${i}">${esc(t('amp_or_a_print'))}</button>`}<button type="button" class="btn sm ghost" data-oi="queue" data-i="${i}">${esc(t('amp_or_a_queue1'))}</button></span>` : ''}</div>`; }).join('')}</div>`;
+  box.innerHTML = `<div class="amp-or-dh"><div><h2>${esc(ampOrTitle(o))}</h2><p class="hint">${esc(t('amp_or_from', { n: o.name }))}${o.email ? ` · <a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : ''} · ${esc(new Date(o.made).toLocaleString(LANG, { dateStyle: 'medium', timeStyle: 'short' }))}${o.via === 'drop' ? ' · ' + esc(t('amp_or_via_drop')) : ''}</p></div>${ampOrBadge(st)}</div>
+    ${o.cart ? cartH : `<div class="amp-or-facts"><div class="amp-or-big">${o.thumb ? `<img src="orders/t/${o.id}?v=${o.made}" alt="">` : `<i>${esc((o.file.ext || (o.url ? t('amp_or_link') : '?')).toUpperCase())}</i>`}</div>
+      <dl><dt>${esc(t('amp_or_n'))}</dt><dd>${o.n}×</dd><dt>${esc(t('amp_or_due'))}</dt><dd>${o.due ? esc(new Date(o.due + 'T12:00').toLocaleDateString(LANG, { dateStyle: 'medium' })) : '–'}</dd>
+        <dt>${esc(t('amp_or_colors'))}</dt><dd>${ampOrDots(o.colors)} ${esc(ampOrColTxt(o.colors))}</dd>
+        ${o.cat ? `<dt>${esc(t('amp_or_cat'))}</dt><dd>${o.cat.ti ? esc(o.cat.ti) + '<br><small class="hint">' : ''}<a href="#library/${o.cat.lib}">${esc(o.cat.name)}</a>${o.cat.multi && o.cat.pl ? ' · ' + esc(t('amp_or_plate', { n: o.cat.pl })) + (o.cat.pn ? ' (' + esc(o.cat.pn) + ')' : '') : ''}${o.cat.ti ? '</small>' : ''}</dd>` : ''}
+        ${shipOn || (ampOrC.d && ampOrC.d.cfg.ship_on) ? `<dt>${esc(t('amp_or_del'))}</dt><dd>${esc(t(shipOn ? 'amp_or_del_ship' : 'amp_or_del_pick'))}${shipOn && o.addr ? `<span class="amp-or-addr">${esc(o.addr)}</span>` : ''}</dd>` : ''}
+        ${o.url ? `<dt>${esc(t('amp_or_link'))}</dt><dd><a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer nofollow">${esc(urlHost)} ↗</a></dd>` : ''}
+        <dt>${esc(t('amp_or_file'))}</dt><dd>${needF ? `<span class="hint">${esc(t('amp_or_nofile'))}</span>` : `${o.file.gone ? esc(t('amp_or_file_gone')) : `<a href="orders/f/${o.id}" download>${esc(t('amp_or_dl'))}</a>`} · ${o.file.size < 1048576 ? Math.max(1, Math.round(o.file.size / 1024)) + ' KB' : (o.file.size / 1048576).toFixed(1) + ' MB'}`}${o.url && canAtt ? ` · <button type="button" class="btn sm${needF ? ' pri' : ''}" data-oa="attach">${esc(t(needF ? 'amp_or_attach' : 'amp_or_attach2'))}</button>` : ''}</dd>
+        ${est.g || est.secs ? `<dt>${esc(t('amp_or_est'))}</dt><dd>${est.g ? '≈ ' + Math.round(est.g) + ' g' : ''}${est.g && est.secs ? ' · ' : ''}${est.secs ? '≈ ' + esc(ampHm(est.secs)) : ''}<small class="hint"> ${esc(estTxt)}${est.dims ? ' · ' + est.dims.map(v => Math.round(v)).join(' × ') + ' mm' : ''}</small></dd>` : ''}
+        ${st === 'printing' ? `<dt>${esc(t('amp_or_on'))}</dt><dd>${esc(o.pname || '')}${o.prog != null ? ` · ${Math.round(o.prog)} %` : ''}</dd>` : ''}
+        ${o.n > 1 && o.prints ? `<dt>${esc(t('amp_or_prints'))}</dt><dd>${o.prints} / ${o.n}</dd>` : ''}${contactH}</dl></div>`}
+    ${needF && canAtt ? `<p class="note">${esc(t('amp_or_urlnote'))}</p>` : ''}
+    ${st === 'printing' && o.prog != null ? `<div class="amp-or-bar"><i style="width:${Math.max(2, Math.min(100, o.prog))}%"></i></div>` : ''}
+    <div class="amp-or-msgs">${o.msg ? `<div class="amp-or-m c"><b>${esc(o.name)}</b><p>${esc(o.msg)}</p></div>` : ''}${(o.msgs || []).map(m => `<div class="amp-or-m ${m.f === 'w' ? 'w' : 'c'}"><b>${esc(m.f === 'w' ? t('amp_or_you') : o.name)}</b><p>${esc(m.x)}</p><small>${esc(ampAgo(m.t))}</small></div>`).join('')}
+      ${['declined', 'picked'].includes(st) ? '' : `<div class="amp-or-reply"><textarea class="in" id="ormsg" rows="2" maxlength="2000" placeholder="${esc(t('amp_or_msg_ph'))}"></textarea><button type="button" class="btn sm" id="ormsgb">${esc(t('amp_or_send'))}</button></div>`}</div>
+    ${pre ? `<div class="amp-or-price"><h3>${esc(t('amp_or_price'))}</h3>${s && s.cart ? `<table>${(s.lines || []).map(l => { const it = o.items[l.i] || {}; return rowP(`${l.n}× ${it.ti || it.name || ''}`, ' ' + esc(l.fixed ? t('amp_or_it_fixed', { p: cur.format(l.up) }) : l.sum != null ? t('amp_or_it_est') : t('amp_or_it_none')), l.sum); }).join('')}
+        <tr class="sum"><td>${esc(t('amp_or_p_sum'))}${s.known ? '' : `<small> ${esc(t('amp_or_p_part'))}</small>`}</td><td>${money(s.total)}</td></tr></table>` : s ? `<table>
+        ${rowP(t('amp_or_p_fil'), ` ${Math.round(s.g)} g × ${esc(cur.format(s.ppk))}/kg`, s.fil)}
+        ${rowP(t('amp_or_p_power'), ` ${s.kwh.toFixed(2)} kWh × ${esc(cur.format(s.kwhP))} · ${esc(t(s.meas ? 'amp_or_meas' : 'amp_or_guess'))}`, s.power)}
+        ${rowP(t('amp_or_p_mach'), ` ${esc(hh(s.h))} × ${esc(cur.format(s.rate))}/h${s.wear ? ' + ' + esc(cur.format(s.wear)) + '/h' : ''}`, s.machine)}
+        ${rowP(t('amp_or_p_mk'), ` ${s.markup} %`, s.mk)}
+        <tr class="sum"><td>${esc(t('amp_or_p_sum'))}</td><td>${money(s.total)}</td></tr></table>` : `<p class="hint">${esc(t('amp_or_p_none'))}</p>`}
+      <div class="amp-or-pin"><label class="fld"><span>${esc(t('amp_or_p_yours', { c: CSYM }))}</span><input class="in num" id="orprice" type="number" min="0" step="0.01" value="${o.price ?? (s ? s.total : '')}"></label>
+        ${shipOn ? `<label class="fld"><span>${esc(t('amp_or_p_ship', { c: CSYM }))}</span><input class="in num" id="orship" type="number" min="0" step="0.01" value="${shipV0}"></label>` : ''}
+        <label class="fld grow"><span>${esc(t('amp_or_p_note'))}</span><input class="in" id="ornote" maxlength="1000" value="${esc(o.note || '')}" placeholder="${esc(t('amp_or_p_note_ph'))}"></label></div>
+      ${shipOn ? `<p class="amp-or-psum" id="orsum"></p>` : ''}
+      <p class="hint">${esc(t('amp_or_p_pay'))}</p></div>` : o.price != null ? `<p class="amp-or-pfix">${esc(t('amp_or_p_agreed'))} <b>${money(o.price + (o.shipc > 0 ? o.shipc : 0))}</b>${o.shipc > 0 ? ` (${esc(t('amp_or_p_print'))} ${money(o.price)} + ${esc(t('amp_or_del_ship'))} ${money(o.shipc)})` : ''}${o.note ? ` · ${esc(o.note)}` : ''}</p>` : ''}
+    ${['new', 'offer', 'accepted'].includes(st) && pr.length ? `<div class="amp-or-prs"><h3>${esc(t('amp_or_printers'))}</h3>${pr.slice(0, 6).map(({ p, ok }) => `<div class="amp-or-pr${ok ? ' ok' : ''}"><b>${esc(p.name)}</b><span>${p.cols.slice(0, 8).map(c => `<i class="amp-or-dot" style="background:${esc(c.hex)}"></i>`).join('')}</span><small>${esc(t(!p.online ? 'amp_or_pr_off' : p.busy ? 'amp_or_pr_busy' : ok && hexCols.length ? 'amp_or_pr_fits' : 'amp_or_pr_free'))}</small></div>`).join('')}</div>` : ''}
+    <div class="amp-acts amp-or-acts">${
+      pre ? `${needF && canAtt ? `<button type="button" class="btn pri" data-oa="attach">${esc(t('amp_or_attach'))}</button>` : ''}<button type="button" class="btn${needF ? '' : ' pri'}" data-oa="offer">${esc(t(st === 'offer' ? 'amp_or_a_offer2' : 'amp_or_a_offer'))}</button><button type="button" class="btn" data-oa="accept">${esc(t('amp_or_a_accept'))}</button>${st !== 'cancelled' ? `<button type="button" class="btn" data-oa="ask">${esc(t('amp_or_a_ask'))}</button><button type="button" class="btn danger" data-oa="decline">${esc(t('amp_or_a_decline'))}</button>` : ''}`
+      : st === 'accepted' && o.cart ? `<button type="button" class="btn pri" data-oa="queue">${esc(t('amp_or_a_queue_all'))}</button><button type="button" class="btn" data-oa="done">${esc(t('amp_or_a_done'))}</button><button type="button" class="btn danger" data-oa="decline">${esc(t('amp_or_a_decline'))}</button>`
+      : st === 'accepted' && needF ? `<button type="button" class="btn pri" data-oa="attach">${esc(t('amp_or_attach'))}</button><button type="button" class="btn" data-oa="done">${esc(t('amp_or_a_done'))}</button><button type="button" class="btn danger" data-oa="decline">${esc(t('amp_or_a_decline'))}</button>`
+      : st === 'accepted' ? `${o.lib ? `<a class="btn pri" href="#library/${o.lib}">${esc(t('amp_or_a_print'))}</a>` : `<button type="button" class="btn pri" data-oa="lib">${esc(t('amp_or_a_print'))}</button>`}<button type="button" class="btn" data-oa="queue">${esc(t('amp_or_a_queue'))}</button><button type="button" class="btn" data-oa="done">${esc(t('amp_or_a_done'))}</button><button type="button" class="btn danger" data-oa="decline">${esc(t('amp_or_a_decline'))}</button>`
+      : st === 'printing' ? `<button type="button" class="btn pri" data-oa="done">${esc(t('amp_or_a_done'))}</button><button type="button" class="btn" data-oa="back">${esc(t('amp_or_a_back'))}</button>`
+      : st === 'done' ? `<button type="button" class="btn pri" data-oa="picked">${esc(t('amp_or_a_picked'))}</button>` : ''}
+      ${['done', 'picked', 'declined', 'cancelled'].includes(st) ? `<button type="button" class="btn" data-oa="del">${esc(t('amp_or_a_del'))}</button>` : ''}</div>
+    ${st === 'accepted' ? `<p class="hint">${esc(t('amp_or_track', { t: o.cart && o.items && o.items[0] ? o.items[0].tag : o.tag }))}</p>` : ''}`;
+  const run = async (a, b, okMsg) => {
+    box.querySelectorAll('button').forEach(x => { x.disabled = true; });
+    try { const x = await AMP.remote(a, Object.assign({ id: o.id }, b || {})); if (okMsg) toast(t(okMsg, { d: (x && x.dir) || '' })); }
+    catch (e) { toast(e && e.message === 'plan' ? t('amp_x_pro') : /plan_queue/.test(e && e.message) ? t('amp_or_e_queue') : t('err_generic')); }
+    ampOrDraw(g);
+  };
+  const price = () => { const v = box.querySelector('#orprice'); return v && v.value !== '' ? +v.value : null; };
+  const note = () => { const v = box.querySelector('#ornote'); return v ? v.value : ''; };
+  const shipV = () => { const v = box.querySelector('#orship'); return v && v.value !== '' ? +v.value : null; };
+  const sumUpd = () => { const el = box.querySelector('#orsum'); if (!el) return; const a = price(), b2 = shipV() || 0; el.textContent = a == null ? '' : t('amp_or_p_sumc', { p: cur.format(a), s: cur.format(b2), t: cur.format(a + b2) }); };
+  ['#orprice', '#orship'].forEach(k => { const el = box.querySelector(k); if (el) el.oninput = sumUpd; });
+  sumUpd();
+  box.querySelectorAll('[data-oa]').forEach(b => b.onclick = async () => {
+    const a = b.dataset.oa;
+    if (a === 'offer') { if (price() == null) { toast(t('amp_or_e_price')); return; } return run('orders_offer', { price: price(), note: note(), ship: shipV() }, 'amp_or_ok_offer'); }
+    if (a === 'accept') return run('orders_accept', { price: price(), note: note(), ship: shipV() }, 'amp_or_ok_accept');
+    if (a === 'ask') { const m = box.querySelector('#ormsg'); if (m) { m.focus(); m.placeholder = t('amp_or_ask_ph'); } return; }
+    if (a === 'decline') { const why = prompt(t('amp_or_decline_q'), ''); if (why === null) return; return run('orders_decline', { note: why }, 'amp_or_ok_decline'); }
+    if (a === 'lib') { b.disabled = true; try { const x = await AMP.remote('orders_lib', { id: o.id }); location.hash = '#library/' + x.lib; } catch (e) { toast(t('err_generic')); b.disabled = false; } return; }
+    if (a === 'queue') return ampOrQueue(o, pr, g);
+    if (a === 'attach') {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.stl,.3mf,.gcode,.gco,.g,.obj,.step,.stp';
+      inp.onchange = async () => {
+        const f = inp.files && inp.files[0]; if (!f) return;
+        box.querySelectorAll('button').forEach(x => { x.disabled = true; });
+        toast(t('amp_or_attaching'));
+        try { const token = await ampStash(f); await AMP.remote('orders_attach', { id: o.id, token, name: f.name }); toast(t('amp_or_ok_attach')); }
+        catch (e) { toast(/type/.test(e && e.message) ? t('amp_or_e_type') : /too_big/.test(e && e.message) ? t('amp_or_e_big') : t('err_generic')); }
+        ampOrDraw(g);
+      };
+      inp.click(); return;
+    }
+    if (a === 'done') return run('orders_state', { state: 'done' }, 'amp_or_ok_done');
+    if (a === 'back') return run('orders_state', { state: 'accepted' });
+    if (a === 'picked') return run('orders_state', { state: 'picked' });
+    if (a === 'del') { if (!confirm(t('amp_or_del_q'))) return; ampOrC.sel = null; return run('orders_del', {}); }
+  });
+  box.querySelectorAll('[data-oi]').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.i;
+    if (b.dataset.oi === 'lib') { b.disabled = true; try { const x = await AMP.remote('orders_lib', { id: o.id, i }); location.hash = '#library/' + x.lib; } catch (e) { toast(t('err_generic')); b.disabled = false; } return; }
+    ampOrQueue(o, pr, g, i);
+  });
+  const mb = box.querySelector('#ormsgb');
+  if (mb) mb.onclick = async () => { const m = box.querySelector('#ormsg'); if (!m.value.trim()) return; await run('orders_msg', { text: m.value.trim() }, 'amp_or_ok_msg'); };
+}
+const ampColDist = (a, b) => { const p = h => { const m = /^#?([0-9a-f]{6})/i.exec(h || ''); return m ? [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)) : null; }; const x = p(a), y = p(b); return x && y ? Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) : 999; };
+function ampOrQueue(o, pr, g, i) {
+  const it = o.cart && i != null ? o.items[i] : null;
+  const nQ = it ? it.n : o.cart ? (o.items || []).reduce((a, x) => a + x.n, 0) : o.n;
+  const colQ = (it ? it.colors : o.cart ? (o.items || []).flatMap(x => x.colors || []) : o.colors) || [];
+  dlg.innerHTML = `<div class="dlg-h"><b>${esc(t('amp_or_q_h'))}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b">${it ? `<p><b>${esc(it.ti || it.name)}</b></p>` : o.cart ? `<p class="hint">${esc(t('amp_or_q_all', { n: (o.items || []).length }))}</p>` : ''}<p class="hint">${esc(t('amp_or_q_p', { n: nQ }))}</p>${pr.map(({ p, ok }) => `<label class="chk row"><input type="checkbox" value="${esc(p.id)}"${ok ? ' checked' : ''}> ${esc(p.name)}</label>`).join('')}</div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-x>${esc(t('cancel'))}</button><button type="button" class="btn pri" id="orqgo">${esc(t('amp_or_a_queue'))}</button></div>`;
+  dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close());
+  dlg.querySelector('#orqgo').onclick = async () => {
+    const pids = [...dlg.querySelectorAll('input:checked')].map(x => x.value);
+    if (!pids.length) { toast(t('amp_or_q_none')); return; }
+    dlg.querySelector('#orqgo').disabled = true;
+    try { await AMP.remote('orders_queue', Object.assign({ id: o.id, pids, color: colQ.some(c => c.hex) }, it ? { i } : {})); dlg.close(); toast(t('amp_or_ok_queue')); }
+    catch (e) { dlg.close(); if (e && e.message === 'plan') ampProHint('queue'); else toast(/plan_queue/.test(e && e.message) ? t('amp_or_e_queue') : t('err_generic')); }
+    ampOrDraw(g);
+  };
+  dlg.showModal();
+}
+
+// ── Seite #costs (Mockup 3) ──
+const ampCoC = { m: null };
+async function viewCosts() {
+  const g = navGen;
+  view.innerHTML = `<h1>${esc(t('amp_x_costs'))}</h1><div class="loading">${esc(t('loading'))}</div>`;
+  const x = await ampXGate('costs'); if (!x || g !== navGen) return;
+  let d; try { d = await api('amp_costs', { month: ampCoC.m }); } catch (e) { if (g === navGen) view.innerHTML = `<div class="note warn-note">${esc(t('err_generic'))}</div>`; return; }
+  if (g !== navGen) return;
+  ampCoC.m = d.month;
+  const [yy, mm] = d.month.split('-').map(Number);
+  const mName = new Date(yy, mm - 1, 15).toLocaleDateString(LANG, { month: 'long', year: 'numeric' });
+  const shift = k => { const dt = new Date(yy, mm - 1 + k, 15); return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0'); };
+  const cur0 = (() => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })();
+  const m = v => v == null ? '–' : esc(cur.format(v)), S = d.sum;
+  const tile = (k, v, sub) => `<div class="amp-co-tile${k === 'total' ? ' main' : ''}"><small>${esc(t('amp_co_t_' + k))}</small><b>${m(v)}</b><span>${sub}</span></div>`;
+  view.innerHTML = `<div class="amp-co-head"><h1>${esc(t('amp_x_costs'))}</h1>
+      <div class="amp-co-mon"><button type="button" class="btn sm" data-cm="-1" aria-label="‹">‹</button><b>${esc(mName)}</b><button type="button" class="btn sm" data-cm="1"${d.month >= cur0 ? ' disabled' : ''} aria-label="›">›</button></div>
+      <div class="amp-co-exp"><button type="button" class="btn sm" id="cocsv">CSV</button><button type="button" class="btn sm" id="copdf">PDF</button></div></div>
+    <div class="amp-co-tiles">${tile('total', S.total, esc(t('amp_co_n', { n: S.n })) + (S.fail ? ' · ' + esc(t('amp_co_fail', { n: S.fail, c: cur.format(S.failc) })) : ''))}
+      ${tile('fil', S.fil, esc(Math.round(S.g) + ' g'))}${tile('energy', S.energy, esc(S.kwh.toFixed(2) + ' kWh') + (S.meas ? ' · ' + esc(t('amp_co_meas_n', { n: S.meas })) : ''))}${tile('wear', S.wear, esc(ampHm(S.secs)))}</div>
+    ${d.rows.length ? `<section class="card amp-card amp-co-tab"><table><thead><tr><th>${esc(t('amp_co_c_date'))}</th><th>${esc(t('amp_co_c_print'))}</th><th>${esc(t('amp_co_c_time'))}</th><th>g</th><th>${esc(t('amp_co_t_fil'))}</th><th>${esc(t('amp_co_t_energy'))}</th><th>${esc(t('amp_co_t_wear'))}</th><th>${esc(t('amp_co_c_sum'))}</th></tr></thead><tbody>
+      ${d.rows.map(r => `<tr class="${r.status !== 2 ? 'fail' : ''}"><td>${esc(new Date(r.end || r.start).toLocaleDateString(LANG, { day: '2-digit', month: '2-digit' }))}</td>
+        <td><b>${esc(r.title || '?')}</b><small>${esc(r.printer)}${r.status !== 2 ? ' · ' + esc(t('amp_co_cancel')) : ''}</small></td><td>${esc(ampHm(r.secs))}</td><td>${r.g != null ? Math.round(r.g) : '–'}</td>
+        <td>${r.fil != null ? m(r.fil) : `<span class="hint" title="${esc(t('amp_co_nofil'))}">–</span>`}</td><td>${m(r.energy)}${r.kwh != null ? `<small class="${r.meas ? 'meas' : ''}">${esc(r.kwh.toFixed(2))} kWh · ${esc(t(r.meas ? 'amp_or_meas' : 'amp_or_guess'))}</small>` : ''}</td>
+        <td>${m(r.wear)}</td><td><b>${m(r.total)}</b></td></tr>`).join('')}</tbody></table></section>` : `<section class="card amp-card"><p class="hint">${esc(t('amp_co_none'))}</p></section>`}
+    ${d.printers.length > 1 ? `<h2 class="amp-co-h2">${esc(t('amp_co_per'))}</h2><div class="amp-co-prs">${d.printers.map(p => `<div class="card amp-card amp-co-pr"><b>${esc(p.name)}</b><span>${esc(t('amp_co_n', { n: p.n }))} · ${esc(ampHm(p.secs))}</span><strong>${m(p.total)}</strong>
+      <small>${esc(t('amp_co_t_fil'))} ${m(p.fil)} · ${esc(t('amp_co_t_energy'))} ${m(p.energy)} · ${esc(t('amp_co_t_wear'))} ${m(p.wear)}</small><small class="hint">${esc(p.plug ? t('amp_co_plug') : p.w ? t('amp_co_w', { w: p.w }) : t('amp_co_now'))}</small></div>`).join('')}</div>` : ''}
+    <section class="card amp-card amp-costs amp-co-how"><h2>${esc(t('amp_co_how'))}</h2><p class="hint">${esc(t('amp_co_how_p'))}</p><div id="scosts"></div></section>`;
+  view.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { ampCoC.m = shift(+b.dataset.cm); viewCosts(); });
+  view.querySelector('#copdf').onclick = () => window.print();
+  view.querySelector('#cocsv').onclick = () => {
+    const dec = (0.5).toLocaleString(LANG).includes(','), sep = dec ? ';' : ',';
+    const num = v => v == null ? '' : (dec ? String(v).replace('.', ',') : String(v));
+    const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const head = [t('amp_co_c_date'), t('amp_co_c_print'), t('amp_co_c_printer'), t('amp_co_c_status'), 'h', 'g', t('amp_co_t_fil'), 'kWh', t('amp_co_c_meas'), t('amp_co_t_energy'), t('amp_co_t_wear'), t('amp_co_c_sum'), FM.cur];
+    const rows = d.rows.map(r => [String(r.end || r.start).slice(0, 10), r.title, r.printer, r.status === 2 ? 'ok' : 'cancel', num(Math.round(r.secs / 36) / 100), num(r.g != null ? Math.round(r.g * 10) / 10 : null),
+      num(r.fil), num(r.kwh), r.meas ? '1' : '0', num(r.energy), num(r.wear), num(r.total), ''].map(q).join(sep));
+    const blob = new Blob(['﻿' + [head.map(q).join(sep), ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'allmyprinters-costs-' + d.month + '.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  };
+  ampCostsDraw();
+}
+
+// ── Zeitraffer-Studio: Einstellungen + Seite #studio (Mockup 5) ──
+async function ampTlCfgDraw(box) {
+  if (!box) return;
+  let d; try { d = await AMP.remote('studio_get', {}); } catch (e) { box.innerHTML = `<p class="hint">${esc(t('err_generic'))}</p>`; return; }
+  const c = d.cfg, all = !c.pids.length;
+  box.innerHTML = `${!d.ff.ok ? `<div class="note warn-note">${esc(t('amp_tl_noff'))}</div>` : !d.ff.text ? `<p class="hint">${esc(t('amp_tl_notext'))}</p>` : ''}
+    <h3 class="amp-x-h3">${esc(t('amp_tl_which'))}</h3>
+    <label class="chk row"><input type="checkbox" id="stall"${all ? ' checked' : ''}> ${esc(t('amp_tl_all'))}</label>
+    <div class="amp-tl-prs" id="stprs"${all ? ' hidden' : ''}>${d.printers.map(p => `<label class="chk row"><input type="checkbox" data-tlp="${esc(p.id)}"${c.pids.includes(p.id) ? ' checked' : ''}> ${esc(p.name)}${p.cam ? '' : ` <small class="hint">${esc(t('amp_tl_nocam'))}</small>`}</label>`).join('')}</div>
+    <h3 class="amp-x-h3">${esc(t('amp_tl_def'))}</h3>${ampTlOpts(c, 'st')}
+    <label class="chk row"><input type="checkbox" id="stauto"${c.auto ? ' checked' : ''}> ${esc(t('amp_tl_auto'))}</label>
+    <label class="chk row"><input type="checkbox" id="stnote"${c.note ? ' checked' : ''}> ${esc(t('amp_tl_note'))}</label>
+    <p class="hint">${esc(t('amp_tl_keep', { n: d.keep }))}</p>
+    <div class="amp-acts"><button type="button" class="btn pri" id="stsave">${esc(t('save'))}</button><a class="btn" href="#studio">${esc(t('amp_tl_open'))}</a></div>`;
+  ampTlOptsWire(box, 'st');
+  box.querySelector('#stall').onchange = e => { box.querySelector('#stprs').hidden = e.target.checked; };
+  box.querySelector('#stsave').onclick = async () => {
+    const cfg = Object.assign(ampTlOptsRead(box, 'st'), { auto: box.querySelector('#stauto').checked, note: box.querySelector('#stnote').checked,
+      pids: box.querySelector('#stall').checked ? [] : [...box.querySelectorAll('[data-tlp]:checked')].map(x => x.dataset.tlp) });
+    try { await AMP.remote('studio_set', { cfg }); toast(t('amp_saved')); } catch (e) { toast(t('err_generic')); }
+  };
+}
+const ampTlOpts = (c, p) => `<div class="amp-tl-opts"><div class="fld"><span>${esc(t('amp_tl_fmt'))}</span><span class="seg" id="${p}fmt">${['9:16', '16:9', '1:1'].map(f => `<button type="button" data-tv="${f}" class="${c.fmt === f ? 'on' : ''}">${f}</button>`).join('')}</span></div>
+  <div class="fld"><span>${esc(t('amp_tl_len'))}</span><span class="seg" id="${p}len">${[15, 30, 60].map(l => `<button type="button" data-tv="${l}" class="${+c.len === l ? 'on' : ''}">${l} s</button>`).join('')}</span></div>
+  <div class="fld"><span>${esc(t('amp_tl_ov'))}</span><span class="amp-tl-ovs">${['name', 'stats', 'bar', 'logo'].map(k => `<label class="chk"><input type="checkbox" data-ov="${k}"${c.ov && c.ov[k] !== false ? ' checked' : ''}> ${esc(t('amp_tl_ov_' + k))}</label>`).join('')}</span></div></div>`;
+function ampTlOptsWire(box, p) { ['fmt', 'len'].forEach(k => box.querySelectorAll(`#${p}${k} [data-tv]`).forEach(b => b.onclick = () => { box.querySelectorAll(`#${p}${k} [data-tv]`).forEach(x => x.classList.toggle('on', x === b)); if (box._tlChange) box._tlChange(); })); }
+function ampTlOptsRead(box, p) {
+  const v = k => (box.querySelector(`#${p}${k} .on`) || {}).dataset || {};
+  const ov = {}; box.querySelectorAll('[data-ov]').forEach(x => { ov[x.dataset.ov] = x.checked; });
+  return { fmt: v('fmt').tv || '9:16', len: +(v('len').tv || 30), ov };
+}
+const ampTlC = { sel: null, timer: null };
+async function viewStudio() {
+  const g = navGen;
+  view.innerHTML = `<h1>${esc(t('amp_x_studio'))}</h1><div class="loading">${esc(t('loading'))}</div>`;
+  const x = await ampXGate('studio'); if (!x || g !== navGen) return;
+  await ampTlDraw(g);
+  clearInterval(ampTlC.timer);
+  ampTlC.timer = setInterval(() => { if (g !== navGen) { clearInterval(ampTlC.timer); return; } if (document.visibilityState === 'visible') ampTlDraw(g, true); }, 10000);
+}
+async function ampTlDraw(g, quiet) {
+  let d; try { d = await AMP.remote('studio_get', {}); } catch (e) { if (!quiet && g === navGen) view.innerHTML = `<div class="note warn-note">${esc(t('err_generic'))}</div>`; return; }
+  if (g !== navGen) return;
+  const recs = d.recs;
+  if (!ampTlC.sel || !recs.some(r => r.id === ampTlC.sel)) ampTlC.sel = (recs.find(r => r.video) || recs.find(r => r.state !== 'rec') || recs[0] || {}).id || null;
+  const r = recs.find(x => x.id === ampTlC.sel) || null;
+  if (quiet && r && view.querySelector('.amp-tl-main') && view.querySelector('.amp-tl-main').dataset.st === r.state + '|' + (r.video ? r.video.v : '') + '|' + r.n) {
+    view.querySelectorAll('[data-tlr]').forEach(b => { const x = recs.find(y => y.id === b.dataset.tlr); const sm = b.querySelector('small'); if (x && sm) sm.textContent = ampTlSub(x); });
+    return;
+  }
+  const poster = x => x.n ? `studio/f/${x.id}/${x.n}.jpg?n=${x.n}` : '';
+  const AR = { '9:16': '9 / 16', '16:9': '16 / 9', '1:1': '1 / 1' };
+  const c = Object.assign({}, d.cfg, r && r.video ? { fmt: r.video.fmt, len: r.video.len } : {});
+  view.innerHTML = `<div class="amp-tl-head"><h1>${esc(t('amp_x_studio'))}</h1><a class="btn sm" href="#settings/extras">${esc(t('amp_or_settings'))}</a></div>
+    ${!d.ff.ok ? `<div class="note warn-note">${esc(t('amp_tl_noff'))}</div>` : ''}
+    <div class="amp-tl-grid"><div class="amp-tl-list">${recs.length ? recs.map(x => `<button type="button" class="amp-tl-it${x.id === ampTlC.sel ? ' sel' : ''}" data-tlr="${x.id}">
+        <span class="amp-tl-th">${x.n ? `<img src="${poster(x)}" alt="" loading="lazy">` : ''}${x.state === 'rec' ? `<i class="amp-tl-rec">● REC</i>` : x.video ? `<i class="amp-tl-ok">▶</i>` : ''}</span>
+        <span class="amp-tl-tt"><b>${esc(x.title || '?')}</b><span>${esc(x.printer)}</span><small>${esc(ampTlSub(x))}</small></span></button>`).join('')
+      : `<div class="amp-or-empty"><p>${esc(t('amp_tls_empty'))}</p><p class="hint">${esc(t('amp_tls_empty_p'))}</p></div>`}</div>
+    ${r ? `<div class="amp-tl-main" data-st="${esc(r.state + '|' + (r.video ? r.video.v : '') + '|' + r.n)}">
+      <div class="amp-tl-prev" style="aspect-ratio:${AR[c.fmt] || '9 / 16'}">${r.video && r.state !== 'render' ? `<video src="studio/v/${r.id}.mp4?v=${r.video.v}" controls playsinline preload="metadata" poster="${poster(r)}"></video>`
+        : r.n ? `<img src="${poster(r)}" alt="">` : ''}${r.state === 'render' ? `<div class="amp-tl-busy">${spin(t('amp_tl_making'))}</div>` : ''}</div>
+      <div class="amp-tl-side"><h2>${esc(r.title || '?')}</h2><p class="hint">${esc(r.printer)} · ${esc(new Date(r.start).toLocaleString(LANG, { dateStyle: 'medium', timeStyle: 'short' }))}</p>
+        <p class="hint">${esc(ampTlSub(r))}</p>${r.err ? `<p class="hint amp-tl-err">${esc(r.err)}</p>` : ''}
+        ${r.state === 'rec' ? `<p>${esc(t('amp_tl_recording'))}</p>` : `${ampTlOpts(c, 'tl')}
+        <div class="amp-acts"><button type="button" class="btn pri" id="tlmake"${r.state === 'render' || !d.ff.ok ? ' disabled' : ''}>${esc(t(r.video ? 'amp_tl_remake' : 'amp_tl_make'))}</button>
+          ${r.video ? `<a class="btn" href="studio/v/${r.id}.mp4?dl=1&v=${r.video.v}" download="timelapse-${r.id}.mp4">${esc(t('amp_tl_dl'))}</a><button type="button" class="btn" id="tlshare">${esc(t('amp_tl_share'))}</button>` : ''}
+          <button type="button" class="btn danger" id="tldel">${esc(t('amp_tl_del'))}</button></div>`}</div></div>` : ''}</div>`;
+  view.querySelectorAll('[data-tlr]').forEach(b => b.onclick = () => { ampTlC.sel = b.dataset.tlr; ampTlDraw(g); });
+  if (!r) return;
+  const main = view.querySelector('.amp-tl-main');
+  ampTlOptsWire(main, 'tl');
+  main._tlChange = () => { const o = ampTlOptsRead(main, 'tl'); const pv = main.querySelector('.amp-tl-prev'); if (pv) pv.style.aspectRatio = AR[o.fmt]; };
+  const mk = main.querySelector('#tlmake');
+  if (mk) mk.onclick = async () => {
+    mk.disabled = true; mk.innerHTML = spin(t('amp_tl_making'));
+    try { await AMP.remote('studio_render', Object.assign({ id: r.id }, ampTlOptsRead(main, 'tl'))); } catch (e) { toast(e && e.message === 'plan' ? t('amp_x_pro') : t('err_generic')); }
+    setTimeout(() => ampTlDraw(g), 1200);
+  };
+  const del = main.querySelector('#tldel');
+  if (del) del.onclick = async () => { if (!confirm(t('amp_tl_del_q'))) return; await AMP.remote('studio_del', { id: r.id }).catch(() => {}); ampTlC.sel = null; ampTlDraw(g); };
+  const sh = main.querySelector('#tlshare');
+  if (sh) sh.onclick = async () => {
+    sh.disabled = true;
+    try {
+      const b = await (await fetch(`studio/v/${r.id}.mp4?v=${r.video.v}`)).blob();
+      const f = new File([b], (r.title || 'timelapse').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60) + '.mp4', { type: 'video/mp4' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: r.title || 'Timelapse' });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast(t('amp_tl_share_dl')); }
+    } catch (e) { if (!(e && e.name === 'AbortError')) toast(t('err_generic')); }
+    sh.disabled = false;
+  };
+}
+const ampTlSub = x => [x.state === 'rec' ? t('amp_tl_s_rec') : x.state === 'render' ? t('amp_tl_making') : x.video ? t('amp_tl_s_video', { f: x.video.fmt, l: x.video.len }) : t('amp_tl_s_novideo'),
+  t('amp_tl_frames', { n: x.n }), x.secs ? ampHm(x.secs) : '', x.g ? Math.round(x.g) + ' g' : ''].filter(Boolean).join(' · ');
+
+// ══ Navigation des Agenten (15.12.2026, Agent 0.28.0) ══════════════════════════════════════════════════════════════════════
+// Mockups A3 + Handy/Tablet (User 15.12.: „ja passt so super“, „ja passt so“, „ja bau“): am PC (ab 1280 px) Seitenleiste links mit
+// den Unterpunkten des aktiven Bereichs, am Tablet (768–1279 px) eine schmale Symbolleiste, am Handy bleibt alles wie in der App
+// (untere Leiste). Überall steht oben ein großes Suchfeld; es öffnet die Schnellsuche (Strg K): Befehle, Drucker, Spulen, Bibliothek
+// und Modelle auf 3DSEARCH. Nur im Agenten (Apps bekommen nur noch Fehlerbehebungen, 10.12.2026).
+// Die Unterreiter der Seiten (Drucker-Reiter, Spulen-Reiter, Bibliotheks-Leiste) bleiben im Code: die Seitenleiste zeigt eigene Links
+// bzw. spiegelt die Knöpfe der Bibliothek (ein Klick löst das Original aus), CSS blendet die Originale nur am PC aus.
+const NX = { on: !!AMP.agent,   // auch in der gekoppelten Handy-App (15.12.2026) — dort nur das Suchfeld, Leisten der App bleiben (html.amp-nxapp)
+  key: '', v: '', sig: '', libSig: '', pal: null, q: '', sel: 0, flt: 'all', rows: [], msGen: 0, ms: null, msQ: '', msT: 0, ver: '', pro: false, spLoad: false, prLoad: 0, last: null };
+const NX_P = {
+  printer: '<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/>',
+  spool: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
+  box: '<path d="M12 2.5 3.5 7v10l8.5 4.5 8.5-4.5V7z"/><path d="M3.5 7 12 11.5 20.5 7M12 11.5v10"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 8h3v3H8zM13 13h3v3h-3zM13 8h3M8 13v3"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  dl: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  cam: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
+  chev: '<path d="M6 9l6 6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>',
+  layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
+  enter: '<path d="M9 10 4 15l5 5"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12Z"/><path d="M8 11h8M8 14.5h5"/>',
+  warn: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h6M8 11h6"/>',
+  cup: '<path d="M17 8h1a4 4 0 0 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z"/><path d="M7 2v3M11 2v3M15 2v3"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.2A3.5 3.5 0 0 0 9 11.5c0 3.2 6 1.8 6 5a3.5 3.5 0 0 1-6 1.3M12 5.5v2M12 18v1.5"/>',
+  film: '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/><circle cx="9.5" cy="12" r="2.5"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  tag: '<path d="M3.5 12.5 12 4h7.5v7.5L11 20z"/><circle cx="15.5" cy="8.5" r="1.3"/>',
+};
+const nxLabel = b => { const sp = [...b.querySelectorAll('span')].find(x => x.textContent.trim()); return (sp ? sp.textContent : b.textContent).trim(); };
+const nxI = (k, w) => `<svg class="nx-i" viewBox="0 0 24 24"${w ? ` width="${w}" height="${w}"` : ''} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NX_P[k] || ''}</svg>`;
+const nxOpenQ = () => !!(NX.pal && NX.pal.open);
+const nxMac = () => /Mac|iPhone|iPad/.test(navigator.platform || '') || /Mac OS X/.test(navigator.userAgent || '');
+const nxKbd = () => nxMac() ? '⌘ K' : t('amp_nx_ctrl') + ' K';
+/** Aktiver Bereich aus der Route (app.js route(), um amp-views erweitert) */
+function nxKeyOf(r) {
+  const v = r.v, s = r.sub;
+  if (v === 'printers' && s === 'library') return 'library';
+  if (v === 'printers') return 'printers';
+  if (['print', 'edit', 'gcode'].includes(v)) return 'print';
+  if (['spools', 'locations', 'catalog', 'labels'].includes(v)) return 'spools';
+  if (['models', 'model', 'contests', 'contest'].includes(v)) return 'models';
+  if (v === 'guide') return 'help';
+  return v;   // requests, costs, studio, history, stats, settings, news, import …
+}
+function nxBuild() {
+  const H = document.documentElement;
+  H.classList.add('amp-nx');
+  H.classList.toggle('amp-nxapp', !!AMP.inApp);
+  const A = (k, ic, label, extra = '') => `<a href="#${k === 'printers' ? 'printers' : k}" data-nx="${k}"${extra}>${nxI(ic)}<span class="nx-l">${esc(label)}</span><b class="nx-c" data-nxc="${k}" hidden></b></a>`;
+  const side = document.createElement('aside');
+  side.id = 'ampSide'; side.className = 'nx-side'; side.setAttribute('aria-label', t('amp_nx_nav'));
+  side.innerHTML = `<a class="nx-brand" href="#printers"><span class="fmx-mark"></span><span>AllMyPrinters</span></a>
+    <a class="nx-print" href="#print" data-nx="print">${nxI('dl')}<span>${esc(t('tab_print'))}</span><kbd>D</kbd></a>
+    <nav class="nx-nav">
+      ${A('printers', 'printer', t('tab_printers'))}<div class="nx-sub" data-nxsub="printers"></div>
+      ${A('spools', 'spool', t('tab_spools'))}<div class="nx-sub" data-nxsub="spools"></div>
+      ${A('library', 'box', t('tab_library'))}<div class="nx-sub" data-nxsub="library"></div>
+      ${A('models', 'search', t('amp_nav_find'))}<div class="nx-sub" data-nxsub="models"></div>
+      <p class="nx-grp">${esc(t('amp_nx_workshop'))}</p>
+      ${A('requests', 'inbox', t('amp_x_nav_orders'), ' hidden')}${A('history', 'clock', t('tab_history'))}${A('stats', 'chart', t('tab_stats'))}
+      ${A('costs', 'coin', t('amp_x_nav_costs'), ' hidden')}${A('studio', 'film', t('amp_x_nav_studio'), ' hidden')}
+    </nav>
+    <div class="nx-fill"></div>
+    <nav class="nx-nav nx-bot">${A('settings', 'gear', t('tab_settings'))}
+      <details class="nx-help"><summary data-nx="help">${nxI('help')}<span class="nx-l">${esc(t('amp_nx_help'))}</span>${nxI('chev')}</summary><div class="nx-helpl">
+        <a href="#guide">${nxI('book')}<span>${esc(t('amp_guide_link'))}</span></a>
+        <a href="https://allmyprinters.com/${esc(LANG)}/community/" target="_blank" rel="noopener">${nxI('chat')}<span>${esc(t('amp_cm_link'))} ↗</span></a>
+        <a href="#printers" data-report="">${nxI('warn')}<span>${esc(t('amp_rep_btn'))}</span></a>
+        ${window.AMPNative ? '' : `<a href="https://allmyprinters.com/${esc(LANG)}/donate/" target="_blank" rel="noopener">${nxI('cup')}<span>${esc(t('amp_coffee'))}</span></a>`}</div></details></nav>
+    <a class="nx-agent" href="#settings/agent"><i class="nx-dot"></i><span><b>${esc(t('amp_nx_agent'))}</b><small class="nx-ver"></small></span><em class="nx-pro" hidden>PRO</em></a>
+    <div class="nx-tools"><button type="button" data-nxact="scan" title="${esc(t('scan_btn'))}" aria-label="${esc(t('scan_btn'))}">${nxI('scan')}</button>
+      <a href="#news" class="nx-news" title="${esc(t('amp_news_h'))}" aria-label="${esc(t('amp_news_h'))}">${nxI('bell')}<i></i></a>
+      <button type="button" data-nxact="theme" title="${esc(t('theme_toggle'))}" aria-label="${esc(t('theme_toggle'))}"><span class="nx-moon">${nxI('moon')}</span><span class="nx-sun">${nxI('sun')}</span></button></div>`;
+  const R = (k, ic, label, extra = '') => `<a href="#${k}" data-nx="${k}"${extra}>${nxI(ic)}<span>${esc(label)}</span><b class="nx-c" data-nxc="${k}" hidden></b></a>`;
+  const rail = document.createElement('aside');
+  rail.id = 'ampRail'; rail.className = 'nx-rail'; rail.setAttribute('aria-label', t('amp_nx_nav'));
+  rail.innerHTML = `<a class="nx-rmark" href="#printers" aria-label="AllMyPrinters"><span class="fmx-mark"></span></a>
+    <a class="nx-rprint" href="#print" data-nx="print" title="${esc(t('tab_print'))}" aria-label="${esc(t('tab_print'))}">${nxI('dl')}</a>
+    ${R('printers', 'printer', t('tab_printers'))}${R('spools', 'spool', t('tab_spools'))}${R('library', 'box', t('tab_library'))}${R('models', 'search', t('amp_nav_models'))}
+    ${R('requests', 'inbox', t('amp_x_nav_orders'), ' hidden')}${R('history', 'clock', t('tab_history'))}${R('stats', 'chart', t('tab_stats'))}
+    <span class="nx-fill"></span>
+    <div class="nx-rtools"><button type="button" data-nxact="scan" title="${esc(t('scan_btn'))}" aria-label="${esc(t('scan_btn'))}">${nxI('scan')}</button>
+      <a href="#news" class="nx-news" title="${esc(t('amp_news_h'))}" aria-label="${esc(t('amp_news_h'))}">${nxI('bell')}<i></i></a>
+      <button type="button" data-nxact="theme" title="${esc(t('theme_toggle'))}" aria-label="${esc(t('theme_toggle'))}"><span class="nx-moon">${nxI('moon')}</span><span class="nx-sun">${nxI('sun')}</span></button></div>
+    ${R('settings', 'gear', t('amp_nx_set_s'))}${R('guide', 'help', t('amp_nx_help_s'))}
+    <a class="nx-ragent" href="#settings/agent" title="${esc(t('amp_nx_agent'))}" aria-label="${esc(t('amp_nx_agent'))}"><i class="nx-dot"></i></a>`;
+  const top = document.createElement('div');
+  top.id = 'ampTop'; top.className = 'nx-top';
+  top.innerHTML = `<button type="button" class="nx-cmd" id="ampCmd" aria-haspopup="dialog">${nxI('search')}<span>${esc(t('amp_nx_search'))}</span><kbd>${esc(nxKbd())}</kbd></button>`;
+  document.body.insertBefore(side, document.body.firstChild);
+  document.body.insertBefore(rail, side.nextSibling);
+  const main = document.getElementById('view'); main.parentNode.insertBefore(top, main);
+  top.querySelector('#ampCmd').onclick = () => nxOpen();
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-nxact]'); if (!b) return;
+    if (b.dataset.nxact === 'scan') { const s = document.getElementById('fmScan'); if (s) s.click(); }
+    if (b.dataset.nxact === 'theme') AMP_THEME.set(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  });
+  // Hilfe-Menü schließt nach Wahl bzw. beim Klick daneben
+  document.addEventListener('click', e => { document.querySelectorAll('details.nx-help[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('a')) d.open = false; }); });
+  // Tastatur: Strg/⌘ K öffnet die Suche, „/“ auch; „d“ = Drucken (nicht beim Tippen, nicht über Dialogen)
+  document.addEventListener('keydown', e => {
+    // Fokus kann nach dem Schließen kurz noch in der (versteckten) Sucheingabe stehen → zählt nicht als Tippen
+    const typing = e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) && !(NX.pal && !NX.pal.open && NX.pal.contains(e.target));
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); if (nxOpenQ()) nxClose(); else nxOpen(); return; }
+    if (typing || e.ctrlKey || e.metaKey || e.altKey || (typeof dlg !== 'undefined' && dlg.open) || nxOpenQ()) return;
+    if (e.key === '/') { e.preventDefault(); nxOpen(); }
+    else if ((e.key === 'd' || e.key === 'D') && !e.shiftKey && ps_ok()) { e.preventDefault(); location.hash = 'print'; }
+  });
+  new MutationObserver(() => { if (!NX.raf) NX.raf = requestAnimationFrame(() => { NX.raf = 0; nxSync(); }); }).observe(view, { childList: true, subtree: true });
+  window.addEventListener('hashchange', () => setTimeout(nxSync, 0));
+  setInterval(() => { if (document.visibilityState === 'visible') nxBadges(); }, 30000);
+  AMP.native('info', {}).then(i => { NX.ver = (i && i.version) || ''; nxAgent(); }).catch(() => {});
+  const plan = () => AMP.remote && AMP.remote('plan_status').then(s => { NX.pro = !!(s && s.plan === 'pro'); nxAgent(); }).catch(() => {});
+  plan(); setTimeout(plan, 20000); setInterval(plan, 600000);
+  nxSync();
+}
+function nxAgent() {
+  document.querySelectorAll('#ampSide .nx-ver').forEach(x => { x.textContent = NX.ver ? t('amp_version', { v: NX.ver }) : ''; });
+  document.querySelectorAll('#ampSide .nx-pro').forEach(x => { x.hidden = !NX.pro; });
+}
+/** Zähler an Drucker, Spulen (fast leer), Warteschlange, Anfragen; Zusatzfunktionen ein-/ausblenden */
+function nxBadges() {
+  const set = (k, n, txt) => document.querySelectorAll(`[data-nxc="${k}"]`).forEach(b => { const rail = !!b.closest('#ampRail'); b.hidden = !n; b.textContent = n ? (rail ? (n > 99 ? '99+' : String(n)) : txt || String(n)) : ''; });
+  const nP = pv.data && pv.data.connections ? pv.data.connections.reduce((a, c) => a + (c.printers || []).length, 0) : ((AMP.db || {}).printers || []).length;
+  set('printers', nP, String(nP));
+  if (!NX.spLoad && !(st.spools || []).length) { NX.spLoad = true; loadSpools().then(nxBadges).catch(() => {}); }
+  const low = (st.spools || []).filter(s => !s.archived && isLow(s)).length;
+  set('spools', low, t('amp_nx_low', { n: low }));
+  const xd = ampXState && ampXState.d;
+  for (const k of ['requests', 'costs', 'studio']) {
+    const on = !!(xd && xd[k === 'requests' ? 'orders' : k] && xd[k === 'requests' ? 'orders' : k].on);
+    document.querySelectorAll(`#ampSide [data-nx="${k}"], #ampRail [data-nx="${k}"]`).forEach(a => { a.hidden = !on; });
+  }
+  const nO = xd && xd.orders && xd.orders.on ? +xd.orders.n || 0 : 0;
+  set('requests', nO, t('amp_nx_new', { n: nO }));
+}
+/** Gespiegelte Knöpfe lösen das Original aus — erst beim Klick gesucht (Abschnitt + Position): die Seiten zeichnen ihre Leisten oft mit
+ *  gleichem Inhalt neu, ein beim Spiegeln gemerkter Knopf wäre dann schon ersetzt und der Klick ginge ins Leere. */
+function nxOrigClick(root, sec, i, sel = 'button') {
+  const r = view.querySelector(root), s = r && r.querySelector(sec), o = s && s.querySelectorAll(sel)[i];
+  if (o) o.click();
+}
+/** Unterpunkte des aktiven Bereichs (nur PC): Drucker-Reiter, Spulen-Reiter, Bibliothek gespiegelt */
+function nxSubs(key, r) {
+  const box = k => document.querySelector(`#ampSide [data-nxsub="${k}"]`);
+  const L = (href, label, on, n) => `<a href="${href}" class="nx-si${on ? ' on' : ''}"${on ? ' aria-current="page"' : ''}><span>${esc(label)}</span>${n ? `<b class="nx-c">${n}</b>` : ''}</a>`;
+  const pb = box('printers'), sb = box('spools'), lbx = box('library');
+  if (pb) {
+    let h = '';
+    if (key === 'printers') {
+      const s = r.sub || 'overview', hasCam = prHasCam || ampCwPrinters().length > 0, qn = ampQC.d && ampQC.d.on ? ampQC.d.jobs.filter(j => j.state === 'wait').length : 0;
+      h = L('#printers', t('pr_tab_overview'), s === 'overview') + (hasCam ? L('#cams', t('amp_cw_h'), s === 'cams') : '')
+        + (AMP.remote ? L('#pqueue', t('amp_q_h'), s === 'pqueue', qn) : '') + L('#jobs', t('pr_tab_jobs'), s === 'jobs') + L('#maint', t('pr_tab_maint'), s === 'maint')
+        + L('#connect', t('pr_tab_connect'), s === 'connect');
+    }
+    if (pb.innerHTML !== h) pb.innerHTML = h;
+  }
+  if (sb) {
+    const h = key === 'spools' ? L('#spools', t('amp_nx_allsp'), r.v === 'spools') + L('#locations', t('tab_locations'), r.v === 'locations') + L('#catalog', t('tab_catalog'), r.v === 'catalog') : '';
+    if (sb.innerHTML !== h) sb.innerHTML = h;
+  }
+  if (lbx) {
+    // Bibliothek: Ansichten + Ordner aus ihrer eigenen Leiste (.amp-lbside) — Knöpfe gespiegelt, ein Klick löst das Original aus
+    const side = key === 'library' ? view.querySelector('.amp-lbside') : null;
+    const sig = side ? side.innerHTML : '';
+    if (sig !== NX.libSig || (!side && lbx.firstChild)) {
+      NX.libSig = sig; lbx.innerHTML = '';
+      if (side) for (const sec of ['views', 'folders']) {
+        const s = side.querySelector(`[data-sec="${sec}"]`); if (!s) continue;
+        s.querySelectorAll('button').forEach((b, i) => {
+          const c = document.createElement('button');
+          c.type = 'button'; c.className = 'nx-si' + (b.classList.contains('on') ? ' on' : '') + (b.dataset.newf ? ' nx-newf' : '');
+          const n = b.querySelector('b');
+          c.innerHTML = (b.dataset.newf ? nxI('plus', 15) : '') + `<span>${esc(nxLabel(b))}</span>` + (n && n.textContent ? `<b class="nx-c">${esc(n.textContent)}</b>` : '');
+          if (b.style.paddingLeft && b.dataset.f && b.dataset.f !== '*') c.style.paddingLeft = (parseInt(b.style.paddingLeft, 10) + 10) + 'px';
+          if (b.dataset.f === '*') return;   // „Alle Ordner“ = „Alle Modelle“ oben
+          c.onclick = () => nxOrigClick('.amp-lbside', `[data-sec="${sec}"]`, i);
+          lbx.appendChild(c);
+        });
+      }
+    }
+    if (side) nxLibChips(side);
+  }
+  const mbx = box('models');
+  if (mbx) {
+    // Modellsuche: „Deine Bibliothek“ aus ihrer Filterspalte (#msside) links gespiegelt, die Filter selbst als Knöpfe über den Treffern (nxMsBar)
+    const side = key === 'models' ? view.querySelector('#msside') : null;
+    const lib = side ? side.querySelector('[data-sb="lib"] .amp-sbbody') : null, sig = lib ? lib.innerHTML : '';
+    if (sig !== NX.msLibSig || (!lib && mbx.firstChild)) {
+      NX.msLibSig = sig; mbx.innerHTML = '';
+      if (lib) {
+        const h = document.createElement('p'); h.className = 'nx-subh'; h.textContent = t('amp_mslib_h'); mbx.appendChild(h);
+        lib.querySelectorAll('button.amp-sbrow').forEach((b, i) => {
+          const c = document.createElement('button'), imp = !!b.dataset.s3di, n = b.querySelector('b');
+          c.type = 'button'; c.className = 'nx-si' + (imp ? ' nx-newf' : '');
+          c.innerHTML = (imp ? nxI('dl', 15) : '') + `<span>${esc(imp ? t('amp_nx_s3di') : nxLabel(b))}</span>` + (n && n.textContent ? `<b class="nx-c">${esc(n.textContent)}</b>` : '');
+          c.onclick = () => nxOrigClick('#msside', '[data-sb="lib"] .amp-sbbody', i, 'button.amp-sbrow');
+          mbx.appendChild(c);
+        });
+      }
+    }
+    if (side) nxMsBar(side);
+  }
+}
+/** PC: Filter der Modellsuche als Knöpfe über den Treffern (die Filterspalte #msside ist dort ausgeblendet, 15.12.2026). Die Menüs sind Spiegel
+ *  ihrer Abschnitte in #msside, ein Klick löst das Original aus — Zustand und Logik (Plattformen erst mit „Anwenden“) bleiben dort. */
+const NX_CHDN = '<svg class="nx-msch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+function nxMsOrig(sd, b) {
+  if (b.dataset.nxid) return sd.querySelector('#' + CSS.escape(b.dataset.nxid));
+  for (const k of ['sbsrc', 'sbsort', 'sbprice', 'sbg']) if (k in b.dataset) return sd.querySelector(`[data-${k}="${CSS.escape(b.dataset[k])}"]`);
+  return null;
+}
+/** Wiederfinden des fokussierten Knopfs nach dem Neuzeichnen (Tastatur) */
+function nxMsSel(el) {
+  if (!el || !el.dataset) return null;
+  if (el.dataset.nxms) return `[data-nxms="${el.dataset.nxms}"]`;
+  if (el.dataset.nxid) return `[data-nxid="${el.dataset.nxid}"]`;
+  for (const k of ['sbsrc', 'sbsort', 'sbprice', 'sbg']) if (k in el.dataset) return `.nx-msmenu [data-${k}="${CSS.escape(el.dataset[k])}"]`;
+  return el.classList.contains('nx-msreset') ? '.nx-msreset' : null;
+}
+function nxMsBar(side) {
+  const bar = document.getElementById('msbar'); if (!bar) return;
+  if (!NX.msBound) {
+    NX.msBound = true;
+    const redraw = () => { const sd = view.querySelector('#msside'); if (sd) nxMsBar(sd); };
+    // außerhalb klicken / Esc / Seitenwechsel schließt das Menü (composedPath: der geklickte Knopf ist nach dem Neuzeichnen schon ersetzt)
+    document.addEventListener('click', e => { if (NX.msOpen && !NX.msProxy && !e.composedPath().some(n => n.classList && n.classList.contains('nx-msf'))) { NX.msOpen = null; redraw(); } });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !NX.msOpen || nxOpenQ()) return;
+      const k = NX.msOpen; NX.msOpen = null; e.preventDefault(); redraw();
+      const p = document.querySelector(`.nx-msf [data-nxms="${k}"]`); if (p) p.focus();
+    });
+    window.addEventListener('hashchange', () => { NX.msOpen = null; });
+  }
+  let row = bar.querySelector(':scope > .nx-msf');
+  const open = NX.msOpen && side.querySelector(`[data-sb="${NX.msOpen}"] .amp-sbbody`) ? NX.msOpen : null;
+  const cont = side.querySelector('.amp-sbcont');
+  const sig = [open, JSON.stringify(msF), ms.designer || '', open ? side.querySelector(`[data-sb="${open}"] .amp-sbbody`).innerHTML : '', cont ? cont.innerHTML : ''].join('|');
+  if (row && row.dataset.sig === sig) return;
+  const fsel = row && row.contains(document.activeElement) ? nxMsSel(document.activeElement) : null;
+  if (!row) {
+    row = document.createElement('div'); row.className = 'nx-msf'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', t('amp_mf_h'));
+    bar.appendChild(row);
+    row.addEventListener('click', e => {
+      const sd = view.querySelector('#msside'); if (!sd) return;
+      const p = e.target.closest('[data-nxms]');
+      if (p) { NX.msOpen = NX.msOpen === p.dataset.nxms ? null : p.dataset.nxms; return nxMsBar(sd); }
+      if (e.target.closest('[data-nxdes]')) { NX.msOpen = null; return msApply(() => { ms.designer = ''; }); }
+      if (e.target.closest('.nx-msreset')) { NX.msOpen = null; return msApply(() => { Object.assign(msF, { ...MS_F0, src: [] }); ms.designer = ''; }); }
+      const b = e.target.closest('.nx-msmenu button'); if (!b) return;
+      const o = nxMsOrig(sd, b); if (!o) return;
+      if (!('sbsrc' in b.dataset)) NX.msOpen = null;   // Plattformen: mehrere wählen, „Anwenden“/„Alle“ schließt
+      NX.msProxy = true; try { o.click(); } finally { NX.msProxy = false; }   // der weitergereichte Klick ist kein „Klick daneben“
+      nxMsBar(sd);
+    });
+  }
+  row.dataset.sig = sig;
+  const pill = (k, ico, label, act, extra) => `<button type="button" class="nx-mspill${act ? ' act' : ''}${open === k ? ' open' : ''}" data-nxms="${k}" aria-haspopup="true" aria-expanded="${open === k}">${ico}<span>${esc(label)}</span>${extra || ''}${NX_CHDN}</button>`;
+  const sel = msF.src, srcAct = sel.length > 0 && sel.length < MS_SBSRC.length;
+  let h = pill('src', I_GLOBE, t('amp_mf_src'), srcAct, srcAct ? `<small>${sel.length}</small>` : '')
+    + pill('sort', I_SORT, t('amp_mf_s_' + msF.sort), msF.sort !== 'relevance')
+    + pill('price', I_PRICE, msF.price ? t(msF.price === 'free' ? 'amp_models_free' : 'amp_mf_p_paid') : t('amp_mf_price'), !!msF.price)
+    + pill('area', I_AREAS, msF.group ? t('amp_g_' + msF.group) : t('amp_mf_area'), !!msF.group);
+  if (ms.designer) h += `<button type="button" class="nx-mspill act" data-nxdes="1" aria-label="${esc(t('amp_mf_off', { f: ms.designer }))}">${I_USER}<span>${esc(ms.designer)}</span><span aria-hidden="true">×</span></button>`;
+  if (msFN(msF) || ms.designer) h += `<button type="button" class="nx-msreset">${esc(t('amp_mf_reset'))}</button>`;
+  if (cont) h += `<a class="nx-mspill nx-mscont" href="#contests">${cont.innerHTML}</a>`;
+  row.innerHTML = h;
+  if (open) {
+    const body = side.querySelector(`[data-sb="${open}"] .amp-sbbody`).cloneNode(true);
+    body.querySelectorAll('[id]').forEach(e => { e.dataset.nxid = e.id; e.removeAttribute('id'); });   // keine doppelten Ids (sball, sbapply)
+    body.querySelectorAll('.amp-sbcont').forEach(e => e.remove());   // Wettbewerbe stehen als eigener Knopf rechts
+    const m = document.createElement('div'); m.className = 'nx-msmenu'; m.dataset.nxmenu = open; m.setAttribute('role', 'group');
+    const p = row.querySelector(`[data-nxms="${open}"]`); m.setAttribute('aria-label', p ? p.textContent.trim() : open);
+    m.appendChild(body); row.appendChild(m);
+    if (p) m.style.left = Math.max(0, Math.min(p.offsetLeft, row.clientWidth - m.offsetWidth)) + 'px';
+  }
+  if (fsel) { const f = row.querySelector(fsel); if (f) f.focus(); }
+}
+/** PC: Dateityp, „Passt auf“ und Tags als Chips über der Suche der Bibliothek (die eigene Leiste ist dort ausgeblendet) */
+function nxLibChips(side) {
+  const main = view.querySelector('.amp-lbmain'); if (!main) return;
+  let row = main.querySelector(':scope > .nx-lbchips');
+  const parts = [];
+  for (const [sec, lbl] of [['types', t('amp_lib_type_h')], ['fit', t('amp_lib_fit_h')], ['tags', t('amp_lt_h')]]) {
+    const s = side.querySelector(`[data-sec="${sec}"]`); if (!s) continue;
+    const bs = [...s.querySelectorAll('button')]; if (!bs.length) continue;
+    parts.push({ lbl, bs, sec });
+  }
+  const sig = parts.map(p => p.bs.map(b => b.textContent + (b.classList.contains('on') ? '1' : '0')).join(',')).join('|');
+  if (row && row.dataset.sig === sig) return;
+  if (!row) { row = document.createElement('div'); row.className = 'nx-lbchips'; const bar = main.querySelector(':scope > .lbbar'); main.insertBefore(row, bar || main.firstChild); }
+  row.dataset.sig = sig; row.innerHTML = '';
+  parts.forEach((p, i) => {
+    if (i) { const sp = document.createElement('i'); sp.className = 'nx-lbsep'; row.appendChild(sp); }
+    const h = document.createElement('span'); h.className = 'nx-lbh'; h.textContent = p.lbl; row.appendChild(h);
+    p.bs.forEach((b, j) => {
+      const c = document.createElement('button');
+      c.type = 'button'; c.className = 'nx-chip' + (b.classList.contains('on') ? ' on' : '') + (b.classList.contains('lnk') ? ' nx-chipl' : '');
+      const n = b.querySelector('b');
+      c.innerHTML = `<span>${esc(nxLabel(b))}</span>${n && n.textContent ? `<b>${esc(n.textContent)}</b>` : ''}`;
+      c.onclick = () => nxOrigClick('.amp-lbside', `[data-sec="${p.sec}"]`, j);
+      row.appendChild(c);
+    });
+  });
+}
+function nxSync() {
+  if (!NX.on) return;
+  let r; try { r = route(); } catch (e) { return; }
+  const key = nxKeyOf(r), H = document.documentElement;
+  H.classList.toggle('amp-nxapp', !!AMP.inApp);   // gekoppelte Handy-App: Grunddesign der App, nur Schnellsuche
+  if (H.dataset.nx !== key) H.dataset.nx = key;
+  if (H.dataset.nxv !== r.v) H.dataset.nxv = r.v;
+  document.querySelectorAll('#ampSide [data-nx], #ampRail [data-nx]').forEach(a => {
+    const on = a.dataset.nx === key || (key === 'help' && a.dataset.nx === 'guide');
+    a.classList.toggle('on', on);
+    if (a.tagName === 'A') { if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  });
+  nxSubs(key, r);
+  nxBadges();
+}
+
+// ── Schnellsuche (Strg K) ──
+const nxNorm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+/** Trefferwert: alle Wörter der Suche kommen vor (am Wortanfang besser); 0 = kein Treffer */
+function nxScore(text, q) {
+  const tx = nxNorm(text), ws = nxNorm(q).split(/\s+/).filter(Boolean);
+  if (!ws.length) return 1;
+  let sc = 0;
+  for (const w of ws) {
+    const i = tx.indexOf(w); if (i < 0) return 0;
+    sc += i === 0 ? 3 : /[\s·,/(#-]/.test(tx[i - 1]) ? 2 : 1;
+  }
+  return sc;
+}
+/** Treffer im Text hervorheben (nur erste Fundstelle je Wort) */
+function nxMark(text, q) {
+  const s = String(text || ''), n = nxNorm(s), ws = nxNorm(q).split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length);
+  const hit = new Array(s.length).fill(false);
+  for (const w of ws) { const i = n.indexOf(w); if (i >= 0) for (let k = i; k < i + w.length && k < s.length; k++) hit[k] = true; }
+  let out = '', on = false;
+  for (let k = 0; k < s.length; k++) { if (hit[k] !== on) { out += hit[k] ? '<mark>' : '</mark>'; on = hit[k]; } out += esc(s[k]); }
+  return out + (on ? '</mark>' : '');
+}
+function nxCmds() {
+  const go = h => () => { location.hash = h; };
+  const hasCam = prHasCam || ampCwPrinters().length > 0, xd = (ampXState && ampXState.d) || {};
+  const c = [
+    { ic: 'dl', l: t('tab_print'), kw: 'print drucken slice slicen imprimer imprimir stampa printen', act: go('print'), q: 1 },
+    { ic: 'plus', l: t('pr_tab_connect'), kw: 'add printer drucker hinzufügen neu verbinden connect', act: go('connect'), q: 1 },
+    { ic: 'plus', l: t('add_spool'), kw: 'new spool neue spule anlegen filament', act: () => { location.hash = 'spools'; setTimeout(() => editSpool(null), 350); }, q: 1 },
+    { ic: 'printer', l: t('tab_printers'), kw: 'printers drucker übersicht overview', act: go('printers') },
+    ...(hasCam ? [{ ic: 'cam', l: t('amp_cw_h'), kw: 'cameras kamera webcam live', act: go('cams'), q: 1 }] : []),
+    ...(AMP.remote ? [{ ic: 'list', l: t('amp_q_h'), kw: 'queue warteschlange', act: go('pqueue'), q: 1 }] : []),
+    { ic: 'clock', l: t('pr_tab_jobs'), kw: 'jobs druckaufträge prints', act: go('jobs') },
+    { ic: 'wrench', l: t('pr_tab_maint'), kw: 'maintenance wartung', act: go('maint') },
+    { ic: 'spool', l: t('tab_spools'), kw: 'spools spulen filament', act: go('spools') },
+    { ic: 'pin', l: t('tab_locations'), kw: 'locations lagerorte regal shelf', act: go('locations') },
+    { ic: 'book', l: t('tab_catalog'), kw: 'catalog katalog spoolman', act: go('catalog') },
+    { ic: 'box', l: t('tab_library'), kw: 'library bibliothek files dateien models', act: go('library') },
+    { ic: 'search', l: t('amp_nav_find'), kw: 'models modelle suchen 3dsearch find', act: go('models') },
+    ...(xd.orders && xd.orders.on ? [{ ic: 'inbox', l: t('amp_x_nav_orders'), kw: 'requests anfragen orders aufträge', act: go('requests') }] : []),
+    ...(xd.costs && xd.costs.on ? [{ ic: 'coin', l: t('amp_x_nav_costs'), kw: 'costs kosten', act: go('costs') }] : []),
+    ...(xd.studio && xd.studio.on ? [{ ic: 'film', l: t('amp_x_nav_studio'), kw: 'timelapse zeitraffer studio video', act: go('studio') }] : []),
+    { ic: 'clock', l: t('tab_history'), kw: 'history verlauf', act: go('history') },
+    { ic: 'chart', l: t('tab_stats'), kw: 'statistics statistik', act: go('stats') },
+    { ic: 'gear', l: t('tab_settings'), kw: 'settings einstellungen', act: go('settings'), q: 1 },
+    ...['general', 'print', 'spools', 'alerts', 'agent', 'extras', 'data'].map(g => ({ ic: 'gear', l: t('tab_settings') + ' › ' + t('amp_sg_' + g), kw: 'settings einstellungen ' + g, act: go('settings/' + g) })),
+    { ic: 'bell', l: t('amp_news_h'), kw: 'news neuigkeiten', act: go('news') },
+    { ic: 'scan', l: t('scan_btn'), kw: 'scan qr code scannen', act: () => { const s = document.getElementById('fmScan'); if (s) s.click(); } },
+    { ic: document.documentElement.getAttribute('data-theme') === 'dark' ? 'sun' : 'moon', l: t(document.documentElement.getAttribute('data-theme') === 'dark' ? 'amp_nx_light_mode' : 'amp_nx_dark_mode'), kw: 'theme dark light dunkel hell design',
+      act: () => AMP_THEME.set(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark') },
+    { ic: 'book', l: t('amp_guide_link'), kw: 'help hilfe guide anleitung', act: go('guide') },
+    { ic: 'chat', l: t('amp_cm_link'), kw: 'community forum hilfe help', act: () => window.open(`https://allmyprinters.com/${LANG}/community/`, '_blank', 'noopener') },
+    { ic: 'warn', l: t('amp_rep_btn'), kw: 'report problem melden bug fehler support', act: () => { const a = document.querySelector('#ampSide [data-report]') || document.querySelector('[data-report]'); if (a) a.click(); } },
+  ];
+  // Licht je Drucker (aus dem letzten Stand der Druckerübersicht)
+  for (const cn of (pv.data && pv.data.connections) || []) for (const p of cn.printers || []) {
+    if (!p.online || p.locked || p.ro) continue;
+    for (const l of ((p.ctl || {}).lights) || []) {
+      const on = !!l.on;
+      c.push({ ic: 'bulb', l: t(on ? 'amp_nx_light_off' : 'amp_nx_light_on', { p: p.name }) + ((p.ctl.lights.length > 1) ? ' (' + ampCtlName(l, true) + ')' : ''), kw: 'light licht lampe led ' + (on ? 'off aus' : 'on an ein'), sub: p.name, cmd: 1,
+        act: () => { ampCtlSend({ printer: p.id, cmd: 'light', id: l.id, on: !on }); l.on = !on; toast(t(!on ? 'amp_ctl_on' : 'amp_ctl_off') + ' · ' + p.name); } });
+    }
+  }
+  return c;
+}
+function nxPrinters() {
+  const out = [];
+  const list = pv.data && pv.data.connections ? pv.data.connections.flatMap(cn => (cn.printers || []).map(p => ({ p, prov: cn.provider }))) : ((AMP.db || {}).printers || []).map(p => ({ p, prov: '' }));
+  for (const { p } of list) out.push({ ic: 'printer', l: p.name || '?', sub: [p.model || p.brand || '', p.job && p.job.title ? p.job.title : ''].filter(Boolean).join(' · '), pid: p.id,
+    act: () => nxToPrinter(p.id) });
+  return out;
+}
+function nxToPrinter(pid) {
+  const find = () => view.querySelector(`.pcard [data-pid="${CSS.escape(String(pid))}"]`);
+  const go = () => { const x = find(); if (!x) return false; const card = x.closest('.pcard'); card.scrollIntoView({ block: 'center', behavior: 'smooth' }); card.classList.add('nx-flash'); setTimeout(() => card.classList.remove('nx-flash'), 1600); return true; };
+  if (location.hash !== '#printers' && location.hash !== '') location.hash = 'printers';
+  let n = 0; const tm = setInterval(() => { if (go() || ++n > 30) clearInterval(tm); }, 150);
+}
+function nxSpools() {
+  return (st.spools || []).filter(s => !s.archived).map(s => ({ dot: s.color || '#888', l: ampSpName(s) || s.name || '#' + s.id, sub: [s.color_name, '#' + s.id, s.left != null ? Math.max(0, Math.round(s.left)) + ' g' : '', s.location].filter(Boolean).join(' · '),
+    kw: [s.name, s.brand, s.material, s.color_name, '#' + s.id, s.location].join(' '), low: isLow(s), act: () => { location.hash = 's' + s.id; } }));
+}
+function nxLib() {
+  const fs_ = (lb.d && lb.d.files) || [];
+  return fs_.filter(f => !f.parent).map(f => {
+    const p1 = (f.plates || []).find(p => p.thumb);
+    const img = f.photo ? `api.php?a=lib_thumb&id=${f.id}&n=0&v=${f.v}` : p1 ? `api.php?a=lib_thumb&id=${f.id}&n=${p1.n}&v=${f.v}` : '';
+    const canP = ps_ok() && !f.want && f.print !== false;
+    return { img, ic: 'box', l: f.name, sub: [String(f.ext || '').toUpperCase(), f.printed ? ago(f.printed) : '', f.folder || ''].filter(Boolean).join(' · '),
+      kw: [f.name, f.folder, (f.tags || []).join(' '), f.orig].join(' '),
+      btn: canP ? t(f.printed ? 'amp_nx_again' : 'tab_print') : '', btnAct: canP ? () => { nxClose(); ampLibPrint(f); } : null,
+      act: () => { location.hash = 'library/' + f.id; } };
+  });
+}
+async function nxLibLoad() {
+  if (lb.d || NX.libLoading) return;
+  NX.libLoading = true;
+  try { lb.d = await get('lib_list'); } catch (e) {} finally { NX.libLoading = false; }
+  if (nxOpenQ()) nxDraw();
+}
+function nxMs(q) {
+  clearTimeout(NX.msT);
+  if (q.length < 2) { NX.ms = null; NX.msQ = ''; return; }
+  if (NX.msQ === q && NX.ms) return;
+  NX.ms = { load: true, hits: [], found: 0 }; NX.msQ = q;
+  const gen = ++NX.msGen;
+  NX.msT = setTimeout(async () => {
+    let r; try { r = await api('amp_s3d_search', { q, page: 1 }); } catch (e) { r = { error: 'net' }; }
+    if (gen !== NX.msGen) return;
+    NX.ms = r.error ? { err: r.error, hits: [], found: 0 } : { hits: r.hits || [], found: r.found || 0 };
+    if (nxOpenQ()) nxDraw();
+  }, 280);
+}
+function nxToModels(q) {
+  ms.q = q; ms.designer = ''; if (q && typeof msRecentAdd === 'function') msRecentAdd(q);
+  ms.gen++; ms.loaded = false; ms.hits = []; ms.listY = null;
+  nxClose();
+  if (location.hash === '#models') { const i = document.getElementById('msq'); if (i) i.value = q; msGo(); } else location.hash = 'models';
+}
+function nxOpen(q) {
+  if (!NX.pal) nxPalBuild();
+  if (nxOpenQ()) return;
+  NX.last = document.activeElement;
+  const inp = NX.pal.querySelector('#ampPalQ');
+  inp.value = q || ''; NX.q = inp.value; NX.sel = 0;
+  try { NX.pal.showModal(); } catch (e) { NX.pal.setAttribute('open', ''); }
+  document.documentElement.classList.add('nx-palon');
+  inp.focus();
+  if (!lb.d) nxLibLoad();
+  if (!(st.spools || []).length) loadSpools().then(() => { if (nxOpenQ()) nxDraw(); }).catch(() => {});
+  if (!pv.data && Date.now() - NX.prLoad > 60000) { NX.prLoad = Date.now(); loadPrinters(false).then(() => { if (nxOpenQ()) nxDraw(); }).catch(() => {}); }
+  nxDraw();
+}
+function nxClose() {
+  if (!nxOpenQ()) return;
+  try { NX.pal.querySelector('#ampPalQ').blur(); } catch (e) {}
+  NX.pal.close();
+}
+/** nach dem Schließen (auch per Esc): Suche auf 3DSEARCH abbrechen, Fokus zurück */
+function nxClosed() {
+  document.documentElement.classList.remove('nx-palon');
+  NX.msGen++; clearTimeout(NX.msT);
+  if (NX.last && NX.last.focus && document.contains(NX.last)) try { NX.last.focus({ preventScroll: true }); } catch (e) {}
+}
+function nxPalBuild() {
+  const p = document.createElement('dialog');
+  p.id = 'ampPal'; p.className = 'nx-pal';
+  p.innerHTML = `<div class="nx-pscrim"></div><div class="nx-pbox" role="dialog" aria-modal="true" aria-label="${esc(t('amp_nx_search'))}">
+    <div class="nx-pq">${nxI('search')}<input id="ampPalQ" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="${esc(t('amp_nx_ph'))}" aria-label="${esc(t('amp_nx_ph'))}" role="combobox" aria-expanded="true" aria-controls="ampPalL">
+      <kbd class="nx-pesc">Esc</kbd><button type="button" class="nx-pcancel">${esc(t('cancel'))}</button></div>
+    <div class="nx-pchips" role="tablist">${[['all', t('amp_nx_all')], ['models', t('amp_nav_models')], ['library', t('tab_library')], ['cmds', t('amp_nx_cmds')], ['spools', t('tab_spools')], ['printers', t('tab_printers')]].map(([k, l]) => `<button type="button" role="tab" data-nxf="${k}">${esc(l)}</button>`).join('')}</div>
+    <div class="nx-plist" id="ampPalL" role="listbox"></div>
+    <div class="nx-pfoot"><span>${esc(t('amp_nx_keys'))}</span><span>${esc(t('amp_nx_everywhere'))}</span></div></div>`;
+  document.body.appendChild(p);
+  NX.pal = p;
+  const inp = p.querySelector('#ampPalQ');
+  inp.addEventListener('input', () => { NX.q = inp.value; NX.sel = 0; nxDraw(); });
+  inp.addEventListener('keydown', e => {
+    const n = NX.rows.length;
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (n) { NX.sel = (NX.sel + 1) % n; nxSel(); } }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (n) { NX.sel = (NX.sel - 1 + n) % n; nxSel(); } }
+    else if (e.key === 'Enter') { e.preventDefault(); const it = NX.rows[NX.sel]; if (it) nxRun(it); else if (NX.q.trim().length > 1) nxToModels(NX.q.trim()); }
+    else if (e.key === 'Escape') { e.preventDefault(); nxClose(); }
+  });
+  p.querySelector('.nx-pscrim').onclick = nxClose;
+  p.querySelector('.nx-pcancel').onclick = nxClose;
+  p.addEventListener('cancel', e => { e.preventDefault(); nxClose(); });
+  p.addEventListener('close', nxClosed);
+  p.querySelectorAll('[data-nxf]').forEach(b => b.onclick = () => { NX.flt = b.dataset.nxf; NX.sel = 0; nxDraw(); inp.focus(); });
+  p.querySelector('#ampPalL').addEventListener('click', e => {
+    const bb = e.target.closest('[data-nxbtn]');
+    if (bb) { const it = NX.rows[+bb.dataset.nxbtn]; if (it && it.btnAct) it.btnAct(bb); return; }
+    const row = e.target.closest('[data-nxi]'); if (row) nxRun(NX.rows[+row.dataset.nxi]);
+  });
+  p.querySelector('#ampPalL').addEventListener('mousemove', e => { const row = e.target.closest('[data-nxi]'); if (row && +row.dataset.nxi !== NX.sel) { NX.sel = +row.dataset.nxi; nxSel(true); } });
+}
+function nxRun(it) { if (!it) return; nxClose(); try { it.act(); } catch (e) { fail(e); } }
+function nxSel(noScroll) {
+  NX.pal.querySelectorAll('[data-nxi]').forEach(x => { const on = +x.dataset.nxi === NX.sel; x.classList.toggle('on', on); x.setAttribute('aria-selected', on ? 'true' : 'false'); if (on && !noScroll) x.scrollIntoView({ block: 'nearest' }); });
+}
+function nxDraw() {
+  const q = NX.q.trim(), f = NX.flt, L = NX.pal.querySelector('#ampPalL');
+  NX.pal.querySelectorAll('[data-nxf]').forEach(b => { const on = b.dataset.nxf === f; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+  const want = k => f === 'all' || f === k;
+  const pick = (list, max, key = x => x.l + ' ' + (x.kw || '') + ' ' + (x.sub || '')) => list.map(x => ({ x, s: nxScore(key(x), q) })).filter(o => o.s > 0)
+    .sort((a, b) => b.s - a.s).slice(0, max).map(o => o.x);
+  const secs = [];
+  if (!q) {
+    if (want('cmds')) secs.push({ h: t('amp_nx_quick'), items: nxCmds().filter(c => c.q) });
+    if (f === 'printers') secs.push({ h: t('tab_printers'), items: nxPrinters() });
+    if (f === 'spools') secs.push({ h: t('tab_spools'), items: nxSpools().filter(s => s.low).concat(nxSpools().filter(s => !s.low)).slice(0, 12) });
+    if (f === 'library') secs.push({ h: t('amp_nx_inlib'), items: nxLib().slice(0, 12) });
+  } else {
+    const big = f === 'all' ? 0 : 12;
+    if (want('cmds')) secs.push({ h: t('amp_nx_cmds'), items: pick(nxCmds(), big || 5) });
+    if (want('printers')) secs.push({ h: t('tab_printers'), items: pick(nxPrinters(), big || 3) });
+    if (want('library')) secs.push({ h: t('amp_nx_inlib'), items: pick(nxLib(), big || 4) });
+    if (want('spools')) secs.push({ h: t('tab_spools'), items: pick(nxSpools(), big || 4) });
+    if (want('models')) { nxMs(q); secs.push({ ms: true }); }
+  }
+  NX.rows = [];
+  let h = '';
+  const row = (it, extra = '') => {
+    const i = NX.rows.push(it) - 1;
+    const pic = it.img ? `<span class="nx-pic"><img src="${esc(it.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'"></span>`
+      : it.dot ? `<span class="nx-pic nx-dotpic"><i style="background:${esc(it.dot)}"></i></span>` : `<span class="nx-pic nx-icpic">${nxI(it.ic || 'right')}</span>`;
+    const right = it.btn ? `<button type="button" class="btn sm pri nx-pgo" data-nxbtn="${i}">${nxI('dl', 15)}<span>${esc(it.btn)}</span></button>` : it.open ? `<span class="nx-popen">${esc(t('amp_nx_open'))} ${nxI('right', 14)}</span>` : `<span class="nx-penter">${nxI('enter', 15)}</span>`;
+    return `<div class="nx-it${it.low ? ' nx-low' : ''}${extra}" role="option" data-nxi="${i}" aria-selected="false">${pic}<span class="nx-tx"><b>${q ? nxMark(it.l, q) : esc(it.l)}</b>${it.sub || it.src ? `<small>${it.src || ''}${esc(it.sub || '')}</small>` : ''}</span>${right}</div>`;
+  };
+  for (const s of secs) {
+    if (s.ms) {
+      const m = NX.ms;
+      if (!m) continue;
+      const items = (m.hits || []).slice(0, f === 'models' ? 12 : 4).map(x => ({ img: x.img, l: msDec(x.name), src: `<span class="nx-src"><i style="background:${MS_COL[x.source] || '#6b7280'}"></i>${esc(s3dName(x.source))}</span>`,
+        sub: [x.designer, x.likes ? '♥ ' + nshort(x.likes) : '', x.makes ? nshort(x.makes) + ' Makes' : ''].filter(Boolean).join(' · '), open: 1,
+        act: () => { msSeen.delete(x.id); msSeen.set(x.id, x); location.hash = 'models/' + encodeURIComponent(x.id); } }));
+      h += `<div class="nx-ph">${esc(t('amp_nx_ms'))}${m.found ? ` <small>· ${esc(t('amp_nx_ms_n', { n: nfmt(m.found) }))}</small>` : ''}</div>`;
+      if (m.load) h += `<div class="nx-pload"><span class="spin"></span>${esc(t('amp_nx_ms_load'))}</div>`;
+      else if (m.err) h += `<div class="nx-pload">${esc(t('amp_nx_ms_err'))}</div>`;
+      else h += items.map(it => row(it)).join('');
+      if (!m.load && !m.err) { const all = { ic: 'search', l: m.found ? t('amp_nx_ms_all', { n: nfmt(m.found) }) : t('amp_nx_ms_go', { q }), act: () => nxToModels(q), open: 1 }; h += row(all, ' nx-all'); }
+      continue;
+    }
+    if (!s.items.length) continue;
+    h += `<div class="nx-ph">${esc(s.h)}</div>` + s.items.map(it => row(it)).join('');
+  }
+  if (!h) h = `<div class="nx-pnone">${esc(q ? t('amp_nx_none', { q }) : t('amp_nx_ph'))}</div>`;
+  L.innerHTML = h;
+  if (NX.sel >= NX.rows.length) NX.sel = 0;
+  nxSel(true);
+}
+if (NX.on) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', nxBuild); else nxBuild(); }
+
 
 // ═══ Platte bearbeiten – Modell-Editor (19.11.2026, User: „das ist perfekt bauen wir das als abo option gleich einbauen“) ═══════════
 // Entwürfe: claude.ai/artifact/4sJWDcta4FEHSSRCZC5sQy (Desktop + 4 Handy-Bildschirme). Teile auf der Platte bewegen, drehen, kippen,
@@ -12397,7 +14392,7 @@ function edBox(geo, L) {
 }
 function edFix(p, it) { it.bb = edBox(p.geo, it.L); }
 /** Welt-Umriss einer Kopie [x0, y0, x1, y1, h] */
-const edWorld = it => [it.x - it.bb.d[0] / 2, it.y - it.bb.d[1] / 2, it.x + it.bb.d[0] / 2, it.y + it.bb.d[1] / 2, it.bb.d[2]];
+const edWorld = it => [it.x - it.bb.d[0] / 2, it.y - it.bb.d[1] / 2, it.x + it.bb.d[0] / 2, it.y + it.bb.d[1] / 2, it.bb.d[2] + (it.z || 0)];   // z: Aufsatz (Paket 1, 15.12.2026)
 
 // ── Zustand ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // cur: { name, plateId, parts: [{ key, id, name, file, geo, slot, color, inst: [{ L, x, y, s, skip, bb, pl }] }], pool, sel: {p, i}, tool,
@@ -12411,12 +14406,12 @@ const edBed = cur => cur.bed || ED_BED0;
 const edPl = it => it.pl || 0;
 const edHere = (cur, it) => edPl(it) === (cur.pl || 0);
 const edMulti = cur => cur.mode !== '3mf' && (cur.plates || 1) > 1;
-function edSnap(cur) { return JSON.stringify({ gone: cur.gone || [], map3: cur.map3 || {}, plates: cur.plates || 1, pl: cur.pl || 0, parts: cur.parts.map(p => ({ key: p.key, slot: p.slot, sup: p.sup || '', ext3: p.ext3 || 1, inst: p.inst.map(i => ({ L: i.L, x: i.x, y: i.y, s: i.s, skip: !!i.skip, rz: i.rz || 0, bi: i.bi, pl: edPl(i) })) })), sel: cur.sel }); }
+function edSnap(cur) { return JSON.stringify({ gone: cur.gone || [], map3: cur.map3 || {}, plates: cur.plates || 1, pl: cur.pl || 0, parts: cur.parts.map(p => ({ key: p.key, slot: p.slot, sup: p.sup || '', ext3: p.ext3 || 1, zc: p.zc || null, ps: p.ps || null, brim: p.brim || null, inst: p.inst.map(i => ({ L: i.L, x: i.x, y: i.y, s: i.s, skip: !!i.skip, rz: i.rz || 0, bi: i.bi, pl: edPl(i), u: i.u || 0, on: i.on || 0, z: i.z || 0, ox: i.ox || 0, oy: i.oy || 0, zf: !!i.zf, hr: i.hr || 0 })) })), sel: cur.sel }); }
 function edPush(cur) { cur.undo.push(edSnap(cur)); if (cur.undo.length > 60) cur.undo.shift(); cur.redo = []; }
 function edRestore(cur, snap) {
   const d = JSON.parse(snap);
   cur.gone = d.gone || []; cur.map3 = d.map3 || {}; cur.plates = d.plates || 1; cur.pl = Math.min(d.pl || 0, cur.plates - 1);
-  cur.parts = d.parts.map(q => { const p = cur.pool[q.key]; p.slot = q.slot; p.sup = q.sup || ''; p.ext3 = q.ext3 || 1; p.inst = q.inst.map(i => ({ ...i })); p.inst.forEach(i => edFix(p, i)); return p; });
+  cur.parts = d.parts.map(q => { const p = cur.pool[q.key]; p.slot = q.slot; p.sup = q.sup || ''; p.ext3 = q.ext3 || 1; p.zc = q.zc || null; p.ps = q.ps || null; p.brim = q.brim || null; p.inst = q.inst.map(i => ({ ...i })); p.inst.forEach(i => edFix(p, i)); return p; });
   cur.sel = d.sel && cur.parts[d.sel.p] && cur.parts[d.sel.p].inst[d.sel.i] ? d.sel : null;
   edSelFix(cur);
 }
@@ -12449,7 +14444,7 @@ const edSelPart = cur => cur.sel ? cur.parts[cur.sel.p] || null : null;
  *  nicht in die Tiefe des Betts, kommen die übrigen auf neue Platten (#55; nicht bei 3MF). Rückgabe: Zahl der neuen Platten. */
 function edArrange(cur) {
   const [W, D] = edBed(cur), items = [];
-  cur.parts.forEach(p => p.inst.forEach(it => { if (edHere(cur, it)) items.push(it); }));
+  cur.parts.forEach(p => p.inst.forEach(it => { if (edHere(cur, it) && !it.on) items.push(it); }));   // Aufsätze folgen ihrem Träger (edAttSync)
   items.sort((a, b) => b.bb.d[1] - a.bb.d[1] || b.bb.d[0] - a.bb.d[0]);
   const rows = []; let row = null;
   for (const it of items) {
@@ -12488,13 +14483,13 @@ function edArrangeUi(cur) {
 function edSpotOn(cur, it) {
   const [W, D] = edBed(cur); it.x = W / 2; it.y = D / 2;
   const me = edWorld(it), g = ED_GAP / 2;
-  const hit = cur.parts.some(p => p.inst.some(o => { if (o === it || edPl(o) !== edPl(it)) return false; const b = edWorld(o); return me[0] < b[2] + g && me[2] > b[0] - g && me[1] < b[3] + g && me[3] > b[1] - g; }));
+  const hit = cur.parts.some(p => p.inst.some(o => { if (o === it || edPl(o) !== edPl(it) || o.on) return false; const b = edWorld(o); return me[0] < b[2] + g && me[2] > b[0] - g && me[1] < b[3] + g && me[3] > b[1] - g; }));
   return hit ? edFreeSpot(cur, it) : [it.x, it.y];
 }
 /** Neue Kopie neben dem Vorbild: rechts, links, hinten, vorn — erste Stelle ohne Überschneidung auf dem Bett (Platte des Teils) */
 function edFreeSpot(cur, it) {
   const [W, D] = edBed(cur), w = it.bb.d[0], d = it.bb.d[1];
-  const others = []; cur.parts.forEach(p => p.inst.forEach(o => { if (o !== it && edPl(o) === edPl(it)) others.push(edWorld(o)); }));
+  const others = []; cur.parts.forEach(p => p.inst.forEach(o => { if (o !== it && edPl(o) === edPl(it) && !o.on) others.push(edWorld(o)); }));
   const free = (x, y) => x - w / 2 >= 0 && x + w / 2 <= W && y - d / 2 >= 0 && y + d / 2 <= D
     && others.every(b => x + w / 2 + ED_GAP / 2 <= b[0] || x - w / 2 - ED_GAP / 2 >= b[2] || y + d / 2 + ED_GAP / 2 <= b[1] || y - d / 2 - ED_GAP / 2 >= b[3]);
   for (let ring = 1; ring < 8; ring++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
@@ -12511,7 +14506,7 @@ function edCheck(cur) {
     const b = edWorld(it);
     it.over = Math.max(0, -b[0], -b[1], b[2] - W, b[3] - D); it.tall = Math.max(0, b[4] - H);
     if (it.over > 0.3) bad.push({ p, it, mm: it.over }); if (it.tall > 0.3) tall.push({ p, it, mm: it.tall });
-    all.push({ b, pi, ii });
+    if (!it.on) all.push({ b, pi, ii });
   }));
   let overlap = false;
   for (let i = 0; i < all.length && !overlap; i++) for (let j = i + 1; j < all.length; j++) {
@@ -12551,6 +14546,7 @@ function edSlotOf(cur, p) {
   return edSlotOk(s) ? s : sl.find(x => String(x.index) === String(edDefSlot(pr))) || null;
 }
 function edColorOf(cur, p) {
+  if (edVoid(p)) return edRole(p) === 'hole' ? '#e5484d' : '#f59f00';   // Paket 2: Loch rot, Mehr Füllung orange
   if (cur.mode === '3mf') return ed3Col(cur, p.kind === '3mf' ? (p.geo.exts || [1])[0] : p.ext3 || 1);
   const s = edSlotOf(cur, p);
   if (s && s.color) return s.color;
@@ -12569,6 +14565,7 @@ function edGfxInit(cur, host) {
   const T = window.THREE, g = { host, meshes: [], raf: 0 };
   try { g.r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false }); } catch (e) { return null; }
   g.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  g.r.localClippingEnabled = true;   // Farbe nach Höhe: Bänder per Schnittebene (Paket 1)
   host.appendChild(g.r.domElement);
   g.r.domElement.className = 'amp-edcv';
   g.scene = new T.Scene();
@@ -12639,11 +14636,19 @@ function edMeshes(cur) {
     const grp = p.kind === '3mf' && p.geo.groups && p.geo.groups.length > 1;
     if (grp && !p.bg.groups.length) p.geo.groups.forEach((gr, gi) => p.bg.addGroup(gr.s * 3, gr.n * 3, gi));
     const mat = (c, it) => new T.MeshPhongMaterial({ color: new T.Color(c), flatShading: true, shininess: 18, specular: 0x1a1a1a, side: T.DoubleSide, transparent: !!it.skip, opacity: it.skip ? 0.28 : 1 });
+    // Farbe nach Höhe (Paket 1): je Band ein Netz mit Schnittebenen (Welt-z, Unterkante der Kopie = it.z)
+    const zc = edX(cur) && p.zc && p.zc.length && edMultiOf(cur.pr) ? p.zc.slice().sort((a, b) => a.z - b.z) : null;
     p.inst.forEach((it, ii) => {
       if (!edHere(cur, it)) return;   // andere Platte (#55)
-      const m = new T.Mesh(p.bg, grp ? p.geo.groups.map(gr => mat(ed3Col(cur, gr.c + 1), it)) : mat(edColorOf(cur, p), it));
-      m.userData = { pi, ii, shared: true }; m.matrixAutoUpdate = false;
-      g.parts.add(m); g.meshes.push(m);
+      const add = m => { m.userData = { pi, ii, shared: true }; m.matrixAutoUpdate = false; g.parts.add(m); g.meshes.push(m); };
+      if (zc) {
+        const z0 = it.z || 0, cuts = [0, ...zc.map(c => c.z), Infinity];
+        cuts.slice(0, -1).forEach((lo, k) => { const hi = cuts[k + 1], s = k ? edSlotObj(cur, zc[k - 1].slot) : null, mt = mat(k ? (s && s.color) || '#888888' : edColorOf(cur, p), it), pl = [];
+          if (k) pl.push(new T.Plane(new T.Vector3(0, 0, 1), -(z0 + lo))); if (hi !== Infinity) pl.push(new T.Plane(new T.Vector3(0, 0, -1), z0 + hi));
+          mt.clippingPlanes = pl; add(new T.Mesh(p.bg, mt)); });
+        return;
+      }
+      add(new T.Mesh(p.bg, grp ? p.geo.groups.map(gr => mat(ed3Col(cur, gr.c + 1), it)) : mat(edColorOf(cur, p), it)));
     });
   });
   edPose(cur);
@@ -12651,16 +14656,19 @@ function edMeshes(cur) {
 /** Matrizen + Hervorhebung + Werkzeug-Griffe nachziehen */
 function edPose(cur) {
   const T = window.THREE, g = ED.g; if (!g) return;
+  edAttSync(cur);   // Aufsätze (Text aufs Modell, Paket 1) folgen ihrem Träger
+  if (!cur.drag) edAttZ(cur);
   edCheck(cur);
   const sel = cur.sel;
   for (const m of g.meshes) {
     const p = cur.parts[m.userData.pi], it = p && p.inst[m.userData.ii]; if (!it) continue;
-    const L = it.L, tx = it.x - (it.bb.lo[0] + it.bb.hi[0]) / 2, ty = it.y - (it.bb.lo[1] + it.bb.hi[1]) / 2, tz = -it.bb.lo[2];
+    const L = it.L, tx = it.x - (it.bb.lo[0] + it.bb.hi[0]) / 2, ty = it.y - (it.bb.lo[1] + it.bb.hi[1]) / 2, tz = -it.bb.lo[2] + (it.z || 0);
     m.matrix.set(L[0], L[1], L[2], tx, L[3], L[4], L[5], ty, L[6], L[7], L[8], tz, 0, 0, 0, 1);
     m.matrixWorldNeedsUpdate = true;
     const on = sel && sel.p === m.userData.pi && sel.i === m.userData.ii, bad = it.over > 0.3 || it.tall > 0.3;
     [].concat(m.material).forEach(x => { x.emissive = new T.Color(bad ? 0xc62f3a : on ? 0x0f766e : 0x000000); x.emissiveIntensity = bad ? 0.5 : on ? 0.4 : 0; });
   }
+  edXLook(cur);   // Paket 2: Formen/Träger durchsichtig
   edGizmo(cur);
   edBedDraw(cur);
   edDraw();   // sofort neu zeichnen (beim Ziehen bewegt sich das Teil live mit; vorher erst beim Loslassen, User 19.11.2026)
@@ -12669,9 +14677,10 @@ function edGizmo(cur) {
   const T = window.THREE, g = ED.g; if (!g) return;
   while (g.giz.children.length) { const o = g.giz.children.pop(); o.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.material) x.material.dispose(); }); }
   g.handles = [];
+  edXGiz(cur);   // Paket 2: Messen, Schnittebene, Überhänge
   const it = edSelInst(cur); if (!it) return;
   const b = edWorld(it), bad = it.over > 0.3 || it.tall > 0.3;
-  const box = new T.Box3(new T.Vector3(b[0], b[1], 0), new T.Vector3(b[2], b[3], b[4]));
+  const box = new T.Box3(new T.Vector3(b[0], b[1], it.z || 0), new T.Vector3(b[2], b[3], b[4]));
   g.giz.add(new T.Box3Helper(box, new T.Color(bad ? 0xc62f3a : 0x0f766e)));
   const r = Math.max(8, Math.hypot(it.bb.d[0], it.bb.d[1]) / 2), [BW, BD] = edBed(cur);
   const fp = new T.Mesh(new T.PlaneGeometry(b[2] - b[0] + 4, b[3] - b[1] + 4), new T.MeshBasicMaterial({ color: bad ? 0xc62f3a : 0x0f766e, transparent: true, opacity: 0.28, depthWrite: false }));
@@ -12701,9 +14710,10 @@ function edGizmo(cur) {
 }
 /** Maßangabe über dem gewählten Teil (HTML, folgt der Kamera) */
 function edLabel() {
+  edXLabel();   // Paket 2: Abstand an der Messlinie
   const g = ED.g, cur = ED.cur, el = document.getElementById('edlbl'); if (!g || !cur || !el) return;
   const it = edSelInst(cur);
-  if (!it || !edWide()) { el.hidden = true; return; }
+  if (!it || !edWide() || edXTool(cur)) { el.hidden = true; return; }   // beim Messen/Schneiden kein Maß-Schild
   const T = window.THREE, b = edWorld(it), v = new T.Vector3(b[2], (b[1] + b[3]) / 2, b[4]).project(g.cam);
   if (v.z > 1) { el.hidden = true; return; }
   const w = g.host.clientWidth, h = g.host.clientHeight;
@@ -12732,6 +14742,7 @@ function edPointer(cur, host) {
   const g = ED.g; let drag = null;
   host.addEventListener('pointerdown', e => {
     if (!ED.g || (e.pointerType === 'mouse' && e.button !== 0) || drag) return;
+    if (cur.tool === 'measure') return;   // Paket 2: Messpunkte setzt edXPointer (beim Loslassen)
     g.scene.updateMatrixWorld();
     g.ray.setFromCamera(edNdc(g, e), g.cam);
     const it0 = edSelInst(cur);
@@ -12767,7 +14778,7 @@ function edPointer(cur, host) {
     const it = drag.it;
     if (drag.k === 'free' || drag.k === 'axis') {
       const p = edBedHit(g, e, 0); if (!p) return;
-      if (!drag.moved) { edPush(cur); drag.moved = true; }
+      if (!drag.moved) { edPush(cur); drag.moved = true; cur.drag = true; }
       const dx = p.x - drag.p0.x, dy = p.y - drag.p0.y;
       it.x = drag.x0 + (drag.k === 'axis' && drag.axis === 'y' ? 0 : dx); it.y = drag.y0 + (drag.k === 'axis' && drag.axis === 'x' ? 0 : dy);
     } else if (drag.k === 'ring') {
@@ -12785,7 +14796,7 @@ function edPointer(cur, host) {
   const up = e => {
     if (!drag || e.pointerId !== drag.id) return;
     try { host.releasePointerCapture(e.pointerId); } catch (x) {}
-    const moved = drag.moved; drag = null;
+    const moved = drag.moved; drag = null; cur.drag = false;
     if (ED.g) ED.g.ctl.enabled = true;
     if (moved) { edPose(cur); edPanel(cur); }
   };
@@ -12874,44 +14885,72 @@ const edUuid = n => ('00000000' + n.toString(16)).slice(-8) + '-a3f1-4d2e-9c7b-'
  */
 async function edBuild3mf(cur, prog) {
   const pr = cur.pr, [W, D, H] = edBed(cur), multi = edMultiOf(pr);
-  const items = []; cur.parts.forEach(p => p.inst.forEach((it, k) => { if (!it.skip && edHere(cur, it)) items.push({ p, it, k }); }));
+  // Paket 1 (15.12.2026): Aufsätze (Text aufs Modell, übereinanderliegende Körper) sind weitere Teile im Druckobjekt ihres Trägers, nach
+  // ihm (Orca: bei Überlappung gewinnt das spätere Teil); „Farbe nach Höhe“ schneidet ein Teil in Bänder mit je eigenem Extruder.
+  edAttSync(cur); edAttZ(cur);
+  const items = []; cur.parts.forEach(p => p.inst.forEach((it, k) => { if (!it.skip && edHere(cur, it) && !it.on) items.push({ p, it, k }); }));
   if (!items.length) throw edErr('empty');
+  const kids = new Map(); cur.parts.forEach(p => p.inst.forEach((it, k) => { if (it.on && !it.skip && edHere(cur, it)) { if (!kids.has(it.on)) kids.set(it.on, []); kids.get(it.on).push({ p, it, k }); } }));
+  const volsOf = x => [x, ...(x.it.u ? kids.get(x.it.u) || [] : [])];
   const slotKey = p => { const s = edSlotOf(cur, p); return s ? String(s.index) : ''; };
-  const keys = multi ? [...new Set(items.map(x => slotKey(x.p)))] : [slotKey(items[0].p)];
+  const zcOf = p => edX(cur) && multi && p.zc && p.zc.length ? p.zc.map(c => { const s = edSlotsOf(pr).find(y => String(y.index) === String(c.slot)); return { z: c.z, slot: edSlotOk(s) ? String(c.slot) : slotKey(p) }; }) : null;
+  const used = [], use = k => { if (!used.includes(k)) used.push(k); };
+  items.forEach(x => volsOf(x).forEach(v => { if (edVoid(v.p)) return; use(slotKey(v.p)); (zcOf(v.p) || []).forEach(c => use(c.slot)); }));
+  const keys = multi ? used : [slotKey(items[0].p)];
   const exts = keys.map((k, i) => { const s = edSlotsOf(pr).find(x => String(x.index) === k); return { ext: i + 1, slot: k, color: (s && s.color) || '#FFFFFF', type: (s && s.material) || 'PLA' }; });
-  const extOf = p => multi ? keys.indexOf(slotKey(p)) + 1 : 1;
+  const extOf = k => multi ? Math.max(1, keys.indexOf(String(k)) + 1) : 1;
   const NS = 'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p"';
   const files = [], res = [], build = [], cfgObj = [], cfgInst = [], asm = [], rels = [];
+  let idN = 0;
   for (let n = 0; n < items.length; n++) {
-    const { p, it } = items[n], L = it.L, P = p.geo.pos, I = p.geo.idx, flip = edDet(L) < 0;
+    const host = items[n], hi = host.it;
     if (prog) prog(n + 1, items.length);
-    const cx = (it.bb.lo[0] + it.bb.hi[0]) / 2, cy = (it.bb.lo[1] + it.bb.hi[1]) / 2, z0 = it.bb.lo[2];
-    const out = ['<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" ' + NS + '>\n <metadata name="BambuStudio:3mfVersion">1</metadata>\n <resources>\n  <object id="'
-      + (2 * n + 1) + '" p:UUID="' + edUuid(2 * n + 1) + '" type="model">\n   <mesh>\n    <vertices>\n'];
-    let chunk = [];
-    for (let i = 0; i < P.length; i += 3) {
-      const x = P[i], y = P[i + 1], z = P[i + 2];
-      chunk.push('<vertex x="' + edNum(L[0] * x + L[1] * y + L[2] * z - cx) + '" y="' + edNum(L[3] * x + L[4] * y + L[5] * z - cy) + '" z="' + edNum(L[6] * x + L[7] * y + L[8] * z - z0) + '"/>');
-      if (chunk.length >= 20000) { out.push(chunk.join('\n') + '\n'); chunk = []; }
+    const path = '3D/Objects/object_' + (n + 1) + '.model', vols = [];
+    const out = ['<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" ' + NS + '>\n <metadata name="BambuStudio:3mfVersion">1</metadata>\n <resources>\n'];
+    for (const v of volsOf(host)) {
+      const { p, it } = v, L = it.L, P = p.geo.pos, I = p.geo.idx, flip = edDet(L) < 0;
+      const ox = it.x - (it.bb.lo[0] + it.bb.hi[0]) / 2 - hi.x, oy = it.y - (it.bb.lo[1] + it.bb.hi[1]) / 2 - hi.y, oz = -it.bb.lo[2] + (it.z || 0);   // Teil → Druckobjekt
+      const zc = edVoid(p) ? null : zcOf(p), nm = p.inst.length > 1 ? `${p.name} (${v.k + 1})` : p.name, sub = edRole(p) === 'hole' ? 'negative_part' : edRole(p) === 'fill' ? 'modifier_part' : 'normal_part';
+      let meshes;
+      if (zc) {
+        const pos = new Float32Array(P.length);
+        for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; pos[i] = L[0] * x + L[1] * y + L[2] * z + ox; pos[i + 1] = L[3] * x + L[4] * y + L[5] * z + oy; pos[i + 2] = L[6] * x + L[7] * y + L[8] * z + oz; }
+        let idx = I; if (flip) { idx = new Uint32Array(I.length); for (let f = 0; f < I.length; f += 3) { idx[f] = I[f]; idx[f + 1] = I[f + 2]; idx[f + 2] = I[f + 1]; } }
+        try { meshes = edBands(pos, idx, zc.map(c => ({ z: (it.z || 0) + c.z, slot: c.slot })), slotKey(p)); } catch (e) { throw edErr(e.message, p.name); }
+      } else meshes = [{ L, slot: slotKey(p) }];
+      for (const m of meshes) {
+        const id = ++idN; vols.push({ id, name: nm, ext: extOf(m.slot), sub });
+        out.push('  <object id="' + id + '" p:UUID="' + edUuid(id) + '" type="model">\n   <mesh>\n    <vertices>\n');
+        let chunk = [];
+        if (m.L) for (let i = 0; i < P.length; i += 3) {
+          const x = P[i], y = P[i + 1], z = P[i + 2];
+          chunk.push('<vertex x="' + edNum(L[0] * x + L[1] * y + L[2] * z + ox) + '" y="' + edNum(L[3] * x + L[4] * y + L[5] * z + oy) + '" z="' + edNum(L[6] * x + L[7] * y + L[8] * z + oz) + '"/>');
+          if (chunk.length >= 20000) { out.push(chunk.join('\n') + '\n'); chunk = []; }
+        } else for (let i = 0; i < m.pos.length; i += 3) {
+          chunk.push('<vertex x="' + edNum(m.pos[i]) + '" y="' + edNum(m.pos[i + 1]) + '" z="' + edNum(m.pos[i + 2]) + '"/>');
+          if (chunk.length >= 20000) { out.push(chunk.join('\n') + '\n'); chunk = []; }
+        }
+        out.push(chunk.join('\n') + '\n    </vertices>\n    <triangles>\n'); chunk = [];
+        const J = m.L ? I : m.idx, fl = !!m.L && flip;
+        for (let f = 0; f < J.length; f += 3) {
+          chunk.push(fl ? '<triangle v1="' + J[f] + '" v2="' + J[f + 2] + '" v3="' + J[f + 1] + '"/>' : '<triangle v1="' + J[f] + '" v2="' + J[f + 1] + '" v3="' + J[f + 2] + '"/>');
+          if (chunk.length >= 20000) { out.push(chunk.join('\n') + '\n'); chunk = []; }
+        }
+        out.push(chunk.join('\n') + '\n    </triangles>\n   </mesh>\n  </object>\n');
+      }
     }
-    out.push(chunk.join('\n') + '\n    </vertices>\n    <triangles>\n'); chunk = [];
-    for (let f = 0; f < I.length; f += 3) {
-      chunk.push(flip ? '<triangle v1="' + I[f] + '" v2="' + I[f + 2] + '" v3="' + I[f + 1] + '"/>' : '<triangle v1="' + I[f] + '" v2="' + I[f + 1] + '" v3="' + I[f + 2] + '"/>');
-      if (chunk.length >= 20000) { out.push(chunk.join('\n') + '\n'); chunk = []; }
-    }
-    out.push(chunk.join('\n') + '\n    </triangles>\n   </mesh>\n  </object>\n </resources>\n <build/>\n</model>\n');
-    const path = '3D/Objects/object_' + (n + 1) + '.model', oid = 2 * n + 2, ext = extOf(p);
+    out.push(' </resources>\n <build/>\n</model>\n');
     files.push({ name: path, data: new Uint8Array(await new Blob(out).arrayBuffer()) });
-    const nm = p.inst.length > 1 ? `${p.name} (${items[n].k + 1})` : p.name;
-    res.push('  <object id="' + oid + '" p:UUID="' + edUuid(oid) + '" type="model"><components><component p:path="/' + path + '" objectid="' + (2 * n + 1) + '" p:UUID="' + edUuid(10000 + n) + '" transform="1 0 0 0 1 0 0 0 1 0 0 0"/></components></object>');
-    const tr = '1 0 0 0 1 0 0 0 1 ' + edNum(it.x) + ' ' + edNum(it.y) + ' 0';
+    const oid = ++idN, p = host.p, nm = p.inst.length > 1 ? `${p.name} (${host.k + 1})` : p.name;
+    res.push('  <object id="' + oid + '" p:UUID="' + edUuid(oid) + '" type="model"><components>' + vols.map(v => '<component p:path="/' + path + '" objectid="' + v.id + '" p:UUID="' + edUuid(10000 + v.id) + '" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>').join('') + '</components></object>');
+    const tr = '1 0 0 0 1 0 0 0 1 ' + edNum(hi.x) + ' ' + edNum(hi.y) + ' 0';
     build.push('<item objectid="' + oid + '" p:UUID="' + edUuid(20000 + n) + '" transform="' + tr + '" printable="1"/>');
     rels.push('<Relationship Target="/' + path + '" Id="rel-' + (n + 2) + '" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>');
     // Stützen je Teil (Objekt-Einstellung wie in Orca/Bambu: gilt nur für dieses Objekt, die Druckansicht schaltet sie global)
     const sup = p.sup === 'auto' || p.sup === 'bed' ? '<metadata key="enable_support" value="1"/>' + (p.sup === 'bed' ? '<metadata key="support_on_build_plate_only" value="1"/>' : '') : '';
-    cfgObj.push('  <object id="' + oid + '"><metadata key="name" value="' + edXml(nm) + '"/><metadata key="extruder" value="' + ext + '"/>' + sup + '<part id="' + (2 * n + 1)
-      + '" subtype="normal_part"><metadata key="name" value="' + edXml(nm) + '"/><metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/><metadata key="extruder" value="' + ext
-      + '"/><mesh_stat edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/></part></object>');
+    cfgObj.push('  <object id="' + oid + '"><metadata key="name" value="' + edXml(nm) + '"/><metadata key="extruder" value="' + vols[0].ext + '"/>' + sup + edObjMeta(p) + vols.map(v => '<part id="' + v.id
+      + '" subtype="' + v.sub + '"><metadata key="name" value="' + edXml(v.name) + '"/><metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/><metadata key="extruder" value="' + v.ext
+      + '"/>' + (v.sub === 'modifier_part' ? '<metadata key="sparse_infill_density" value="100%"/>' : '') + '<mesh_stat edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/></part>').join('') + '</object>');
     cfgInst.push('<model_instance><metadata key="object_id" value="' + oid + '"/><metadata key="instance_id" value="0"/><metadata key="identify_id" value="' + (500 + n) + '"/></model_instance>');
     asm.push('<assemble_item object_id="' + oid + '" instance_id="0" transform="' + tr + '" offset="0 0 0"/>');
     await new Promise(r => setTimeout(r, 0));   // Oberfläche atmen lassen
@@ -12981,7 +15020,8 @@ async function edBuildCur(h) {
     const geo = await edReadStl(s.file, budget);
     budget -= geo.nt;
     if (budget < 0) throw edErr('too_big', s.name);
-    const key = 'k' + Object.keys(pool).length, p = { key, kind: 'stl', id: s.id || null, name: s.name || String(s.file.name || '').replace(/\.stl$/i, ''), file: s.file, geo, slot: s.slot != null ? String(s.slot) : '', sup: ['auto', 'bed'].includes(s.sup) ? s.sup : '', ext3: 1, inst: [] };
+    const zc = Array.isArray(s.zc) ? s.zc.map(c => ({ z: +c.z, slot: String(c.slot) })).filter(c => c.z > 0 && /^\d{1,3}$/.test(c.slot)).slice(0, 8) : [];
+    const key = 'k' + Object.keys(pool).length, p = { key, kind: 'stl', id: s.id || null, name: s.name || String(s.file.name || '').replace(/\.stl$/i, ''), file: s.file, geo, slot: s.slot != null ? String(s.slot) : '', sup: ['auto', 'bed'].includes(s.sup) ? s.sup : '', ext3: 1, zc: zc.length ? zc : null, ps: edPsIn(s.ps), brim: edBrimIn(s.brim), inst: [] };
     const n = Math.max(1, Math.min(100, +s.n || 1)), saved = Array.isArray(s.inst) ? s.inst : null;
     for (let k = 0; k < n; k++) {
       const q = saved && saved[k];
@@ -13100,6 +15140,8 @@ function edRender(cur) {
       <aside class="amp-edparts" aria-label="${esc(t('amp_ed_parts_h'))}"><h2>${esc(t('amp_ed_parts_h'))}</h2><div id="edlist"></div><div id="edslotsL"></div>
         <div class="amp-edg2"><button type="button" class="btn amp-edadd" id="edadd">${edI(EI.plus)}<span>${esc(t('amp_plate_from_lib'))}</span></button>
           <button type="button" class="btn amp-edadd" id="eddev">${edI('<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v5h16v-5"/>')}<span>${esc(t('amp_ed_from_dev'))}</span></button></div>
+        ${edX(cur) ? `<button type="button" class="btn amp-edadd amp-edxtb" id="edtxt">${edI(EI_TXT)}<span>${esc(t('amp_edx_txt_btn'))}</span><span class="amp-edxnew">${esc(t('amp_edx_new'))}</span></button>
+          <button type="button" class="btn amp-edadd amp-edxtb" id="edsh">${edI(EI_SH)}<span>${esc(t('amp_edx2_sh_btn'))}</span><span class="amp-edxnew">${esc(t('amp_edx_new'))}</span></button>` : ''}
         <button type="button" class="btn amp-edarr" id="edarr">${edI(EI.arrange)}<span>${esc(t('amp_ed_arrange'))}</span></button>
         <div id="edfits"></div></aside>
       <section class="amp-edview" aria-label="${esc(t('amp_ed_view'))}">
@@ -13107,16 +15149,18 @@ function edRender(cur) {
         <div class="amp-edempty" id="edempty" hidden><div class="amp-edempty-ic">${edI('<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', 28)}</div>
           <h3>${esc(t('amp_ed_empty_h'))}</h3><p>${esc(t('amp_ed_empty_t'))}</p>
           <div class="amp-edempty-b"><button type="button" class="btn pri" data-eact="lib">${edI(EI.plus)}<span>${esc(t('amp_plate_from_lib'))}</span></button>
-            <button type="button" class="btn" data-eact="dev">${edI('<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v5h16v-5"/>')}<span>${esc(t('amp_ed_from_dev'))}</span></button></div>
+            <button type="button" class="btn" data-eact="dev">${edI('<path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v5h16v-5"/>')}<span>${esc(t('amp_ed_from_dev'))}</span></button>
+            ${edX(cur) ? `<button type="button" class="btn" data-eact="txt">${edI(EI_TXT)}<span>${esc(t('amp_edx_txt_btn'))}</span></button><button type="button" class="btn" data-eact="sh">${edI(EI_SH)}<span>${esc(t('amp_edx2_sh_btn'))}</span></button>` : ''}</div>
           <small>${esc(t('amp_ed_drop'))}</small></div>
         <div class="amp-edov">
           <select id="edpick" class="amp-ednar" aria-label="${esc(t('amp_ed_pick'))}"></select><span class="grow"></span>
           <button type="button" class="amp-edib amp-ednar" data-act="copy" aria-label="${esc(t('amp_ed_copy'))}">${edI(EI.copy)}</button>
           <button type="button" class="amp-edib amp-ednar" data-act="del" aria-label="${esc(t('amp_ed_del'))}">${edI(EI.del)}</button></div>
-        <span class="amp-edlbl" id="edlbl" hidden></span>
+        <span class="amp-edlbl" id="edlbl" hidden></span>${edX(cur) ? '<span class="amp-edlbl amp-edms" id="edms" hidden></span>' : ''}
+        ${edX(cur) ? `<div class="amp-edxh" id="edxh" hidden><small></small><input type="range" min="0" max="10" step="0.1" aria-label="${esc(t('amp_edx_zc_h'))}"><b></b><small>0 mm</small></div>` : ''}
         <div class="amp-edfoot"><span class="amp-edhint" id="edhint"></span><span class="grow"></span>
           <span class="amp-edviews" role="group">${['top', 'front', '3d'].map(k => `<button type="button" data-v="${k}" aria-pressed="${(cur.vk || '3d') === k}">${esc(t('amp_ed_v_' + k))}</button>`).join('')}</span></div></div>
-        <div class="amp-edtools" id="edtools">${ED_TOOLS.map(([k, ic, lbl]) => `<button type="button" data-tool="${k}"${k === 'color' ? ' class="amp-ednar"' : ''} aria-pressed="${cur.tool === k}">${edI(EI[ic])}<span class="w">${esc(t(lbl))}</span><span class="n">${esc(t(lbl + '_s'))}</span></button>`).join('')}
+        <div class="amp-edtools" id="edtools">${edXTools(cur).map(([k, ic, lbl]) => `<button type="button" data-tool="${k}"${k === 'color' ? ' class="amp-ednar"' : ''} aria-pressed="${cur.tool === k}">${edI(EI[ic])}<span class="w">${esc(t(lbl))}</span><span class="n">${esc(t(lbl + '_s'))}</span></button>`).join('')}
           <button type="button" class="amp-edwonly" data-act="mirror" aria-label="${esc(t('amp_ed_t_mirror'))}" title="${esc(t('amp_ed_t_mirror'))}">${edI(EI.mirror)}<span class="w">${esc(t('amp_ed_t_mirror'))}</span></button>
           <span class="amp-edsep amp-edwonly"></span>
           <button type="button" class="amp-edwonly" data-act="copy" aria-label="${esc(t('amp_ed_copy'))}" title="${esc(t('amp_ed_copy'))}">${edI(EI.copy)}</button>
@@ -13130,6 +15174,7 @@ function edRender(cur) {
   if (!edGfxInit(cur, host)) { host.innerHTML = `<p class="hint">${esc(t('amp_ed_no_webgl'))}</p>`; return; }
   edMeshes(cur);
   edPointer(cur, host);
+  if (edX(cur)) edXPointer(cur, host);   // Paket 2: Messen
   edBind(cur);
   edPanel(cur);
 }
@@ -13143,7 +15188,9 @@ function edBind(cur) {
   $('#edarr').onclick = () => edArrangeUi(cur);
   $('#edadd').onclick = () => edPick(cur);
   $('#eddev').onclick = () => edFromDevice(cur);
-  root.querySelectorAll('[data-eact]').forEach(b => b.onclick = () => b.dataset.eact === 'lib' ? edPick(cur) : edFromDevice(cur));
+  root.querySelectorAll('[data-eact]').forEach(b => b.onclick = () => b.dataset.eact === 'lib' ? edPick(cur) : b.dataset.eact === 'txt' ? edTxtDlg(cur) : b.dataset.eact === 'sh' ? edShDlg(cur) : edFromDevice(cur));
+  if ($('#edtxt')) $('#edtxt').onclick = () => edTxtDlg(cur);
+  if ($('#edsh')) $('#edsh').onclick = () => edShDlg(cur);
   // Dateien auf die Bühne ziehen (09.12.2026): STL/3MF werden Teile dieser Platte
   const stage = root.querySelector('.amp-edstage'), hasFiles = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
   let dragN = 0;
@@ -13174,17 +15221,14 @@ function edAct(cur, k) {
   const p = edSelPart(cur), it = edSelInst(cur);
   if (!p || !it) return;
   if (k === 'copy') {
+    if (edX(cur) && edX2Act(cur, 'copy', p, it)) return;   // Form in einem Teil: daneben
     if (cur.parts.reduce((a, x) => a + x.inst.length, 0) >= 200) { toast(t('psd_err_too_many_objs')); return; }
     edPush(cur);
-    const c = { L: it.L.slice(), x: it.x, y: it.y, s: it.s, skip: false, rz: it.rz || 0, pl: edPl(it) }; edFix(p, c);
-    [c.x, c.y] = edFreeSpot(cur, c);
-    p.inst.splice(cur.sel.i + 1, 0, c); cur.sel = { p: cur.sel.p, i: cur.sel.i + 1 };
+    edCopyInst(cur, cur.sel.p, cur.sel.i); cur.sel = { p: cur.sel.p, i: cur.sel.i + 1 };   // samt Aufsätzen (Paket 1)
     edMeshes(cur); edPanel(cur);
   } else if (k === 'del') {
     edPush(cur);
-    const gone = p.inst.splice(cur.sel.i, 1)[0];
-    if (gone && gone.bi != null) cur.gone = (cur.gone || []).concat(gone.bi);
-    if (!p.inst.length) cur.parts.splice(cur.sel.p, 1);
+    edDelInst(cur, cur.sel.p, cur.sel.i);   // samt Aufsätzen (Paket 1)
     cur.sel = null; edSelFix(cur);
     edMeshes(cur); edPanel(cur);
   } else if (k === 'mirror') {
@@ -13200,17 +15244,23 @@ function edPanel(cur) {
   const chk = edCheck(cur), pr = cur.pr;
   edPlBar(cur);
   // Liste der Teile (Desktop) + Auswahl (Handy) — nur die angezeigte Platte
-  const rows = [];
-  cur.parts.forEach((p, pi) => p.inst.forEach((it, ii) => {
+  // Paket 1: ab ED_GROUP_MIN Kopien eines Teils eine Zeile „Name × n“ (aufklappbar), Aufsätze mit „auf …“
+  const rows = [], open = cur.open || (cur.open = {}), byU = edX(cur) ? edHostMap(cur) : null;
+  cur.parts.forEach((p, pi) => { const here = p.inst.filter(i => edHere(cur, i)), grp = !!byU && here.length >= ED_GROUP_MIN;
+    if (grp) rows.push(edGrpRow(cur, p, pi, here, !!open[p.key]));
+    if (grp && !open[p.key]) return;
+    p.inst.forEach((it, ii) => {
     if (!edHere(cur, it)) return;
     const on = cur.sel && cur.sel.p === pi && cur.sel.i === ii, s = edSlotOf(cur, p), b = it.bb.d;
     const nm = p.inst.length > 1 ? `${p.name} (${ii + 1})` : p.name;
-    rows.push(`<div class="amp-edrow${on ? ' on' : ''}${it.skip ? ' off' : ''}${it.over > 0.3 || it.tall > 0.3 ? ' bad' : ''}">
+    rows.push(`<div class="amp-edrow${grp ? ' amp-edrsub' : ''}${on ? ' on' : ''}${it.skip ? ' off' : ''}${it.over > 0.3 || it.tall > 0.3 ? ' bad' : ''}">
       <button type="button" class="amp-edrowb" data-sel="${pi}:${ii}" aria-pressed="${on}"><span class="sw" style="background:${esc(edColorOf(cur, p))}"></span>
-        <span class="t"><b>${esc(nm)}</b><small>${esc([`${edF0(b[0])} × ${edF0(b[1])} × ${edF0(b[2])} mm`, cur.mode === '3mf' ? ed3Info(cur, p) : s ? tf('pc_slot_n', s.label) : ''].filter(Boolean).join(' · '))}</small></span></button>
+        <span class="t"><b>${esc(nm)}</b><small>${esc([byU ? edXTag(cur, p) : '', `${edF0(b[0])} × ${edF0(b[1])} × ${edF0(b[2])} mm`, cur.mode === '3mf' ? ed3Info(cur, p) : s ? tf('pc_slot_n', s.label) : '', byU && it.on && byU.get(it.on) ? t(edVoid(p) ? 'amp_edx2_rowin' : 'amp_edx_rowon', { n: byU.get(it.on).p.name }) : '', byU && p.zc && p.zc.length && edMultiOf(cur.pr) ? t('amp_edx_zc_short', { n: p.zc.length }) : ''].filter(Boolean).join(' · '))}</small></span></button>
       <button type="button" class="amp-edib" data-skip="${pi}:${ii}" aria-label="${esc(t(it.skip ? 'amp_ed_skip_off' : 'amp_ed_skip_on', { n: nm }))}" title="${esc(t(it.skip ? 'amp_ed_skip_off' : 'amp_ed_skip_on', { n: nm }))}">${edI(it.skip ? EI.eyeoff : EI.eye)}</button></div>`);
-  }));
+  }); });
   $('#edlist').innerHTML = rows.join('');
+  $('#edlist').querySelectorAll('[data-selg]').forEach(b => b.onclick = () => { const pi = +b.dataset.selg, p = cur.parts[pi]; if (!cur.sel || cur.sel.p !== pi) { const ii = p.inst.findIndex(i => edHere(cur, i)); if (ii >= 0) cur.sel = { p: pi, i: ii }; } edPose(cur); edPanel(cur); });
+  $('#edlist').querySelectorAll('[data-grp]').forEach(b => b.onclick = () => { open[b.dataset.grp] = !open[b.dataset.grp]; edPanel(cur); });
   $('#edlist').querySelectorAll('[data-sel]').forEach(b => b.onclick = () => { const [p, i] = b.dataset.sel.split(':').map(Number); cur.sel = { p, i }; edPose(cur); edPanel(cur); });
   $('#edlist').querySelectorAll('[data-skip]').forEach(b => b.onclick = () => { const [p, i] = b.dataset.skip.split(':').map(Number); cur.sel = { p, i }; edAct(cur, 'skip'); });
   $('#edpick').innerHTML = cur.parts.map((p, pi) => p.inst.map((it, ii) => !edHere(cur, it) ? '' : `<option value="${pi}:${ii}"${cur.sel && cur.sel.p === pi && cur.sel.i === ii ? ' selected' : ''}>${esc((p.inst.length > 1 ? `${p.name} (${ii + 1})` : p.name) + (edSlotOf(cur, p) ? ' · ' + tf('pc_slot_n', edSlotOf(cur, p).label) : ''))}</option>`).join('')).join('');
@@ -13246,11 +15296,12 @@ function edPanel(cur) {
   const blocked = !chk.ok || !pr;
   ['#edgo', '#edgo2'].forEach(s => { const b = $(s); b.disabled = blocked; b.title = !pr ? t('amp_no_printers') : chk.bad.length ? t('amp_ed_fit_bad') : '';
     if (!b.dataset.busy) b.textContent = edMulti(cur) ? t('amp_ed_pl_print', { n: (cur.pl || 0) + 1 }) : t('amp_ed_print'); });
-  const canSave = cur.parts.length && (cur.mode === '3mf' || cur.parts.every(p => p.id));
-  ['#edsave', '#edsave2'].forEach(s => { const b = $(s); b.disabled = !canSave; b.title = canSave ? '' : t('amp_plate_lib_only'); });
+  const xNo = edXNoSave(cur), canSave = cur.parts.length && (cur.mode === '3mf' || (cur.parts.every(p => p.id) && !xNo));
+  ['#edsave', '#edsave2'].forEach(s => { const b = $(s); b.disabled = !canSave; b.title = canSave ? '' : t(xNo ? 'amp_edx_nosave' : 'amp_plate_lib_only'); });
+  edXHbar(cur);
   $('#edundo').disabled = !cur.undo.length; $('#edredo').disabled = !cur.redo.length;
   const touch = edTouch();
-  $('#edhint').textContent = cur.tool === 'rotate' ? t('amp_ed_hint_rot') : cur.tool === 'flat' ? t('amp_ed_hint_flat') : t(touch ? 'amp_ed_hint_touch' : 'amp_ed_hint_desk');
+  $('#edhint').textContent = edXTool(cur) ? t(cur.tool === 'measure' ? 'amp_edx2_ms_hint' : 'amp_edx2_cut_hint') : cur.tool === 'rotate' ? t('amp_ed_hint_rot') : cur.tool === 'flat' ? t('amp_ed_hint_flat') : t(touch ? 'amp_ed_hint_touch' : 'amp_ed_hint_desk');
   const sp = edSelPart(cur);
   $('#edslotsL').innerHTML = sp ? `<section class="amp-edsec">${edColorHtml(cur, sp, false)}</section>` : '';
   $('#edprops').innerHTML = edProps(cur);
@@ -13282,6 +15333,7 @@ function edHowHtml(cur) {
 }
 function edProps(cur) {
   const p = edSelPart(cur), it = edSelInst(cur), pr = cur.pr;
+  if (edXTool(cur)) return edXToolHtml(cur);   // Paket 2: Messen / Schneiden
   if (!p || !it) return edHowHtml(cur);   // leere Platte (#55) bzw. nichts gewählt
   const nm = p.inst.length > 1 ? `${p.name} (${cur.sel.i + 1})` : p.name, b = it.bb.d, over = it.over > 0.3 ? it.over : 0, tall = it.tall > 0.3 ? it.tall : 0;
   const head = `<div class="amp-edph"><span class="sw" style="background:${esc(edColorOf(cur, p))}"></span><div class="t"><b>${esc(nm)}</b><small>${esc(t('amp_ed_from', { f: p.file && p.file.name ? p.file.name : p.name }))}</small></div>
@@ -13293,7 +15345,8 @@ function edProps(cur) {
     <div class="amp-edrowx"><span class="amp-edsub">${edI(EI.lock, 16)}${esc(t('amp_ed_on_bed'))}</span><button type="button" class="btn sm" data-pact="center">${edI(EI.center, 18)}${esc(t('amp_ed_center'))}</button></div>
     <div class="amp-edg2 amp-ednar"><button type="button" class="btn sm" data-pact="arrange">${edI(EI.arrange, 18)}${esc(t('amp_ed_arrange'))}</button>
       <button type="button" class="btn sm" data-pact="add">${edI(EI.plus, 18)}${esc(t('amp_plate_from_lib'))}</button></div>
-    <button type="button" class="btn sm amp-ednar" data-pact="dev">${esc(t('amp_ed_from_dev'))}</button>`);
+    <button type="button" class="btn sm amp-ednar" data-pact="dev">${esc(t('amp_ed_from_dev'))}</button>
+    ${edX(cur) ? `<div class="amp-edg2 amp-ednar"><button type="button" class="btn sm" data-pact="txt">${edI(EI_TXT, 18)}${esc(t('amp_edx_txt_btn'))}</button><button type="button" class="btn sm" data-pact="sh">${edI(EI_SH, 18)}${esc(t('amp_edx2_sh_btn'))}</button></div>` : ''}`);
   const rot = edSec('rotate', `<h3>${esc(t('amp_ed_rot_h'))}</h3><p class="amp-edsub">${esc(t('amp_ed_rot_sub'))}</p>
     <div class="amp-edrowx"><button type="button" class="btn sm" data-pact="rl" aria-label="${esc(t('amp_ed_rot_l'))}">${edI(EI.rotl, 18)}90°</button>
       <button type="button" class="btn sm" data-pact="rr" aria-label="${esc(t('amp_ed_rot_r'))}">${edI(EI.rotate, 18)}90°</button>
@@ -13312,7 +15365,16 @@ function edProps(cur) {
       <div class="amp-edg2"><button type="button" class="btn sm" data-pact="center">${esc(t('amp_ed_center'))}</button><button type="button" class="btn sm" data-pact="fit">${esc(t('amp_ed_fit_make'))}</button></div></div>` : ''}`);
   const flat = edSec('flat', `<h3>${esc(t('amp_ed_flat_btn'))}</h3><p class="amp-edsub">${esc(t('amp_ed_flat_p'))}</p>
     <button type="button" class="btn sm" data-pact="autoflat">${edI(EI.flat, 18)}${esc(t('amp_ed_flat_auto'))}</button>`);
-  return head + move + edPlMoveHtml(cur, p) + rot + size + flat + (p.kind === '3mf' ? '' : edSec('flat', edSupHtml(p))) + `<section class="amp-edsec amp-ednar" data-sec="color">${edColorHtml(cur, p, true)}</section>`;
+  const color = `<section class="amp-edsec amp-ednar" data-sec="color">${edColorHtml(cur, p, true)}</section>`;
+  // Paket 1: Text-Teile, Aufsätze, getrennte Körper, Kopien/Platte füllen, Farbe nach Höhe (nur Agent)
+  const rotZ = edSec('rotate', `<h3>${esc(t('amp_ed_rot_h'))}</h3><div class="amp-edrowx"><button type="button" class="btn sm" data-pact="rl" aria-label="${esc(t('amp_ed_rot_l'))}">${edI(EI.rotl, 18)}90°</button>
+      <button type="button" class="btn sm" data-pact="rr" aria-label="${esc(t('amp_ed_rot_r'))}">${edI(EI.rotate, 18)}90°</button>
+      <label class="amp-edin grow"><input id="edrz" inputmode="decimal" value="${edF0(it.rz || 0)}" aria-label="${esc(t('amp_ed_rot_deg'))}"><span class="u">°</span></label></div>`);
+  const xp = edXProps(cur, p, it, head, rotZ, color);
+  if (xp !== null) return xp;
+  if (edX(cur)) return head + edShHtml(cur, p, it) + edSplitHtml(cur, p, it) + move + edFillHtml(cur, p, it) + edZcHtml(cur, p, it) + edPlMoveHtml(cur, p) + rot + (edShape(p) ? '' : size) + flat
+    + edOriHtml(cur, p, it) + edSec('flat', edSupHtml(p)) + edPsHtml(cur, p) + edBrimHtml(cur, p) + color;   // Paket 2: Form, Lage, Druck je Teil, Haftung
+  return head + move + edPlMoveHtml(cur, p) + rot + size + flat + (p.kind === '3mf' ? '' : edSec('flat', edSupHtml(p))) + color;
 }
 /** Kopie auf eine andere Platte (oder eine neue) legen — nicht bei 3MF (#55) */
 function edPlMoveHtml(cur, p) {
@@ -13363,7 +15425,10 @@ function edColorHtml(cur, p, all) {
       <select data-pslot="${qi}" aria-label="${esc(t('amp_ed_slot_for', { n: q.name }))}">${sl.map(s => `<option value="${esc(String(s.index))}"${qs && String(qs.index) === String(s.index) ? ' selected' : ''}${edSlotOk(s) ? '' : ' disabled'}>${esc(tf('pc_slot_n', s.label) + ' · ' + (s.material || t('slot_empty')))}</option>`).join('')}</select></label>`; }).join('')}</div>` : ''}`;
 }
 function edPropsBind(cur) {
-  const box = $('#edprops'), p = edSelPart(cur), it = edSelInst(cur); if (!p || !it) return;
+  const box = $('#edprops'), p = edSelPart(cur), it = edSelInst(cur);
+  if (edXTool(cur)) { edXToolBind(cur, box); return; }   // Paket 2
+  if (!p || !it) return;
+  if (edX(cur)) edXBind(cur, box, p, it);   // Paket 1
   const commit = fn => { edPush(cur); fn(); edFix(p, it); edPose(cur); edPanel(cur); };
   const onIn = (id, fn) => { const el = box.querySelector('#' + id); if (!el) return; el.onchange = () => { const v = edNumIn(el.value); if (v === null) { edPanel(cur); return; } fn(v); };
     el.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } }; };
@@ -13397,6 +15462,7 @@ function edPropsBind(cur) {
   });
   box.querySelectorAll('[data-pact]').forEach(b => b.onclick = () => {
     const k = b.dataset.pact, [W, D, H] = edBed(cur);
+    if (edX(cur) && edXAct(cur, k, p, it)) return;   // Paket 1
     if (k === 'copy' || k === 'del' || k === 'mirror') return edAct(cur, k);
     if (k === 'arrange') { edArrangeUi(cur); return; }
     if (k === 'add') { edPick(cur); return; }
@@ -13454,6 +15520,7 @@ function edThumb(cur) {
 }
 async function edSaveDlg(cur) {
   if (cur.mode === '3mf') return ed3SaveDlg(cur);
+  if (edXNoSave(cur)) { toast(t('amp_edx_nosave')); return; }
   if (!cur.parts.every(p => p.id)) { toast(t('amp_plate_lib_only')); return; }
   if (!(await ampFeat('editor'))) { ampPlanDeny('editor'); return; }
   let d; try { d = await api('lib_list'); } catch (e) { fail(e); return; }
@@ -13473,7 +15540,7 @@ async function edSaveDlg(cur) {
   fm.onsubmit = async e => {
     e.preventDefault(); ok.disabled = true;
     try {
-      const parts = cur.parts.map(p => ({ id: p.id, n: p.inst.length, slot: edMultiOf(cur.pr) ? p.slot : cur.slot1 || '', sup: p.sup || '',
+      const parts = cur.parts.map(p => ({ id: p.id, n: p.inst.length, slot: edMultiOf(cur.pr) ? p.slot : cur.slot1 || '', sup: p.sup || '', ...(p.zc && p.zc.length ? { zc: p.zc } : {}), ...(p.ps ? { ps: p.ps } : {}), ...(p.brim ? { brim: p.brim } : {}),
         inst: p.inst.map(i => ({ L: i.L.map(v => Math.round(v * 1e6) / 1e6), x: Math.round(i.x * 100) / 100, y: Math.round(i.y * 100) / 100, s: Math.round(i.s * 1e4) / 1e4, skip: !!i.skip, ...(edPl(i) ? { pl: edPl(i) } : {}) })) }));
       const r = await api('amp_lib_plate_save', { id: cur.plateId || null, name: dlg.querySelector('#edsnm').value.trim(), folder: dlg.querySelector('#edsfo').value.trim(), parts, thumb, edp: cur.pr ? cur.pr.key : null });
       if (r.error) throw new Error(r.error);
@@ -13505,6 +15572,7 @@ async function edPrint(cur, btn) {
     location.hash = 'print';
   } catch (e) {
     btn.textContent = b0; [$('#edgo'), $('#edgo2')].forEach(b => { if (b) { b.disabled = false; delete b.dataset.busy; } });
+    if (e && e.message === 'cut_open') { toast(t('amp_edx_cut_bad', { name: e.part || '?' })); return; }
     fail(e);
   }
 }
@@ -13869,6 +15937,7 @@ async function edAddItems(cur, items) {
   const is3 = x => x.ext === '3mf' || /\.3mf$/i.test(x.file.name);
   if (items.some(is3)) {
     if (cur.mode === '3mf' || items.filter(is3).length > 1) { toast(t('amp_ed_two_3mf', { name: (items.find(is3) || {}).name || '' })); items = items.filter(x => !is3(x)); }
+    else if (cur.parts.some(p => !p.file || p.split || p.inst.some(i => i.on))) { toast(t('amp_edx_no3mf')); items = items.filter(x => !is3(x)); }   // Text/Erzeugtes lässt sich nicht in eine 3MF mitnehmen (Paket 1)
     else {   // bisherige STL-Teile kommen mit ihrer Lage in die 3MF
       ED.hand = { parts: [...items, ...cur.parts.map(p => ({ id: p.id, name: p.name, file: p.file, n: p.inst.length, slot: p.slot, sup: p.sup, inst: p.inst.map(q => ({ L: q.L, x: q.x, y: q.y, s: q.s, skip: q.skip })) }))],
                   plate: null, printer: cur.pr ? cur.pr.key : null };
@@ -13987,5 +16056,1222 @@ async function ed3SaveDlg(cur) {
     finally { if (token) AMP.native('fileDrop', { token }).catch(() => {}); }
   };
 }
+
+
+// ═══ Editor Paket 1 (15.12.2026, User nach den Mockups: „passt so mach mal“) — nur im Agenten (Regel 10.12.: Neues nur im Agent) ═══
+// Text hinzufügen (Schriften OFL: Lato Black/Regular, Pacifico, Allerta Stencil → vendor/fonts/*.json, aus TTF umgerechnet),
+// Text aufs Modell (eigenes Teil im SELBEN Druckobjekt wie der Träger: erhaben auf der Oberseite oder vertieft bündig — Orca gibt bei
+// sich überlappenden Teilen eines Objekts dem späteren Teil den Vorrang, am Slicer 1.0.19 geprüft), Farbe nach Höhe (das Netz wird beim
+// Bauen an der Höhe in geschlossene Teile geschnitten — Höhenbereich und Modifier mit Filament ignoriert unser Orca, ebenfalls geprüft),
+// Platte füllen (wie viele Kopien passen, gleiches Reihen-Verfahren wie „Alles anordnen“), In Teile trennen (getrennte Körper einer STL;
+// übereinanderliegende Körper bleiben als Aufsatz am Körper darunter, damit mehrteilige Modelle zusammen bleiben).
+// Aufsatz = Kopie mit it.on (u des Trägers), it.ox/oy (Versatz zur Trägermitte), it.z (Unterkante), it.zf (feste Höhe, sonst sucht
+// edAttZ die Oberseite des Trägers per Strahl), it.hr (Drehung des Trägers beim letzten Abgleich).
+// Paket 1 + 2: überall, wo die Oberfläche des Agenten läuft — Browser UND gekoppelte Handy-App (Android + iPhone; User 15.12.2026:
+// „Platteneditor kostenlos rein für iPhone und Android“; die Prüfer-Hinweise der iOS-App nennen neuere Agent-Funktionen in der gekoppelten Ansicht)
+const edX = cur => !!(window.AMP && AMP.agent) && (!cur || cur.mode !== '3mf');
+const ED_FONTS = ['bold', 'regular', 'script', 'stencil'];
+const EI_TXT = '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>';
+const edU = (cur, it) => it.u || (it.u = (cur.uidN = Math.max(cur.uidN || 0, ...cur.parts.flatMap(p => p.inst.map(i => i.u || 0))) + 1));
+const edGenPart = p => !!(p && (p.txt || p.gen));
+const edSlotObj = (cur, k) => edSlotsOf(cur.pr).find(s => String(s.index) === String(k)) || null;
+
+// ── Schriften ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+const edFontP = {};
+/** Pfad „M x y L … Q cx cy x y C … Z“ durchgehen: cb(Befehl, Zahlen) */
+function edPathEach(d, cb) {
+  const a = String(d || '').split(' '); let i = 0;
+  while (i < a.length) {
+    const c = a[i++], n = c === 'M' || c === 'L' ? 2 : c === 'Q' ? 4 : c === 'C' ? 6 : 0;
+    const v = []; for (let k = 0; k < n; k++) v.push(+a[i++]);
+    if (c) cb(c, v);
+  }
+}
+function edFont(k) {
+  if (!ED_FONTS.includes(k)) k = 'bold';
+  return edFontP[k] || (edFontP[k] = fetch('vendor/fonts/' + k + '.json').then(r => { if (!r.ok) throw new Error('font'); return r.json(); }).then(f => {
+    let top = 0; const g = f.g.H; if (g) edPathEach(g[1], (c, v) => { for (let j = 1; j < v.length; j += 2) top = Math.max(top, v[j]); });
+    f.capH = top || f.u * 0.7; return f;
+  }).catch(e => { delete edFontP[k]; throw e; }));
+}
+/** Text → THREE.Shape[] (Großbuchstaben = size mm hoch); fehlende Zeichen aus der Ersatzschrift (Fett) */
+function edTextShapes(f, fb, s, size) {
+  const T = window.THREE, out = []; let x = 0, prev = '';
+  for (const ch of String(s)) {
+    let font = f, g = f.g[ch];
+    if (!g && fb && fb.g[ch]) { font = fb; g = fb.g[ch]; }
+    if (!g) { font = f; g = f.g['?']; }
+    if (!g) continue;
+    const sc = size / font.capH;
+    if (prev && font === f && f.k && f.k[prev + ch]) x += f.k[prev + ch] * sc;
+    if (g[1]) {
+      const sp = new T.ShapePath(), X = v => x + v * sc;
+      edPathEach(g[1], (c, v) => {
+        if (c === 'M') sp.moveTo(X(v[0]), v[1] * sc);
+        else if (c === 'L') sp.lineTo(X(v[0]), v[1] * sc);
+        else if (c === 'Q') sp.quadraticCurveTo(X(v[0]), v[1] * sc, X(v[2]), v[3] * sc);
+        else if (c === 'C') sp.bezierCurveTo(X(v[0]), v[1] * sc, X(v[2]), v[3] * sc, X(v[4]), v[5] * sc);
+      });
+      out.push(...sp.toShapes(false));
+    }
+    x += g[0] * sc; prev = ch;
+  }
+  return out;
+}
+const edGeoOf = g3 => { const geo = edWeld(new Float32Array(g3.attributes.position.array)); g3.dispose(); return geo; };
+/** Text-Netz: { s, f, sz (Großbuchstabenhöhe mm), d (Dicke mm) } */
+async function edTextGeo(tx) {
+  await edThree();
+  const f = await edFont(tx.f), fb = tx.f === 'bold' ? null : await edFont('bold').catch(() => null);
+  const shapes = edTextShapes(f, fb, tx.s, tx.sz);
+  if (!shapes.length) throw edErr('text_empty');
+  return edGeoOf(new THREE.ExtrudeGeometry(shapes, { depth: tx.d, bevelEnabled: false, curveSegments: 6 }));
+}
+/** Unterteil zum Text: Schild (abgerundet), Anhänger (Loch links) oder runde Scheibe; tx = Versatz der Textmitte zur Teilmitte */
+function edBaseGeo(k, w, d, h) {
+  const T = window.THREE, pad = Math.max(3, Math.min(8, d * 0.45));
+  let s, tx = 0;
+  if (k === 'round') { s = new T.Shape(); s.absarc(0, 0, Math.hypot(w, d) / 2 + pad, 0, Math.PI * 2, false); }
+  else {
+    const hole = k === 'tag' ? 2.5 : 0, extra = hole ? hole * 2 + pad : 0, W = w + pad * 2 + extra, D = d + pad * 2, r = Math.min(5, D / 3), x0 = -W / 2, y0 = -D / 2;
+    s = new T.Shape();
+    s.moveTo(x0 + r, y0); s.lineTo(x0 + W - r, y0); s.quadraticCurveTo(x0 + W, y0, x0 + W, y0 + r); s.lineTo(x0 + W, y0 + D - r);
+    s.quadraticCurveTo(x0 + W, y0 + D, x0 + W - r, y0 + D); s.lineTo(x0 + r, y0 + D); s.quadraticCurveTo(x0, y0 + D, x0, y0 + D - r);
+    s.lineTo(x0, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0);
+    if (hole) { const p = new T.Path(); p.absarc(x0 + pad * 0.6 + hole, 0, hole, 0, Math.PI * 2, true); s.holes.push(p); tx = extra / 2; }
+  }
+  return { geo: edGeoOf(new T.ExtrudeGeometry([s], { depth: h, bevelEnabled: false, curveSegments: 32 })), tx };
+}
+
+// ── Teile anlegen / ersetzen ────────────────────────────────────────────────────────────────────────────────────────────────────
+function edNewPart(cur, geo, o) {
+  const key = 'k' + Object.keys(cur.pool).length;
+  const p = Object.assign({ key, kind: 'stl', id: null, name: '', file: null, geo, slot: String(edDefSlot(cur.pr)), sup: '', ext3: 1, zc: null, inst: [] }, o);
+  cur.pool[key] = p; return p;
+}
+/** Teil mit neuen Eigenschaften (neues Netz, neuer Text) als neuen Pool-Eintrag — Rückgängig holt den alten zurück */
+function edSwapPart(cur, p, o) {
+  const key = 'k' + Object.keys(cur.pool).length, np = Object.assign({}, p, o, { key, bg: null, inst: p.inst });
+  cur.pool[key] = np; const k = cur.parts.indexOf(p); if (k >= 0) cur.parts[k] = np;
+  return np;
+}
+const edNewInst = (cur, p, o) => { const it = Object.assign({ L: ED_I3.slice(), x: 0, y: 0, s: 1, skip: false, rz: 0, pl: cur.pl || 0 }, o); edFix(p, it); edU(cur, it); return it; };
+const edTxtName = s => t('amp_edx_txt_n', { s: String(s).trim().slice(0, 24) });
+
+// ── Aufsätze: Lage vom Träger, Höhe von seiner Oberseite ──────────────────────────────────────────────────────────────────────────
+function edInstM(it) {
+  const L = it.L, tx = it.x - (it.bb.lo[0] + it.bb.hi[0]) / 2, ty = it.y - (it.bb.lo[1] + it.bb.hi[1]) / 2, tz = -it.bb.lo[2] + (it.z || 0);
+  return new THREE.Matrix4().set(L[0], L[1], L[2], tx, L[3], L[4], L[5], ty, L[6], L[7], L[8], tz, 0, 0, 0, 1);
+}
+function edBg(p) {
+  if (!p.bg) { const T = window.THREE; p.bg = new T.BufferGeometry(); p.bg.setAttribute('position', new T.BufferAttribute(p.geo.pos, 3)); p.bg.setIndex(new T.BufferAttribute(p.geo.idx, 1)); p.bg.computeBoundingSphere(); }
+  return p.bg;
+}
+const edHostMap = cur => { const m = new Map(); cur.parts.forEach(p => p.inst.forEach(it => { if (it.u) m.set(it.u, { p, it }); })); return m; };
+function edAttSync(cur) {
+  const by = edHostMap(cur);
+  cur.parts.forEach(p => p.inst.forEach(it => {
+    if (!it.on) return;
+    const h = by.get(it.on);
+    if (!h || h.it.on || h.it === it) { it.on = 0; it.z = 0; it.zf = false; it._x = null; return; }   // Träger weg → frei auf der Platte
+    const hi = h.it, hr = hi.rz || 0;
+    if (it.hr == null) it.hr = hr;
+    if (hr !== it.hr) {   // Träger gedreht: Versatz und Aufsatz mitdrehen
+      const d = hr - it.hr, a = d * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), ox = it.ox || 0, oy = it.oy || 0;
+      it.ox = ox * c - oy * s; it.oy = ox * s + oy * c;
+      it.L = edMul(edRot('z', d), it.L); it.rz = (((it.rz || 0) + d) % 360 + 360) % 360; edFix(p, it);
+      it.hr = hr; it._x = null;
+    }
+    if (it._x != null && (Math.abs(it.x - it._x) > 1e-9 || Math.abs(it.y - it._y) > 1e-9)) { it.ox = it.x - hi.x; it.oy = it.y - hi.y; }   // selbst verschoben
+    else { it.x = hi.x + (it.ox || 0); it.y = hi.y + (it.oy || 0); }
+    it._x = it.x; it._y = it.y; it.pl = edPl(hi);
+  }));
+}
+/** Höchste Fläche des Trägers unter den Punkten (Strahl von oben), null = keine */
+function edTopAt(hp, hi, pts) {
+  const T = window.THREE, m = new T.Mesh(edBg(hp), new T.MeshBasicMaterial({ side: T.DoubleSide }));
+  m.matrixAutoUpdate = false; m.matrix.copy(edInstM(hi)); m.matrixWorld.copy(m.matrix);
+  const rc = new T.Raycaster(); let top = null;
+  for (const [x, y] of pts) {
+    rc.set(new T.Vector3(x, y, 100000), new T.Vector3(0, 0, -1));
+    const h = rc.intersectObject(m, false)[0];
+    if (h && (top === null || h.point.z > top)) top = h.point.z;
+  }
+  m.material.dispose();
+  return top;
+}
+/** Höhe der Aufsätze nachziehen (nur wenn sich Träger oder Aufsatz geändert hat; nicht während des Ziehens) → true = geändert */
+function edAttZ(cur) {
+  if (cur.drag) return false;
+  const by = edHostMap(cur); let ch = false;
+  cur.parts.forEach(p => p.inst.forEach(it => {
+    if (!it.on || it.zf) return;
+    const h = by.get(it.on); if (!h) return;
+    const mode = p.txt && p.txt.mode === 'in' ? 'in' : 'up', hi = h.it;
+    const sig = [h.p.key, hi.L.join(), hi.x, hi.y, hi.z || 0, it.x, it.y, it.L.join(), p.key, mode].join('|');
+    if (it.zs === sig) return;
+    const b = edWorld(it), w = (b[2] - b[0]) * 0.3, d = (b[3] - b[1]) * 0.3;
+    const top = edTopAt(h.p, hi, [[it.x, it.y], [it.x - w, it.y - d], [it.x + w, it.y - d], [it.x - w, it.y + d], [it.x + w, it.y + d], [it.x - w, it.y], [it.x + w, it.y]]);
+    const z = top === null ? 0 : Math.max(0, mode === 'in' ? top - it.bb.d[2] : top);
+    if (Math.abs(z - (it.z || 0)) > 1e-6) { it.z = z; ch = true; }
+    it.zs = sig;
+  }));
+  return ch;
+}
+/** Kopie samt Aufsätzen (für „Kopieren“ und „Platte füllen“) */
+function edCopyInst(cur, pi, ii, at) {
+  const p = cur.parts[pi], it = p.inst[ii];
+  const c = { L: it.L.slice(), x: it.x, y: it.y, s: it.s, skip: false, rz: it.rz || 0, pl: edPl(it) }; edFix(p, c);
+  if (it.on && it.zf) { Object.assign(c, { on: it.on, ox: it.ox, oy: it.oy, z: it.z, zf: true, hr: it.hr }); }
+  else [c.x, c.y] = edFreeSpot(cur, c);   // Kopie eines Textes auf einem Modell liegt frei auf der Platte
+  edU(cur, c);
+  p.inst.splice(at == null ? ii + 1 : at, 0, c);
+  if (it.u && !it.on) cur.parts.forEach(q => q.inst.slice().forEach(a => {
+    if (a.on !== it.u) return;
+    const k = Object.assign({}, a, { L: a.L.slice(), u: 0, on: c.u, _x: null, zs: '', hr: c.rz || 0 }); delete k.bb; edFix(q, k); edU(cur, k); q.inst.push(k);
+  }));
+  return c;
+}
+/** Kopie löschen samt ihrer Aufsätze; leere Teile fallen weg */
+function edDelInst(cur, pi, ii) {
+  const p = cur.parts[pi], gone = p.inst.splice(ii, 1)[0];
+  if (gone && gone.bi != null) cur.gone = (cur.gone || []).concat(gone.bi);
+  if (gone && gone.u) cur.parts.forEach(q => { q.inst = q.inst.filter(a => a.on !== gone.u); });
+  cur.parts = cur.parts.filter(q => q.inst.length);
+}
+
+// ── Schnitt an einer Höhe: geschlossenes Netz → zwei geschlossene Netze (Deckel per Dreieckszerlegung) ───────────────────────────
+function edCut(P, I, h) {
+  const nv = P.length / 3, Z = new Float64Array(nv);
+  for (let i = 0; i < nv; i++) { const z = P[i * 3 + 2] - h; Z[i] = Math.abs(z) < 1e-4 ? 1e-4 : z; }   // keine Ecke genau auf der Ebene
+  const lo = { p: [], i: [] }, hi = { p: [], i: [] }, mLo = new Int32Array(nv).fill(-1), mHi = new Int32Array(nv).fill(-1);
+  const vx = (S, M, i) => M[i] >= 0 ? M[i] : (S.p.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]), M[i] = S.p.length / 3 - 1);
+  // Schnittpunkte je Kante; für die Ringe zählt die Lage (auf 1/1000 mm), damit auch Netze mit minimal versetzten Naht-Ecken zu sind
+  const pts = new Map(), segs = [], at = new Map();
+  const cp = (a, b) => {
+    const e = a < b ? a * nv + b : b * nv + a; let c = pts.get(e);
+    if (!c) {
+      const t = Z[a] / (Z[a] - Z[b]), x = P[a * 3] + (P[b * 3] - P[a * 3]) * t, y = P[a * 3 + 1] + (P[b * 3 + 1] - P[a * 3 + 1]) * t;
+      const q = Math.round(x * 1000) + ',' + Math.round(y * 1000), same = at.get(q);
+      if (same) c = same;
+      else { lo.p.push(x, y, h); hi.p.push(x, y, h); c = { k: q, x, y, l: lo.p.length / 3 - 1, u: hi.p.length / 3 - 1 }; at.set(q, c); }
+      pts.set(e, c);
+    }
+    return c;
+  };
+  for (let f = 0; f < I.length; f += 3) {
+    const a = I[f], b = I[f + 1], c = I[f + 2], sa = Z[a] > 0, sb = Z[b] > 0, sc = Z[c] > 0;
+    if (sa === sb && sb === sc) { if (sa) hi.i.push(vx(hi, mHi, a), vx(hi, mHi, b), vx(hi, mHi, c)); else lo.i.push(vx(lo, mLo, a), vx(lo, mLo, b), vx(lo, mLo, c)); continue; }
+    const [A, B, C] = sa !== sb && sa !== sc ? [a, b, c] : sb !== sa && sb !== sc ? [b, c, a] : [c, a, b];
+    const up = Z[A] > 0, pAB = cp(A, B), pAC = cp(A, C);
+    const S1 = up ? hi : lo, M1 = up ? mHi : mLo, k1 = up ? 'u' : 'l', S2 = up ? lo : hi, M2 = up ? mLo : mHi, k2 = up ? 'l' : 'u';
+    const tri = (S, a, b, c) => { if (a !== b && b !== c && a !== c) S.i.push(a, b, c); };   // zusammengefallene Punkte: kein Dreieck
+    tri(S1, vx(S1, M1, A), pAB[k1], pAC[k1]);
+    tri(S2, pAB[k2], vx(S2, M2, B), vx(S2, M2, C)); tri(S2, pAB[k2], vx(S2, M2, C), pAC[k2]);
+    if (pAB !== pAC) segs.push([pAB, pAC]);
+  }
+  if (segs.length) {
+    // Schnittlinien zu geschlossenen Ringen verbinden (jeder Schnittpunkt gehört zu genau zwei Strecken, sonst ist das Netz offen)
+    const adj = new Map();
+    segs.forEach((s, i) => s.forEach(c => { const l = adj.get(c.k); if (l) l.push(i); else adj.set(c.k, [i]); }));
+    for (const l of adj.values()) if (l.length !== 2) throw edErr('cut_open');
+    const used = new Uint8Array(segs.length), rings = [];
+    for (let i = 0; i < segs.length; i++) {
+      if (used[i]) continue;
+      const ring = []; let si = i, pt = segs[i][0];
+      for (let guard = 0; guard <= segs.length; guard++) {
+        used[si] = 1; const s = segs[si]; ring.push(pt); pt = s[0] === pt ? s[1] : s[0];
+        const l = adj.get(pt.k), n = l[0] === si ? l[1] : l[0];
+        if (used[n]) break;
+        si = n;
+      }
+      if (ring.length >= 3) rings.push(ring);
+    }
+    // Ringe ordnen: Außenring (gerade Tiefe) mit seinen Löchern (ungerade Tiefe, im kleinsten umschließenden Ring)
+    const area = r => { let s = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += (r[j].x - r[i].x) * (r[j].y + r[i].y); return s / 2; };
+    const inside = (pt, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a.y > pt.y) !== (b.y > pt.y) && pt.x < (b.x - a.x) * (pt.y - a.y) / (b.y - a.y) + a.x) c = !c; } return c; };
+    const info = rings.map(r => ({ r, a: Math.abs(area(r)), par: null, depth: 0, holes: [] }));
+    info.forEach(x => { const q = x.r[0]; const outs = info.filter(y => y !== x && y.a > x.a && inside(q, y.r)); x.depth = outs.length; x.par = outs.sort((m, n) => m.a - n.a)[0] || null; });
+    const T = window.THREE;
+    for (const o of info) {
+      if (o.depth % 2) continue;
+      const holes = info.filter(x => x.par === o && x.depth % 2);
+      const all = [o.r, ...holes.map(x => x.r)], flat = all.flat();
+      const tris = edCapFix(all, T.ShapeUtils.triangulateShape(o.r.map(c => new T.Vector2(c.x, c.y)), holes.map(x => x.r.map(c => new T.Vector2(c.x, c.y)))));
+      // earcut liefert alle Dreiecke gleich herum (auch flache aus drei Punkten auf einer Geraden, die T-Kanten schließen): Richtung einmal
+      // am größten Dreieck bestimmen und für alle nehmen
+      const ar = ([i0, i1, i2]) => { const a = flat[i0], b = flat[i1], c = flat[i2]; return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); };
+      let big = 0; for (const tr of tris) { const v = ar(tr); if (Math.abs(v) > Math.abs(big)) big = v; }
+      const ccw = big > 0;
+      for (const [i0, i1, i2] of tris) {
+        const a = flat[i0], b = flat[i1], c = flat[i2];
+        if (ccw) { lo.i.push(a.l, b.l, c.l); hi.i.push(a.u, c.u, b.u); } else { lo.i.push(a.l, c.l, b.l); hi.i.push(a.u, b.u, c.u); }
+      }
+    }
+  }
+  const pack = S => ({ pos: new Float32Array(S.p), idx: new Uint32Array(S.i) });
+  return { lo: pack(lo), hi: pack(hi) };
+}
+/** earcut lässt Punkte weg, die genau auf einer Geraden liegen → die Seitenwand hätte dort eine T-Kante (für den Slicer „offen“):
+ *  ausgelassene Ringpunkte zwischen zwei Ecken einer Deckel-Kante als Fächer wieder einfügen */
+function edCapFix(rings, tris) {
+  const off = [], ring = [], pos = []; let n = 0;
+  rings.forEach((r, ri) => { off.push(n); r.forEach((_, q) => { ring.push(ri); pos.push(q); }); n += r.length; });
+  const used = new Uint8Array(n); tris.forEach(t => t.forEach(i => { used[i] = 1; }));
+  if (used.every(Boolean)) return tris;
+  const between = (a, b) => {   // ungenutzte Punkte von a nach b (Ringreihenfolge, vorwärts oder rückwärts), sonst null
+    if (ring[a] !== ring[b]) return null;
+    const ri = ring[a], len = rings[ri].length, o = off[ri];
+    for (const dir of [1, -1]) {
+      const m = []; let q = pos[a];
+      for (let g = 0; g < len; g++) { q = (q + dir + len) % len; if (q === pos[b]) return m.length ? m : null; if (used[o + q]) break; m.push(o + q); }
+    }
+    return null;
+  };
+  const out = [];
+  for (const t of tris) {
+    let done = false;
+    for (let e = 0; e < 3 && !done; e++) {
+      const a = t[e], b = t[(e + 1) % 3], c = t[(e + 2) % 3], m = between(a, b);
+      if (!m) continue;
+      const chain = [a, ...m, b];
+      for (let k = 0; k < chain.length - 1; k++) out.push([chain[k], chain[k + 1], c]);
+      m.forEach(i => { used[i] = 1; }); done = true;
+    }
+    if (!done) out.push(t);
+  }
+  return out;
+}
+/** Netz (Teil-Koordinaten wie im Druckobjekt) in Bänder schneiden: [{ pos, idx, slot }] von unten nach oben, leere fallen weg */
+function edBands(pos, idx, zc, slot0) {
+  const out = []; let rest = { pos, idx }, slot = slot0, z0 = Infinity, z1 = -Infinity;
+  for (let i = 2; i < pos.length; i += 3) { z0 = Math.min(z0, pos[i]); z1 = Math.max(z1, pos[i]); }
+  for (const c of zc.slice().sort((a, b) => a.z - b.z)) {
+    if (c.z >= z1 - 0.01) break;   // über dem Modell: ändert nichts
+    if (c.z <= z0 + 0.01) { slot = String(c.slot); continue; }   // unter dem Modell: gleich die neue Farbe
+    const r = edCut(rest.pos, rest.idx, c.z);
+    if (r.lo.idx.length) out.push({ ...r.lo, slot });
+    rest = r.hi; slot = String(c.slot);
+  }
+  if (rest.idx.length) out.push({ ...rest, slot });
+  return out;
+}
+
+// ── Getrennte Körper ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** Zusammenhängende Körper über gemeinsame Ecken → { n, roots, fr (Wurzel je Dreieck) } oder null (zu groß/zu viele); gemerkt in geo */
+function edBodies(geo) {
+  if (geo.bodies !== undefined) return geo.bodies;
+  if (geo.nt > 2000000) return (geo.bodies = null);
+  const par = new Int32Array(geo.nv); for (let i = 0; i < par.length; i++) par[i] = i;
+  const find = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+  const un = (a, b) => { a = find(a); b = find(b); if (a !== b) par[a] = b; };
+  const I = geo.idx; for (let f = 0; f < I.length; f += 3) { un(I[f], I[f + 1]); un(I[f], I[f + 2]); }
+  const fr = new Int32Array(I.length / 3), cnt = new Map();
+  for (let f = 0; f < fr.length; f++) { const r = find(I[f * 3]); fr[f] = r; cnt.set(r, (cnt.get(r) || 0) + 1); }
+  const roots = [...cnt.entries()].filter(([, n]) => n >= 4).sort((a, b) => b[1] - a[1]).map(([r]) => r);
+  return (geo.bodies = roots.length >= 2 && roots.length <= 64 ? { n: roots.length, roots, fr } : null);
+}
+function edSplit(cur) {
+  const p = edSelPart(cur), it0 = edSelInst(cur), B = p && edBodies(p.geo); if (!B || !it0) return;
+  edPush(cur);
+  const P = p.geo.pos, I = p.geo.idx, big = B.roots[0];
+  const subs = B.roots.map(r => {
+    const tri = []; for (let f = 0; f < B.fr.length; f++) { const fr = B.fr[f]; if (fr === r || (fr !== r && r === big && !B.roots.includes(fr))) for (let k = 0; k < 3; k++) { const v = I[f * 3 + k] * 3; tri.push(P[v], P[v + 1], P[v + 2]); } }
+    const a = new Float32Array(tri), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < a.length; i += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], a[i + k]); hi[k] = Math.max(hi[k], a[i + k]); }
+    return { geo: edWeld(a), c: [0, 1, 2].map(k => (lo[k] + hi[k]) / 2) };
+  });
+  const np = subs.map((s, k) => edNewPart(cur, s.geo, { kind: 'stl', id: p.id, split: true, name: t('amp_edx_body_n', { name: p.name, n: k + 1 }), file: p.file, slot: p.slot, sup: p.sup || '' }));
+  for (const it of p.inst) {
+    const L = it.L, t0 = [it.x - (it.bb.lo[0] + it.bb.hi[0]) / 2, it.y - (it.bb.lo[1] + it.bb.hi[1]) / 2, -it.bb.lo[2] + (it.z || 0)];
+    const made = subs.map((s, k) => {
+      const q = { L: L.slice(), x: 0, y: 0, s: it.s, skip: !!it.skip, rz: it.rz || 0, pl: edPl(it) }; edFix(np[k], q);
+      const Lc = [0, 3, 6].map(r => L[r] * s.c[0] + L[r + 1] * s.c[1] + L[r + 2] * s.c[2]);
+      q.x = (q.bb.lo[0] + q.bb.hi[0]) / 2 + Lc[0] + t0[0]; q.y = (q.bb.lo[1] + q.bb.hi[1]) / 2 + Lc[1] + t0[1];
+      q.zb = q.bb.lo[2] + Lc[2] + t0[2];
+      edU(cur, q); np[k].inst.push(q); return q;
+    });
+    // Über anderen schwebende Körper bleiben als Aufsatz am größten Körper darunter (auf dem Bett, Umriss überlappt)
+    const fp = q => edWorld(q), ov = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+    const ground = made.filter(q => q.zb <= 0.05);
+    for (const q of made) {
+      if (q.zb > 0.05) {
+        const hs = ground.filter(g => ov(fp(g), fp(q))).sort((a, b) => (fp(b)[2] - fp(b)[0]) * (fp(b)[3] - fp(b)[1]) - (fp(a)[2] - fp(a)[0]) * (fp(a)[3] - fp(a)[1]));
+        if (hs.length) Object.assign(q, { on: hs[0].u, zf: true, z: q.zb, ox: q.x - hs[0].x, oy: q.y - hs[0].y, hr: hs[0].rz || 0 });
+      }
+      delete q.zb;
+    }
+    // Aufsätze der alten Kopie (z. B. Text) an den größten Körper
+    if (it.u) cur.parts.forEach(q => q.inst.forEach(a => { if (a.on === it.u) { a.on = made[0].u; a._x = null; a.zs = ''; } }));
+  }
+  const at = cur.parts.indexOf(p);
+  cur.parts.splice(at, 1, ...np);
+  cur.sel = { p: at, i: Math.max(0, p.inst.indexOf(it0)) };
+  edSelFix(cur); edMeshes(cur); edPanel(cur);
+  toast(t('amp_edx_split_done', { n: np.length }));
+}
+
+// ── Platte füllen ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** Passen diese Umrisse [w, d] mit dem Reihen-Verfahren von edArrange auf EINE Platte? */
+function edShelfOk(L, W, D) {
+  L = L.slice().sort((a, b) => b[1] - a[1] || b[0] - a[0]);
+  let used = 0, rw = 0, rd = 0, n = 0, rows = 0;
+  for (const [w, d] of L) {
+    if (w > W + 1e-6) return false;
+    if (n && rw + ED_GAP + w > W) { used += (rows ? ED_GAP : 0) + rd; rows++; rw = 0; rd = 0; n = 0; }
+    rw += (n ? ED_GAP : 0) + w; rd = Math.max(rd, d); n++;
+  }
+  if (n) used += (rows ? ED_GAP : 0) + rd;
+  return used <= D + 1e-6;
+}
+/** Wie viele weitere Kopien von it passen noch auf die angezeigte Platte — höchstens 100 je Teil (mehr speichert die Bibliothek nicht, libPlateInst) */
+const ED_FILL_MAX = 100;
+function edFitMore(cur, it, p) {
+  const [W, D] = edBed(cur), base = []; let total = 0;
+  cur.parts.forEach(p => p.inst.forEach(o => { total++; if (edHere(cur, o) && !o.on) base.push([o.bb.d[0], o.bb.d[1]]); }));
+  const one = [it.bb.d[0], it.bb.d[1]], fits = n => edShelfOk(base.concat(Array(n).fill(one)), W, D);
+  const kids = cur.parts.reduce((a, q) => a + q.inst.filter(x => it.u && x.on === it.u).length, 0);
+  let lo = 0, hi = Math.max(0, Math.min(Math.floor((200 - total) / (1 + kids)), ED_FILL_MAX - (p ? p.inst.length : 0)));
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (fits(m)) lo = m; else hi = m - 1; }
+  return lo;
+}
+function edFill(cur) {
+  const p = edSelPart(cur), it = edSelInst(cur); if (!p || !it || it.on) return;
+  const n = edFitMore(cur, it, p);
+  if (!n) { toast(t('amp_edx_fill_0')); return; }
+  edPush(cur);
+  const pi = cur.sel.p, ii = p.inst.indexOf(it);
+  for (let k = 0; k < n; k++) edCopyInst(cur, pi, ii, p.inst.length);
+  edAttSync(cur); edArrange(cur); edSelFix(cur); edMeshes(cur); edPanel(cur);
+  toast(t('amp_edx_filled', { n: p.inst.filter(i => edHere(cur, i)).length, name: p.name }));
+}
+
+// ── Oberfläche: rechte Spalte ─────────────────────────────────────────────────────────────────────────────────────────────────
+const edSlotChips = (cur, attr, on) => `<div class="amp-edxsl">${edSlotsOf(cur.pr).map(s => `<button type="button" ${attr}="${esc(String(s.index))}" aria-pressed="${String(s.index) === String(on)}"${edSlotOk(s) ? '' : ' disabled'} title="${esc([tf('pc_slot_n', s.label), s.material].filter(Boolean).join(' · '))}">
+  <i style="background:${esc(s.color || '#888')}"></i>${esc(s.label)}</button>`).join('')}</div>`;
+/** Hinweis „Diese Datei enthält n getrennte Teile“ */
+function edSplitHtml(cur, p, it) {
+  if (!edX(cur) || edGenPart(p) || it.on || p.kind !== 'stl') return '';
+  const B = edBodies(p.geo); if (!B) return '';
+  return `<div class="amp-edxnote" data-sec="move"><b>${esc(t('amp_edx_split_h', { n: B.n }))}</b><span>${esc(t('amp_edx_split_p'))}</span>
+    <button type="button" class="btn sm pri" data-pact="split">${esc(t('amp_edx_split_go', { n: B.n }))}</button></div>`;
+}
+/** Text-Teil: Text, Schrift, Größe, Dicke, wo er sitzt */
+function edTxtHtml(cur, p, it) {
+  const tx = p.txt, hosts = [];
+  cur.parts.forEach((q, qi) => q.inst.forEach((o, oi) => { if (o !== it && !o.on && edHere(cur, o) && !q.txt && !edVoid(q)) hosts.push({ q, o, nm: q.inst.length > 1 ? `${q.name} (${oi + 1})` : q.name }); }));
+  return edSec('move', `<h3>${esc(t('amp_edx_txt_h'))}</h3><input class="in amp-edxt" id="edxt" maxlength="60" value="${esc(tx.s)}" aria-label="${esc(t('amp_edx_txt_h'))}" autocomplete="off">`)
+    + edSec('move', `<h3>${esc(t('amp_edx_font_h'))}</h3><div class="amp-edxf" role="group">${ED_FONTS.map(k => `<button type="button" class="f-${k}" data-xf="${k}" aria-pressed="${tx.f === k}">${esc(t('amp_edx_f_' + k))}</button>`).join('')}</div>`)
+    + edSec('scale', `<h3>${esc(t('amp_ed_size_h'))}</h3><div class="amp-edg2"><label class="amp-edin"><span class="ax l">${esc(t('amp_edx_size'))}</span><input id="edxs" inputmode="decimal" value="${edF1(tx.sz)}"><span class="u">mm</span></label>
+        <label class="amp-edin"><span class="ax l">${esc(t('amp_edx_depth'))}</span><input id="edxd" inputmode="decimal" value="${edF1(tx.d)}"><span class="u">mm</span></label></div>`)
+    + `<section class="amp-edsec amp-ednar" data-sec="flat"><p class="amp-edsub">${esc(t('amp_edx_txt_flat'))}</p></section>`
+    + edSec('move', `<h3>${esc(t('amp_edx_where_h'))}</h3><select class="in" id="edxon" aria-label="${esc(t('amp_edx_where_h'))}"><option value="0">${esc(t('amp_edx_free'))}</option>
+      ${hosts.map(h => `<option value="${h.o.u || 'n' + cur.parts.indexOf(h.q) + ':' + h.q.inst.indexOf(h.o)}"${it.on && it.on === h.o.u ? ' selected' : ''}>${esc(t('amp_edx_on', { n: h.nm }))}</option>`).join('')}</select>
+      ${it.on ? `<span class="amp-edseg" role="group">${['up', 'in'].map(m => `<button type="button" data-xm="${m}" aria-pressed="${(tx.mode || 'up') === m}">${esc(t('amp_edx_' + m))}</button>`).join('')}</span>
+        ${edMultiOf(cur.pr) ? `<p class="amp-edsub">${esc(t('amp_edx_on_sub'))}</p>` : ''}` : ''}`);
+}
+/** Kopien (− n +) und „Platte füllen“ */
+function edFillHtml(cur, p, it) {
+  if (!edX(cur) || it.on) return '';
+  const n = p.inst.filter(i => edHere(cur, i)).length, more = edFitMore(cur, it, p);
+  return edSec('move', `<h3>${esc(t('amp_edx_copies_h'))}</h3><div class="amp-edxcnt"><button type="button" class="btn sm" data-pact="less" aria-label="${esc(t('amp_edx_less'))}"${n > 1 ? '' : ' disabled'}>−</button>
+    <b>${n}</b><button type="button" class="btn sm" data-pact="copy" aria-label="${esc(t('amp_edx_more'))}">+</button><span class="grow"></span></div>
+    <button type="button" class="btn sm pri" data-pact="fill"${more ? '' : ' disabled'}>${esc(t('amp_edx_fill'))}</button>
+    <p class="amp-edsub">${esc(more ? t('amp_edx_fill_n', { n: more, g: ED_GAP }) : t('amp_edx_fill_0'))}</p>`);
+}
+/** Farbe nach Höhe (nur Mehrfarb-Drucker) */
+function edZcHtml(cur, p, it) {
+  if (!edX(cur) || p.txt || !edMultiOf(cur.pr)) return '';
+  const zc = (p.zc || []).slice().sort((a, b) => b.z - a.z), s0 = edSlotOf(cur, p), lowest = zc.length ? zc[zc.length - 1].z : 0;
+  const rows = zc.map(c => { const i = p.zc.indexOf(c), s = edSlotObj(cur, c.slot);
+    return `<div class="amp-edxzc${i === (cur.zci || 0) ? ' on' : ''}" data-zci="${i}"><i style="background:${esc((s && s.color) || '#888')}"></i><span>${esc(t('amp_edx_zc_from'))}</span>
+      <label class="amp-edin"><input data-zcz="${i}" inputmode="decimal" value="${edF1(c.z)}" aria-label="${esc(t('amp_edx_zc_h'))}"><span class="u">mm</span></label>
+      <select class="in" data-zcs="${i}" aria-label="${esc(t('amp_ed_slot_h'))}">${edSlotsOf(cur.pr).map(x => `<option value="${esc(String(x.index))}"${String(x.index) === String(c.slot) ? ' selected' : ''}${edSlotOk(x) ? '' : ' disabled'}>${esc(tf('pc_slot_n', x.label))}</option>`).join('')}</select>
+      <button type="button" class="amp-edib" data-zcdel="${i}" aria-label="${esc(t('amp_edx_zc_del'))}" title="${esc(t('amp_edx_zc_del'))}">${edI(EI.x, 18)}</button></div>`; });
+  return edSec('color', `<h3>${esc(t('amp_edx_zc_h'))}</h3>${rows.join('')}
+    ${zc.length ? `<div class="amp-edxzc base"><i style="background:${esc((s0 && s0.color) || '#888')}"></i><span>${esc(t('amp_edx_zc_base', { z: edF1(lowest) }))}</span><small>${esc(s0 ? tf('pc_slot_n', s0.label) : '')}</small></div>` : ''}
+    <button type="button" class="btn sm" data-pact="zcadd"${(p.zc || []).length >= 8 ? ' disabled' : ''}>${edI(EI.plus, 18)}${esc(t('amp_edx_zc_add'))}</button>
+    <p class="amp-edsub">${esc(t('amp_edx_zc_sub'))}</p>`);
+}
+/** Bindungen der neuen Felder (aus edPropsBind) */
+function edXBind(cur, box, p, it) {
+  const regen = async patch => {
+    const tx = Object.assign({}, p.txt, patch);
+    if (!String(tx.s).trim()) { toast(t('amp_edx_empty')); edPanel(cur); return; }
+    if (!(tx.sz > 0.5 && tx.sz <= 300 && tx.d > 0.1 && tx.d <= 100)) { edPanel(cur); return; }
+    const foc = document.activeElement && document.activeElement.id === 'edxt';
+    let geo; try { geo = await edTextGeo(tx); } catch (e) { toast(t(e.message === 'text_empty' ? 'amp_edx_empty' : 'amp_edx_font_fail')); edPanel(cur); return; }
+    if (!cur.parts.includes(p)) return;   // inzwischen anderes Teil (Rückgängig, Löschen)
+    edPush(cur);
+    const np = edSwapPart(cur, p, { txt: tx, geo, name: edTxtName(tx.s) });
+    np.inst.forEach(i => { edFix(np, i); i.zs = ''; i._x = null; });
+    edMeshes(cur); edPanel(cur);
+    if (foc) { const e = $('#edxt'); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length); } }
+  };
+  const xt = box.querySelector('#edxt');
+  if (xt) {
+    let tm = 0; const go = () => { clearTimeout(tm); if (xt.value !== p.txt.s) regen({ s: xt.value }); };
+    xt.oninput = () => { clearTimeout(tm); tm = setTimeout(go, 700); };
+    xt.onchange = go; xt.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
+  }
+  box.querySelectorAll('[data-xf]').forEach(b => b.onclick = () => { if (b.dataset.xf !== p.txt.f) regen({ f: b.dataset.xf }); });
+  [['edxs', 'sz'], ['edxd', 'd']].forEach(([id, k]) => { const el = box.querySelector('#' + id); if (!el) return;
+    el.onchange = () => { const v = edNumIn(el.value); if (v === null || v === p.txt[k]) { edPanel(cur); return; } regen({ [k]: v }); };
+    el.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } }; });
+  box.querySelectorAll('[data-xm]').forEach(b => b.onclick = () => {
+    if ((p.txt.mode || 'up') === b.dataset.xm) return;
+    edPush(cur); const np = edSwapPart(cur, p, { txt: Object.assign({}, p.txt, { mode: b.dataset.xm }) }); np.inst.forEach(i => { i.zs = ''; }); edMeshes(cur); edPanel(cur);
+  });
+  const on = box.querySelector('#edxon');
+  if (on) on.onchange = () => {
+    edPush(cur);
+    if (on.value === '0') { it.on = 0; it.z = 0; it.zf = false; [it.x, it.y] = edFreeSpot(cur, it); }
+    else {
+      let h = null;
+      if (/^n/.test(on.value)) { const [a, b] = on.value.slice(1).split(':').map(Number); h = cur.parts[a] && cur.parts[a].inst[b]; }
+      else cur.parts.forEach(q => q.inst.forEach(o => { if (String(o.u) === on.value) h = o; }));
+      if (!h) { edPanel(cur); return; }
+      Object.assign(it, { on: edU(cur, h), ox: 0, oy: 0, zf: false, zs: '', _x: null, hr: h.rz || 0 });
+    }
+    edMeshes(cur); edPanel(cur);
+  };
+  // Farbe nach Höhe
+  const zcSet = fn => { edPush(cur); p.zc = (p.zc || []).map(c => ({ ...c })); fn(p.zc); p.zc = p.zc.filter(c => c.z > 0); if (!p.zc.length) p.zc = null; edMeshes(cur); edPanel(cur); };
+  box.querySelectorAll('[data-zcz]').forEach(el => { el.onchange = () => { const v = edNumIn(el.value), i = +el.dataset.zcz; if (v === null || v <= 0 || v >= it.bb.d[2]) { edPanel(cur); return; } zcSet(zc => { zc[i].z = v; }); cur.zci = i; };
+    el.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } }; el.onfocus = () => { if (cur.zci !== +el.dataset.zcz) { cur.zci = +el.dataset.zcz; edXHbar(cur); } }; });
+  box.querySelectorAll('[data-zcs]').forEach(el => el.onchange = () => zcSet(zc => { zc[+el.dataset.zcs].slot = el.value; }));
+  box.querySelectorAll('[data-zcdel]').forEach(b => b.onclick = () => { cur.zci = 0; zcSet(zc => { zc.splice(+b.dataset.zcdel, 1); }); });
+  edX2Bind(cur, box, p, it);   // Paket 2
+}
+/** Aktionen der neuen Knöpfe (data-pact) → true = erledigt */
+function edXAct(cur, k, p, it) {
+  if (edX2Act(cur, k, p, it)) return true;   // Paket 2
+  if (k === 'split') { edSplit(cur); return true; }
+  if (k === 'fill') { edFill(cur); return true; }
+  if (k === 'txt') { edTxtDlg(cur); return true; }
+  if (k === 'detach') { edPush(cur); it.on = 0; it.z = 0; it.zf = false; [it.x, it.y] = edFreeSpot(cur, it); edMeshes(cur); edPanel(cur); return true; }
+  if (k === 'less') {
+    const here = p.inst.filter(i => edHere(cur, i)); if (here.length < 2) return true;
+    edPush(cur); const last = here[here.length - 1], ii = p.inst.indexOf(last);
+    edDelInst(cur, cur.parts.indexOf(p), ii); cur.sel = null; edSelFix(cur); edMeshes(cur); edPanel(cur); return true;
+  }
+  if (k === 'zcadd') {
+    const H = it.bb.d[2], zc = (p.zc || []).slice().sort((a, b) => a.z - b.z), top = zc.length ? zc[zc.length - 1].z : 0;
+    const z = Math.round(Math.min(H - 0.2, top ? top + Math.max(0.4, (H - top) / 2) : H / 2) * 10) / 10;
+    if (!(z > 0 && z < H)) return true;
+    const used = new Set([String(edSlotOf(cur, p) ? edSlotOf(cur, p).index : p.slot), ...zc.map(c => String(c.slot))]);
+    const ok = edSlotsOf(cur.pr).filter(edSlotOk), ns = ok.find(s => !used.has(String(s.index))) || ok[0];
+    edPush(cur); p.zc = [...(p.zc || []).map(c => ({ ...c })), { z, slot: String(ns ? ns.index : p.slot) }]; cur.zci = p.zc.length - 1;
+    edMeshes(cur); edPanel(cur); return true;
+  }
+  return false;
+}
+/** Höhenregler rechts im Bild für den gewählten Farbwechsel */
+function edXHbar(cur) {
+  const bar = $('#edxh'); if (!bar) return;
+  const p = edSelPart(cur), it = edSelInst(cur), zc = p && p.zc;
+  if (!edX(cur) || !it || !zc || !zc.length || !edMultiOf(cur.pr)) { bar.hidden = true; return; }
+  const i = Math.min(cur.zci || 0, zc.length - 1), c = zc[i], H = it.bb.d[2], s = edSlotObj(cur, c.slot), r = bar.querySelector('input');
+  bar.hidden = false; r.max = String(Math.round(H * 10) / 10); r.value = String(c.z);
+  bar.style.setProperty('--zc', (s && s.color) || '#888');
+  bar.querySelector('b').textContent = `${edF1(c.z)} mm`; bar.querySelector('small').textContent = `${edF1(H)} mm`;
+  bar.querySelector('b').style.bottom = `calc(22px + (100% - 44px) * ${c.z / H} - 12px)`;
+  r.oninput = () => { const v = Math.max(0.1, Math.min(H - 0.1, +r.value)); if (!bar.dataset.pushed) { edPush(cur); bar.dataset.pushed = '1'; }
+    p.zc = p.zc.map((x, k) => k === i ? { ...x, z: Math.round(v * 10) / 10 } : x); bar.querySelector('b').textContent = `${edF1(p.zc[i].z)} mm`;
+    bar.querySelector('b').style.bottom = `calc(22px + (100% - 44px) * ${p.zc[i].z / H} - 12px)`; edMeshes(cur); };
+  r.onchange = () => { delete bar.dataset.pushed; edPanel(cur); };
+}
+
+// ── Fenster „Text hinzufügen“ ─────────────────────────────────────────────────────────────────────────────────────────────────
+async function edTxtDlg(cur) {
+  const si = edSelInst(cur), sp = edSelPart(cur), host = si && sp && !si.on && !sp.txt && !edVoid(sp) && edHere(cur, si) ? { p: sp, it: si } : null;
+  const multi = edMultiOf(cur.pr), ok = edSlotsOf(cur.pr).filter(edSlotOk), d0 = String(edDefSlot(cur.pr));
+  const hostSlot = host ? String((edSlotOf(cur, host.p) || {}).index ?? d0) : d0, other = (ok.find(s => String(s.index) !== hostSlot) || ok[0] || { index: d0 }).index;
+  const st = { s: '', f: 'bold', base: host ? 'on' : 'none', sz: 10, d: host ? 1 : 2, b: 2, ts: String(other), bs: d0 };
+  const hnm = host ? (host.p.inst.length > 1 ? `${host.p.name} (${host.p.inst.indexOf(host.it) + 1})` : host.p.name) : '';
+  const bases = [...(host ? [['on', t('amp_edx_b_on', { n: hnm })]] : []), ['none', t('amp_edx_b_none')], ['plate', t('amp_edx_b_plate')], ['tag', t('amp_edx_b_tag')], ['round', t('amp_edx_b_round')]];
+  const draw = () => {
+    const withBase = ['plate', 'tag', 'round'].includes(st.base);
+    dlg.innerHTML = `<form method="dialog" class="amp-edxdlg"><div class="dlg-h"><b>${esc(t('amp_edx_txt_btn'))}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+      <div class="dlg-b"><input class="in amp-edxt" id="edxq" maxlength="60" placeholder="${esc(t('amp_edx_ph'))}" value="${esc(st.s)}" autocomplete="off" aria-label="${esc(t('amp_edx_txt_h'))}">
+        <h3>${esc(t('amp_edx_font_h'))}</h3><div class="amp-edxf" role="group">${ED_FONTS.map(k => `<button type="button" class="f-${k}" data-qf="${k}" aria-pressed="${st.f === k}">${esc(t('amp_edx_f_' + k))}</button>`).join('')}</div>
+        <h3>${esc(t('amp_edx_base_h'))}</h3><div class="amp-edxf" role="group">${bases.map(([k, l]) => `<button type="button" data-qb="${k}" aria-pressed="${st.base === k}">${esc(l)}</button>`).join('')}</div>
+        <div class="amp-edg2"><label class="amp-edin"><span class="ax l">${esc(t('amp_edx_size'))}</span><input id="edxqs" inputmode="decimal" value="${edF1(st.sz)}"><span class="u">mm</span></label>
+          ${withBase ? `<label class="amp-edin"><span class="ax l">${esc(t('amp_edx_bdepth'))}</span><input id="edxqb" inputmode="decimal" value="${edF1(st.b)}"><span class="u">mm</span></label>`
+            : `<label class="amp-edin"><span class="ax l">${esc(t('amp_edx_depth'))}</span><input id="edxqd" inputmode="decimal" value="${edF1(st.d)}"><span class="u">mm</span></label>`}</div>
+        ${multi ? `<h3>${esc(t('amp_edx_colors_h'))}</h3><div class="amp-edxcol"><span>${esc(t('amp_edx_c_text'))}</span>${edSlotChips(cur, 'data-qts', st.ts)}</div>
+          ${withBase ? `<div class="amp-edxcol"><span>${esc(t('amp_edx_c_base'))}</span>${edSlotChips(cur, 'data-qbs', st.bs)}</div>` : ''}` : ''}
+        <p class="err-note" id="edxqe" hidden></p></div>
+      <div class="dlg-f"><button type="button" class="btn" data-x>${esc(t('cancel'))}</button><button type="submit" class="btn pri" id="edxok">${esc(t('amp_edx_go'))}</button></div></form>`;
+    const q = dlg.querySelector('#edxq'); q.oninput = () => { st.s = q.value; };
+    const num = (id, k) => { const el = dlg.querySelector(id); if (el) el.onchange = () => { const v = edNumIn(el.value); if (v !== null && v > 0) st[k] = v; }; };
+    num('#edxqs', 'sz'); num('#edxqb', 'b'); num('#edxqd', 'd');
+    dlg.querySelectorAll('[data-qf]').forEach(b => b.onclick = () => { st.f = b.dataset.qf; draw(); });
+    dlg.querySelectorAll('[data-qb]').forEach(b => b.onclick = () => { if (st.base === 'on' && b.dataset.qb !== 'on') st.d = 2; st.base = b.dataset.qb; if (st.base === 'on') st.d = 1; draw(); });
+    dlg.querySelectorAll('[data-qts]').forEach(b => b.onclick = () => { st.ts = b.dataset.qts; draw(); });
+    dlg.querySelectorAll('[data-qbs]').forEach(b => b.onclick = () => { st.bs = b.dataset.qbs; draw(); });
+    dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close());
+    dlg.querySelector('form').onsubmit = async e => {
+      e.preventDefault();
+      dlg.querySelectorAll('input[inputmode]').forEach(el => el.onchange && el.onchange());
+      const err = m => { const n = dlg.querySelector('#edxqe'); n.textContent = m; n.hidden = false; };
+      if (!st.s.trim()) { err(t('amp_edx_empty')); q.focus(); return; }
+      if (!(st.sz > 0.5 && st.sz <= 300 && st.d > 0.1 && st.d <= 100 && st.b > 0.1 && st.b <= 100)) { err(t('amp_edx_bad_num')); return; }
+      const okb = dlg.querySelector('#edxok'); okb.disabled = true;
+      try { await edTxtMake(cur, st, host); dlg.close(); } catch (er) { okb.disabled = false; err(t(er.message === 'text_empty' ? 'amp_edx_empty' : 'amp_edx_font_fail')); }
+    };
+    setTimeout(() => { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 30);
+  };
+  draw();
+  if (!dlg.open) dlg.showModal();
+  edFont(st.f).catch(() => {});   // vorladen
+}
+async function edTxtMake(cur, st, host) {
+  const multi = edMultiOf(cur.pr), withBase = ['plate', 'tag', 'round'].includes(st.base);
+  const tx = { s: st.s.trim(), f: st.f, sz: st.sz, d: withBase ? 1 : st.d, mode: 'up' };
+  const geo = await edTextGeo(tx);
+  const bg = withBase ? edBaseGeo(st.base, geo.dims[0], geo.dims[1], st.b) : null;
+  edPush(cur);
+  const tp = edNewPart(cur, geo, { name: edTxtName(tx.s), slot: String(multi ? st.ts : edDefSlot(cur.pr)), txt: tx });
+  const ti = edNewInst(cur, tp, {});
+  if (st.base === 'on' && host) Object.assign(ti, { on: edU(cur, host.it), ox: 0, oy: 0, hr: host.it.rz || 0, pl: edPl(host.it) });
+  else if (bg) {
+    const bp = edNewPart(cur, bg.geo, { name: t('amp_edx_bn_' + st.base), slot: String(multi ? st.bs : edDefSlot(cur.pr)), gen: { k: st.base } });
+    const bi = edNewInst(cur, bp, {}); [bi.x, bi.y] = edSpotOn(cur, bi); bp.inst.push(bi); cur.parts.push(bp);
+    Object.assign(ti, { on: bi.u, ox: bg.tx, oy: 0, hr: 0 });
+  } else [ti.x, ti.y] = edSpotOn(cur, ti);
+  ti._x = null;
+  tp.inst.push(ti); cur.parts.push(tp); cur.sel = { p: cur.parts.length - 1, i: 0 };
+  if (!cur.name || cur.name === t('amp_ed_new')) { cur.name = tp.name; const nm = $('#edname'); if (nm) nm.textContent = cur.name; }
+  edMeshes(cur); edPanel(cur);
+}
+
+// ── Liste links: viele Kopien eines Teils als eine Zeile ───────────────────────────────────────────────────────────────────────
+const ED_GROUP_MIN = 5;
+function edGrpRow(cur, p, pi, here, open) {
+  const on = cur.sel && cur.sel.p === pi, s = edSlotOf(cur, p), b = here[0].bb.d;
+  return `<div class="amp-edrow amp-edgrp${on && !open ? ' on' : ''}"><button type="button" class="amp-edrowb" data-selg="${pi}" aria-pressed="${!!(on && !open)}"><span class="sw" style="background:${esc(edColorOf(cur, p))}"></span>
+    <span class="t"><b>${esc(p.name)} <em>× ${here.length}</em></b><small>${esc([`${edF0(b[0])} × ${edF0(b[1])} × ${edF0(b[2])} mm`, s ? tf('pc_slot_n', s.label) : ''].filter(Boolean).join(' · '))}</small></span></button>
+    <button type="button" class="amp-edib amp-edgrpx" data-grp="${esc(p.key)}" aria-expanded="${open}" aria-label="${esc(t(open ? 'amp_edx_grp_close' : 'amp_edx_grp_open'))}" title="${esc(t(open ? 'amp_edx_grp_close' : 'amp_edx_grp_open'))}">${edI('<path d="M6 9l6 6 6-6"/>')}</button></div>`;
+}
+/** Text, Schild und getrennte Teile lassen sich (noch) nicht als Platte in der Bibliothek speichern — drucken geht */
+const edXNoSave = cur => cur.mode !== '3mf' && cur.parts.some(p => p.split || edGenPart(p));
+/** Rechte Spalte für Paket-1-Teile: Text-Teil bzw. Aufsatz; null = normale Spalte */
+function edXProps(cur, p, it, head, rotZ, color) {
+  if (!edX(cur)) return null;
+  if (p.txt) return head + edTxtHtml(cur, p, it) + (it.on ? '' : edPlMoveHtml(cur, p)) + rotZ + color;
+  if (it.on && edShape(p)) return head + edShHtml(cur, p, it) + edShPosHtml(cur, p, it) + (edVoid(p) ? '' : color);   // Paket 2: Form in einem Teil
+  if (it.on) {
+    const h = edHostMap(cur).get(it.on);
+    return head + edSec('move', `<h3>${esc(t('amp_ed_pos_h'))}</h3><p class="amp-edsub">${esc(t('amp_edx_att_p', { n: h ? h.p.name : '?' }))}</p>
+      <button type="button" class="btn sm" data-pact="detach">${esc(t('amp_edx_detach'))}</button>`) + color;
+  }
+  return null;
+}
+
+// ═══ Platten-Editor Paket 2 (15.12.2026, User: „machs einfach so, dass es selbsterklärend ist, und dann alles auf einmal“) ══════════
+// Nur im Agenten im Browser (edX wie Paket 1), nicht bei 3MF-Projekten:
+//  1 Druck für dieses Teil: Standard / Fein / Stabil / Eigene (Füllung, Wände, Oben/unten, Schicht) → Objekt-Einstellungen
+//  2 Haftung je Teil: Auto / Ohne / Rand / Mausohren (+ Breite) → brim_type, brim_width
+//  3 Form hinzufügen: Würfel, Zylinder, Kugel, Platte – als Teil, als Loch (negative_part) oder als „Mehr Füllung“ (modifier_part, 100 %)
+//  4 Werkzeug „Messen“: zwei Punkte (Ecken und Kanten rasten ein) → Abstand und X/Y/Z
+//  5 Werkzeug „Schneiden“: waagerecht in einer Höhe, beide/unten/oben, oberes Teil daneben (Schnittfläche unten), Löcher + Stifte
+//  6 Beste Lage: Kandidaten (große ebene Flächen + 6 Seiten) nach geschätzten Stützen, Höhe und Auflage; Überhänge rot im Bild
+// Orca 2.5.2 geprüft (15.12.2026): Objekt-Metadaten (Füllung, Wände, Schalen, Schichthöhe, Rand) und Teil-Arten (Loch, Modifier)
+// wirken; eigene Schichthöhe auf Mehrfarb-Platten → Orca lässt den Spülturm weg (kein Fehler) → Hinweis im Feld.
+
+Object.assign(EI, {
+  measure: '<path d="M3 17 17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
+  cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.1 8.1 20 20M8.1 15.9 20 4"/>',
+});
+const EI_SH = '<rect x="3" y="10" width="10" height="11" rx="1.5"/><circle cx="16.5" cy="7.5" r="4.5"/>';
+const EI_ORI = '<path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="5"/>';
+const ED_XTOOLS = [['measure', 'measure', 'amp_edx2_t_measure'], ['cut', 'cut', 'amp_edx2_t_cut']];
+const edXTools = cur => edX(cur) ? ED_TOOLS.concat(ED_XTOOLS) : ED_TOOLS;
+
+// ── 1 + 2: Einstellungen je Teil ─────────────────────────────────────────────────────────────────────────────────────────────────
+const ED_PS = { fine: { lh: 0.12 }, strong: { inf: 40, wl: 5, sh: 6 } };
+/** Geprüfte Druck-Einstellung je Teil: { k: 'fine'|'strong' } oder { k: 'custom', inf?, wl?, sh?, lh? } — sonst null */
+function edPsIn(v) {
+  if (!v || typeof v !== 'object') return null;
+  if (v.k === 'fine' || v.k === 'strong') return { k: v.k };
+  if (v.k !== 'custom') return null;
+  const num = (x, a, b, int) => x == null || x === '' || !Number.isFinite(+x) ? undefined : Math.min(b, Math.max(a, int ? Math.round(+x) : Math.round(+x * 100) / 100));
+  const o = { k: 'custom' }, inf = num(v.inf, 0, 100, 1), wl = num(v.wl, 1, 20, 1), sh = num(v.sh, 0, 50, 1), lh = num(v.lh, 0.04, 0.4);
+  if (inf !== undefined) o.inf = inf; if (wl !== undefined) o.wl = wl; if (sh !== undefined) o.sh = sh; if (lh !== undefined) o.lh = lh;
+  return o;
+}
+/** Haftung je Teil: { k: 'none' } oder { k: 'outer'|'ears', w } — sonst null (= Auto, wie in der Druckansicht) */
+function edBrimIn(v) {
+  if (!v || !['none', 'outer', 'ears'].includes(v.k)) return null;
+  return v.k === 'none' ? { k: 'none' } : { k: v.k, w: Math.min(30, Math.max(1, Math.round((+v.w || (v.k === 'ears' ? 6 : 5)) * 10) / 10)) };
+}
+/** Wirksame Werte (Fein/Stabil ausgeschrieben) */
+const edPsOf = p => p && p.ps ? (p.ps.k === 'custom' ? p.ps : Object.assign({ k: p.ps.k }, ED_PS[p.ps.k] || {})) : null;
+/** Objekt-Einstellungen für model_settings.config (aus edBuild3mf) */
+function edObjMeta(p) {
+  if (!p) return '';
+  const m = [], add = (k, v) => m.push('<metadata key="' + k + '" value="' + edXml(String(v)) + '"/>');
+  const ps = edPsOf(p);
+  if (ps) {
+    if (ps.inf != null) add('sparse_infill_density', ps.inf + '%');
+    if (ps.wl != null) add('wall_loops', ps.wl);
+    if (ps.sh != null) { add('top_shell_layers', ps.sh); add('bottom_shell_layers', ps.sh); }
+    if (ps.lh != null) add('layer_height', ps.lh);
+  }
+  const b = p.brim;
+  if (b) { add('brim_type', b.k === 'none' ? 'no_brim' : b.k === 'ears' ? 'brim_ears' : 'outer_only'); if (b.k !== 'none') add('brim_width', b.w); }
+  return m.join('');
+}
+const edNumTxt = v => v == null ? '' : String(v).replace('.', (1.5).toLocaleString(FM.lang).charAt(1));
+function edPsHtml(cur, p) {
+  if (!edX(cur) || edVoid(p) || p.txt || p.kind !== 'stl') return '';
+  const k = p.ps ? p.ps.k : '', v = edPsOf(p) || {};
+  const fld = (id, lbl, u, val) => `<label class="amp-edin"><span class="ax l">${esc(t(lbl))}</span><input id="${id}" inputmode="decimal" value="${esc(edNumTxt(val))}" placeholder="${esc(t('amp_edx2_ps_auto'))}"><span class="u">${u}</span></label>`;
+  const sum = k === 'fine' ? t('amp_edx2_ps_fine_s') : k === 'strong' ? t('amp_edx2_ps_strong_s') : '';
+  return edSec('flat', `<h3>${esc(t('amp_edx2_ps_h'))}</h3><span class="amp-edseg amp-edseg3 amp-edseg4" role="group">${[['', 'amp_edx2_ps_std'], ['fine', 'amp_edx2_ps_fine'], ['strong', 'amp_edx2_ps_strong'], ['custom', 'amp_edx2_ps_own']]
+      .map(([x, l]) => `<button type="button" data-ps="${x}" aria-pressed="${k === x}">${esc(t(l))}</button>`).join('')}</span>
+    ${k === 'custom' ? `<div class="amp-edg2 amp-edx2ps">${fld('edpsi', 'amp_edx2_ps_inf', '%', v.inf)}${fld('edpsw', 'amp_edx2_ps_wl', '', v.wl)}${fld('edpss', 'amp_edx2_ps_sh', '', v.sh)}${fld('edpsl', 'amp_edx2_ps_lh', 'mm', v.lh)}</div>` : sum ? `<p class="amp-edx2sum">${esc(sum)}</p>` : ''}
+    <p class="amp-edsub">${esc(t(k ? (k === 'custom' ? 'amp_edx2_ps_sub_own' : 'amp_edx2_ps_sub') : 'amp_edx2_ps_sub0'))}</p>
+    ${v.lh != null && edMultiOf(cur.pr) ? `<p class="amp-edsub amp-edx2warn">${edI(EI.warn, 15)}${esc(t('amp_edx2_ps_lh_multi'))}</p>` : ''}`);
+}
+function edBrimHtml(cur, p) {
+  if (!edX(cur) || edVoid(p) || p.txt || p.kind !== 'stl') return '';
+  const b = p.brim, k = b ? b.k : '';
+  return edSec('flat', `<h3>${esc(t('amp_edx2_br_h'))}</h3><span class="amp-edseg amp-edseg3 amp-edseg4 amp-edx2g2" role="group">${[['', 'amp_edx2_br_auto'], ['none', 'amp_edx2_br_none'], ['outer', 'amp_edx2_br_outer'], ['ears', 'amp_edx2_br_ears']]
+      .map(([x, l]) => `<button type="button" data-br="${x}" aria-pressed="${k === x}">${esc(t(l))}</button>`).join('')}</span>
+    ${k === 'outer' || k === 'ears' ? `<label class="amp-edin amp-edx2w"><span class="ax l">${esc(t(k === 'ears' ? 'amp_edx2_br_we' : 'amp_edx2_br_w'))}</span><input id="edbrw" inputmode="decimal" value="${esc(edNumTxt(b.w))}"><span class="u">mm</span></label>` : ''}
+    <p class="amp-edsub">${esc(t('amp_edx2_br_s_' + (k || 'auto')))}</p>`);
+}
+/** Kurzangabe in der Teileliste („Fein · Mausohren“, „Loch in …“ steht über edPanel) */
+function edXTag(cur, p) {
+  if (!edX(cur)) return '';
+  const r = edRole(p); if (r === 'hole') return t('amp_edx2_tag_hole'); if (r === 'fill') return t('amp_edx2_tag_fill');
+  const a = [];
+  if (p.ps) a.push(t('amp_edx2_ps_' + (p.ps.k === 'custom' ? 'own' : p.ps.k)));
+  if (p.brim) a.push(p.brim.k === 'none' ? t('amp_edx2_tag_nobrim') : p.brim.k === 'ears' ? t('amp_edx2_br_ears') : t('amp_edx2_tag_brim', { w: edF1(p.brim.w) }));
+  return a.join(' · ');
+}
+
+// ── 3: Formen (Teil, Loch, Mehr Füllung) ─────────────────────────────────────────────────────────────────────────────────────────
+const ED_SH = ['box', 'cyl', 'sph', 'plate'];
+const edRole = p => (p && p.gen && p.gen.sh && p.gen.role) || 'part';
+const edVoid = p => { const r = edRole(p); return r === 'hole' || r === 'fill'; };
+const edShape = p => !!(p && p.gen && p.gen.sh);
+/** Maße je Form: Würfel/Platte [B, T, H], Zylinder [Ø, H], Kugel [Ø] */
+const edShDims = sh => sh === 'cyl' ? ['amp_edx2_dia', 'amp_ed_h'] : sh === 'sph' ? ['amp_edx2_dia'] : ['amp_ed_w', 'amp_ed_d', 'amp_ed_h'];
+function edShGeo(sh, d) {
+  const T = window.THREE; let g;
+  if (sh === 'cyl') { g = new T.CylinderGeometry(d[0] / 2, d[0] / 2, d[1], Math.max(32, Math.min(128, Math.round(d[0] * 4)))); g.rotateX(Math.PI / 2); }
+  else if (sh === 'sph') g = new T.SphereGeometry(d[0] / 2, 64, 32);
+  else g = new T.BoxGeometry(d[0], d[1], d[2]);
+  const ni = g.index ? g.toNonIndexed() : g; if (ni !== g) g.dispose();
+  return edGeoOf(ni);
+}
+function edShName(sh, d, role) {
+  const f = edF1, sz = sh === 'cyl' ? `Ø ${f(d[0])} × ${f(d[1])} mm` : sh === 'sph' ? `Ø ${f(d[0])} mm` : `${f(d[0])} × ${f(d[1])} × ${f(d[2])} mm`;
+  if (role === 'hole') return t('amp_edx2_n_hole', { s: sh === 'cyl' || sh === 'sph' ? `Ø ${f(d[0])} mm` : `${f(d[0])} × ${f(d[1])} mm` });
+  if (role === 'fill') return t('amp_edx2_n_fill');
+  return t('amp_edx2_sh_' + sh) + ' ' + sz;
+}
+/** Vorgabe-Maße: Loch geht durch den Träger (M5), Mehr Füllung Ø 12 so hoch wie er, sonst 20 mm bzw. Platte 60 × 40 × 2 */
+function edShDef(sh, role, hostH) {
+  const H = hostH ? Math.round((hostH + (role === 'hole' ? 0.5 : 0)) * 10) / 10 : 20;
+  if (role === 'hole') return sh === 'cyl' ? [5, H] : sh === 'sph' ? [8] : sh === 'plate' ? [10, 10, H] : [10, 10, H];
+  if (role === 'fill') return sh === 'cyl' ? [12, H] : sh === 'sph' ? [12] : [12, 12, H];
+  return sh === 'cyl' ? [20, 20] : sh === 'sph' ? [20] : sh === 'plate' ? [60, 40, 2] : [20, 20, 20];
+}
+const edShHost = cur => { const si = edSelInst(cur), sp = edSelPart(cur); return si && sp && !si.on && !sp.txt && !edVoid(sp) && edHere(cur, si) ? { p: sp, it: si } : null; };
+async function edShDlg(cur) {
+  await edThree();
+  const host = edShHost(cur), hH = host ? host.it.bb.d[2] : 0;
+  const hnm = host ? (host.p.inst.length > 1 ? `${host.p.name} (${host.p.inst.indexOf(host.it) + 1})` : host.p.name) : '';
+  const st = { sh: host ? 'cyl' : 'box', role: host ? 'hole' : 'part', d: null, own: false };
+  st.d = edShDef(st.sh, st.role, hH);
+  const draw = () => {
+    const lb = edShDims(st.sh);
+    dlg.innerHTML = `<form method="dialog" class="amp-edxdlg amp-edx2dlg"><div class="dlg-h"><b>${esc(t('amp_edx2_sh_btn'))}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+      <div class="dlg-b"><h3>${esc(t('amp_edx2_sh_form'))}</h3><div class="amp-edxf" role="group">${ED_SH.map(k => `<button type="button" data-qsh="${k}" aria-pressed="${st.sh === k}">${esc(t('amp_edx2_sh_' + k))}</button>`).join('')}</div>
+        <h3>${esc(t('amp_edx2_sh_size'))}</h3><div class="amp-edg2 amp-edx2dims">${lb.map((l, i) => `<label class="amp-edin"><span class="ax l">${esc(t(l))}</span><input data-qd="${i}" inputmode="decimal" value="${esc(edNumTxt(st.d[i]))}"><span class="u">mm</span></label>`).join('')}</div>
+        <h3>${esc(t('amp_edx2_sh_role'))}</h3><div class="amp-edx2role" role="group">${['part', 'hole', 'fill'].map(r => { const off = r !== 'part' && !host;
+          return `<button type="button" data-qr="${r}" class="r-${r}" aria-pressed="${st.role === r}"${off ? ' disabled' : ''}><i></i><span><b>${esc(t('amp_edx2_r_' + r))}</b><small>${esc(off ? t('amp_edx2_r_nohost') : t('amp_edx2_r_' + r + '_s', { n: hnm }))}</small></span></button>`; }).join('')}</div>
+        <p class="err-note" id="edshe" hidden></p></div>
+      <div class="dlg-f"><button type="button" class="btn" data-x>${esc(t('cancel'))}</button><button type="submit" class="btn pri" id="edshok">${esc(t('amp_edx2_sh_go'))}</button></div></form>`;
+    dlg.querySelectorAll('[data-qd]').forEach(el => el.onchange = () => { const v = edNumIn(el.value); if (v !== null && v > 0) { st.d[+el.dataset.qd] = v; st.own = true; } });
+    dlg.querySelectorAll('[data-qsh]').forEach(b => b.onclick = () => { st.sh = b.dataset.qsh; st.d = edShDef(st.sh, st.role, hH); st.own = false; draw(); });
+    dlg.querySelectorAll('[data-qr]').forEach(b => b.onclick = () => { st.role = b.dataset.qr; if (!st.own) st.d = edShDef(st.sh, st.role, hH); draw(); });
+    dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close());
+    dlg.querySelector('form').onsubmit = e => {
+      e.preventDefault();
+      dlg.querySelectorAll('[data-qd]').forEach(el => el.onchange());
+      if (!st.d.every(v => v > 0.2 && v <= 1000)) { const n = dlg.querySelector('#edshe'); n.textContent = t('amp_edx_bad_num'); n.hidden = false; return; }
+      edShMake(cur, st, st.role === 'part' ? null : host); dlg.close();
+    };
+  };
+  draw();
+  if (!dlg.open) dlg.showModal();
+}
+function edShMake(cur, st, host) {
+  const role = host ? st.role : 'part', geo = edShGeo(st.sh, st.d);
+  edPush(cur);
+  const p = edNewPart(cur, geo, { name: edShName(st.sh, st.d, role), gen: { sh: st.sh, d: st.d.slice(), role }, slot: host ? host.p.slot : String(edDefSlot(cur.pr)) });
+  const it = edNewInst(cur, p, {});
+  if (host) Object.assign(it, { on: edU(cur, host.it), ox: 0, oy: 0, zf: true, z: 0, hr: host.it.rz || 0, pl: edPl(host.it) });
+  else [it.x, it.y] = edSpotOn(cur, it);
+  it._x = null;
+  p.inst.push(it); cur.parts.push(p); cur.sel = { p: cur.parts.length - 1, i: 0 };
+  edMeshes(cur); edPanel(cur);
+  if (host) toast(t(role === 'hole' ? 'amp_edx2_sh_done_hole' : 'amp_edx2_sh_done_fill', { n: host.p.name }));
+}
+/** Form ändern (Form, Maße, Wofür): neues Netz als neuer Pool-Eintrag → Rückgängig holt die alte Form zurück */
+function edShSet(cur, p, patch) {
+  const g = Object.assign({}, p.gen, patch);
+  if (patch.sh && patch.sh !== p.gen.sh) { const it0 = p.inst[0], h = it0 && it0.on && edHostMap(cur).get(it0.on); g.d = edShDef(g.sh, g.role, h ? h.it.bb.d[2] : 0); }
+  if (!g.d.every(v => v > 0.2 && v <= 1000)) { edPanel(cur); return; }
+  edPush(cur);
+  const np = edSwapPart(cur, p, { gen: g, geo: patch.d || patch.sh ? edShGeo(g.sh, g.d) : p.geo, name: edShName(g.sh, g.d, g.role) });
+  np.inst.forEach(i => { edFix(np, i); i.zs = ''; i._x = null; });
+  edMeshes(cur); edPanel(cur);
+}
+function edShHtml(cur, p, it) {
+  if (!edX(cur) || !edShape(p)) return '';
+  const g = p.gen, role = g.role || 'part', lb = edShDims(g.sh), hosts = [];
+  cur.parts.forEach(q => q.inst.forEach((o, oi) => { if (o !== it && !o.on && edHere(cur, o) && !q.txt && !edVoid(q)) hosts.push({ q, o, nm: q.inst.length > 1 ? `${q.name} (${oi + 1})` : q.name }); }));
+  const h = it.on ? edHostMap(cur).get(it.on) : null;
+  return edSec('move', `<h3>${esc(t('amp_edx2_sh_form'))}</h3><div class="amp-edxf" role="group">${ED_SH.map(k => `<button type="button" data-shk="${k}" aria-pressed="${g.sh === k}">${esc(t('amp_edx2_sh_' + k))}</button>`).join('')}</div>`)
+    + edSec('scale', `<h3>${esc(t('amp_edx2_sh_size'))}</h3><div class="amp-edg2 amp-edx2dims">${lb.map((l, i) => `<label class="amp-edin"><span class="ax l">${esc(t(l))}</span><input data-shd="${i}" inputmode="decimal" value="${esc(edNumTxt(g.d[i]))}"><span class="u">mm</span></label>`).join('')}</div>`)
+    + edSec('move', `<h3>${esc(t('amp_edx2_sh_role'))}</h3><div class="amp-edx2role" role="group">${['part', 'hole', 'fill'].map(r => { const off = r !== 'part' && !it.on;
+        return `<button type="button" data-shr="${r}" class="r-${r}" aria-pressed="${role === r}"${off ? ' disabled' : ''}><i></i><span><b>${esc(t('amp_edx2_r_' + r))}</b><small>${esc(off ? t('amp_edx2_r_free') : t('amp_edx2_r_' + r + '_s', { n: h ? h.p.name : '' }))}</small></span></button>`; }).join('')}</div>
+      <h3>${esc(t('amp_edx2_sh_in'))}</h3><select class="in" id="edshon" aria-label="${esc(t('amp_edx2_sh_in'))}"><option value="0">${esc(t('amp_edx_free'))}</option>
+        ${hosts.map(x => `<option value="${x.o.u || 'n' + cur.parts.indexOf(x.q) + ':' + x.q.inst.indexOf(x.o)}"${it.on && it.on === x.o.u ? ' selected' : ''}>${esc(t('amp_edx2_sh_inn', { n: x.nm }))}</option>`).join('')}</select>`);
+}
+/** Lage einer Form im Träger: X/Y (wie Verschieben), ab Höhe, Mitte */
+function edShPosHtml(cur, p, it) {
+  const h = edHostMap(cur).get(it.on);
+  return edSec('move', `<h3>${esc(t('amp_ed_pos_h'))}</h3><p class="amp-edsub">${esc(t('amp_edx2_sh_pos_p', { n: h ? h.p.name : '?' }))}</p>
+    <div class="amp-edg2"><label class="amp-edin"><span class="ax x">X</span><input id="edpx" inputmode="decimal" value="${edF1(it.x)}"><span class="u">mm</span></label>
+      <label class="amp-edin"><span class="ax y">Y</span><input id="edpy" inputmode="decimal" value="${edF1(it.y)}"><span class="u">mm</span></label></div>
+    <label class="amp-edin"><span class="ax l">${esc(t('amp_edx2_sh_z'))}</span><input id="edshz" inputmode="decimal" value="${edF1(it.z || 0)}"><span class="u">mm</span></label>
+    <p class="amp-edsub">${esc(t('amp_edx2_sh_z_p', { h: h ? edF1(h.it.bb.d[2]) : '?' }))}</p>
+    <div class="amp-edg2"><button type="button" class="btn sm" data-pact="shc">${edI(EI.center, 18)}${esc(t('amp_edx2_sh_mid'))}</button>
+      <button type="button" class="btn sm" data-pact="copy">${edI(EI.copy, 18)}${esc(t('amp_edx2_sh_more'))}</button></div>`);
+}
+
+// ── Bindungen (aus edPropsBind) und Aktionen (aus edPropsBind → edXAct) ──────────────────────────────────────────────────────────
+function edX2Bind(cur, box, p, it) {
+  const enter = el => { el.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } }; };
+  box.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => {
+    const k = b.dataset.ps; if ((p.ps ? p.ps.k : '') === k) return;
+    edPush(cur);
+    if (!k) p.ps = null;
+    else if (k === 'custom') { const v = Object.assign({}, edPsOf(p) || {}); v.k = 'custom'; p.ps = edPsIn(v); }
+    else p.ps = { k };
+    edPanel(cur);
+  });
+  [['edpsi', 'inf'], ['edpsw', 'wl'], ['edpss', 'sh'], ['edpsl', 'lh']].forEach(([id, key]) => { const el = box.querySelector('#' + id); if (!el) return;
+    el.onchange = () => { const raw = el.value.trim(), v = raw === '' ? null : edNumIn(raw); if (raw !== '' && v === null) { edPanel(cur); return; }
+      const o = Object.assign({}, p.ps || { k: 'custom' }); if (v === null) delete o[key]; else o[key] = v;
+      edPush(cur); p.ps = edPsIn(o); edPanel(cur); };
+    enter(el); });
+  box.querySelectorAll('[data-br]').forEach(b => b.onclick = () => {
+    const k = b.dataset.br; if ((p.brim ? p.brim.k : '') === k) return;
+    edPush(cur); p.brim = k ? edBrimIn({ k, w: p.brim && p.brim.w }) : null; edPanel(cur);
+  });
+  const bw = box.querySelector('#edbrw');
+  if (bw) { bw.onchange = () => { const v = edNumIn(bw.value); if (v === null || v <= 0) { edPanel(cur); return; } edPush(cur); p.brim = edBrimIn({ k: p.brim.k, w: v }); edPanel(cur); }; enter(bw); }
+  // Form
+  if (edShape(p)) {
+    box.querySelectorAll('[data-shk]').forEach(b => b.onclick = () => { if (b.dataset.shk !== p.gen.sh) edShSet(cur, p, { sh: b.dataset.shk }); });
+    box.querySelectorAll('[data-shd]').forEach(el => { el.onchange = () => { const v = edNumIn(el.value), i = +el.dataset.shd; if (v === null || v <= 0.2 || v === p.gen.d[i]) { edPanel(cur); return; }
+      const d = p.gen.d.slice(); d[i] = v; edShSet(cur, p, { d }); }; enter(el); });
+    box.querySelectorAll('[data-shr]').forEach(b => b.onclick = () => { if (b.dataset.shr !== edRole(p)) edShSet(cur, p, { role: b.dataset.shr }); });
+    const on = box.querySelector('#edshon');
+    if (on) on.onchange = () => {
+      if (on.value === '0') { edPush(cur); it.on = 0; it.z = 0; it.zf = false; [it.x, it.y] = edFreeSpot(cur, it);
+        if (edVoid(p)) { const np = edSwapPart(cur, p, { gen: Object.assign({}, p.gen, { role: 'part' }), name: edShName(p.gen.sh, p.gen.d, 'part') }); np.inst.forEach(i => { i._x = null; }); }
+        edMeshes(cur); edPanel(cur); return; }
+      let h = null;
+      if (/^n/.test(on.value)) { const [a, b] = on.value.slice(1).split(':').map(Number); h = cur.parts[a] && cur.parts[a].inst[b]; }
+      else cur.parts.forEach(q => q.inst.forEach(o => { if (String(o.u) === on.value) h = o; }));
+      if (!h) { edPanel(cur); return; }
+      edPush(cur); Object.assign(it, { on: edU(cur, h), ox: 0, oy: 0, zf: true, z: 0, zs: '', _x: null, hr: h.rz || 0, pl: edPl(h) });
+      edMeshes(cur); edPanel(cur);
+    };
+    const z = box.querySelector('#edshz');
+    if (z) { z.onchange = () => { const v = edNumIn(z.value); if (v === null || v < 0 || v > 2000) { edPanel(cur); return; } edPush(cur); it.z = v; it.zf = true; edPose(cur); edPanel(cur); }; enter(z); }
+  }
+  // Werkzeuge in der rechten Spalte
+  box.querySelectorAll('[data-ori]').forEach(b => b.onclick = () => edOriApply(cur, +b.dataset.ori));
+}
+function edX2Act(cur, k, p, it) {
+  if (k === 'sh') { edShDlg(cur); return true; }
+  if (k === 'shc') { edPush(cur); it.ox = 0; it.oy = 0; it._x = null; edPose(cur); edPanel(cur); return true; }
+  if (k === 'ori') { edOriFind(cur); return true; }
+  if (k === 'copy' && edShape(p) && it.on) {   // weitere Form daneben (nicht genau darauf)
+    edPush(cur);
+    const c = edCopyInst(cur, cur.sel.p, cur.sel.i), w = Math.max(it.bb.d[0], 2) + 3;
+    c.ox = (it.ox || 0) + w; c.oy = it.oy || 0; c._x = null; c.hr = it.hr;
+    cur.sel = { p: cur.sel.p, i: cur.sel.i + 1 };
+    edMeshes(cur); edPanel(cur); return true;
+  }
+  return false;
+}
+
+// ── Darstellung: Formen durchsichtig, Träger beim Bearbeiten einer Form durchscheinend ──────────────────────────────────────────
+function edXLook(cur) {
+  const g = ED.g; if (!g) return;
+  const x = edX(cur), sp = edSelPart(cur), si = edSelInst(cur), see = new Set();
+  if (x && si) {
+    if (si.on && edVoid(sp)) see.add(si.on);
+    else if (si.u && cur.parts.some(q => edVoid(q) && q.inst.some(a => a.on === si.u))) see.add(si.u);
+  }
+  for (const m of g.meshes) {
+    const p = cur.parts[m.userData.pi], it = p && p.inst[m.userData.ii]; if (!it) continue;
+    const v = x && edVoid(p), op = it.skip ? 0.28 : v ? 0.62 : it.u && see.has(it.u) ? 0.3 : 1;
+    [].concat(m.material).forEach(mt => { const tr = op < 1; if (mt.transparent !== tr) { mt.transparent = tr; mt.needsUpdate = true; } mt.opacity = op; mt.depthWrite = op > 0.5; });
+    m.renderOrder = v ? 2 : 0;
+  }
+}
+
+// ── 4: Messen ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+function edXPointer(cur, host) {
+  let d0 = null;
+  host.addEventListener('pointerdown', e => { d0 = cur.tool === 'measure' && ED.g && (e.pointerType !== 'mouse' || e.button === 0) ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null; });
+  host.addEventListener('pointerup', e => {
+    if (!d0 || e.pointerId !== d0.id || cur.tool !== 'measure' || !ED.g) { d0 = null; return; }
+    const far = Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 6; d0 = null;
+    if (far) return;   // gezogen = Ansicht gedreht, kein Punkt
+    const pt = edMsPick(cur, e); if (!pt) return;
+    const ms = cur.ms || (cur.ms = { a: null, b: null });
+    if (!ms.a || ms.b) { ms.a = pt; ms.b = null; } else ms.b = pt;
+    edGizmo(cur); edDraw(); edPanel(cur);
+  });
+}
+/** Punkt unter dem Zeiger: Ecke (14 px), sonst Kante (9 px), sonst Fläche, sonst Platte */
+function edMsPick(cur, e) {
+  const g = ED.g, T = window.THREE;
+  g.scene.updateMatrixWorld(); g.ray.setFromCamera(edNdc(g, e), g.cam);
+  const rc = g.r.domElement.getBoundingClientRect(), mx = e.clientX - rc.left, my = e.clientY - rc.top;
+  const dist = v => { const q = v.clone().project(g.cam); return Math.hypot((q.x + 1) / 2 * rc.width - mx, (1 - q.y) / 2 * rc.height - my); };
+  const hit = g.ray.intersectObjects(g.meshes, false).find(h => { const p = cur.parts[h.object.userData.pi]; return !edVoid(p); }) || null;
+  if (hit && hit.face) {
+    const m = hit.object, pa = m.geometry.attributes.position, vs = [hit.face.a, hit.face.b, hit.face.c].map(i => new T.Vector3().fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld));
+    let best = null, bd = 14;
+    vs.forEach(v => { const d = dist(v); if (d < bd) { bd = d; best = v; } });
+    if (best) return { p: best.toArray(), k: 'v' };
+    bd = 9;
+    for (let k = 0; k < 3; k++) { const c = new T.Vector3(); new T.Line3(vs[k], vs[(k + 1) % 3]).closestPointToPoint(hit.point, true, c); const d = dist(c); if (d < bd) { bd = d; best = c; } }
+    if (best) return { p: best.toArray(), k: 'e' };
+    return { p: hit.point.toArray(), k: 'f' };
+  }
+  const b = edBedHit(g, e, 0);
+  if (!b) return null;
+  const [W, D] = edBed(cur); if (b.x < -20 || b.y < -20 || b.x > W + 20 || b.y > D + 20) return null;
+  return { p: b.toArray(), k: 'b' };
+}
+function edMsHtml(cur) {
+  const ms = cur.ms || {}, a = ms.a && ms.a.p, b = ms.b && ms.b.p;
+  const d = a && b ? [Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), Math.abs(b[2] - a[2])] : null;
+  return edSec('measure', `<h3>${esc(t('amp_edx2_ms_h'))}</h3><p class="amp-edx2step">${esc(t(!a ? 'amp_edx2_ms_p1' : !b ? 'amp_edx2_ms_p2' : 'amp_edx2_ms_p3'))}</p>
+    ${d ? `<div class="amp-edx2ms"><b id="edmsd">${edF1(Math.hypot(...d))} mm</b><div><span><i class="ax x">X</i>${edF1(d[0])} mm</span><span><i class="ax y">Y</i>${edF1(d[1])} mm</span><span><i class="ax z">Z</i>${edF1(d[2])} mm</span></div></div>` : ''}
+    ${a ? `<button type="button" class="btn sm" data-msx>${edI(EI.undo, 18)}${esc(t('amp_edx2_ms_new'))}</button>` : ''}
+    <p class="amp-edsub">${esc(t('amp_edx2_ms_snap'))}</p>`);
+}
+
+// ── 5: Schneiden ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+const edCanCut = (p, it) => !!(p && it && !it.on && !p.txt && !edVoid(p) && p.kind === 'stl');
+function edCutSt(cur, it) {
+  const k = edU(cur, it), H = it.bb.d[2];
+  if (!cur.cut || cur.cut.of !== k) cur.cut = { of: k, h: Math.round(H / 2 * 10) / 10, keep: 'both', side: true, pins: false };
+  cur.cut.h = Math.min(Math.max(cur.cut.h, 0), H);
+  return cur.cut;
+}
+function edCutHtml(cur) {
+  const p = edSelPart(cur), it = edSelInst(cur), h3 = `<h3>${esc(t('amp_edx2_cut_h'))}</h3>`;
+  if (!p || !it) return edSec('cut', h3 + `<p class="amp-edx2step">${esc(t('amp_edx2_cut_pick'))}</p>`);
+  if (!edCanCut(p, it)) return edSec('cut', h3 + `<p class="amp-edx2step">${esc(t('amp_edx2_cut_no', { n: p.name }))}</p>`);
+  const c = edCutSt(cur, it), H = it.bb.d[2], nm = p.inst.length > 1 ? `${p.name} (${cur.sel.i + 1})` : p.name;
+  return edSec('cut', h3 + `<p class="amp-edsub">${esc(t('amp_edx2_cut_p', { n: nm }))}</p>
+    <div class="amp-edx2cut"><label class="amp-edin"><span class="ax l">${esc(t('amp_edx2_cut_at'))}</span><input id="edcuth" inputmode="decimal" value="${edF1(c.h)}"><span class="u">mm</span></label>
+      <input type="range" id="edcutr" min="0" max="${Math.round(H * 10) / 10}" step="0.1" value="${c.h}" aria-label="${esc(t('amp_edx2_cut_at'))}"></div>
+    <p class="amp-edsub">${esc(t('amp_edx2_cut_of', { h: edF1(H) }))}</p>
+    <h3>${esc(t('amp_edx2_cut_keep'))}</h3><span class="amp-edseg amp-edseg3 amp-edseg4" role="group">${[['both', 'amp_edx2_cut_both'], ['lo', 'amp_edx2_cut_lo'], ['hi', 'amp_edx2_cut_hi']].map(([k, l]) => `<button type="button" data-cutk="${k}" aria-pressed="${c.keep === k}">${esc(t(l))}</button>`).join('')}</span>
+    ${c.keep === 'both' ? `<label class="amp-edx2chk"><input type="checkbox" id="edcuts"${c.side ? ' checked' : ''}><span><b>${esc(t('amp_edx2_cut_side'))}</b><small>${esc(t('amp_edx2_cut_side_s'))}</small></span></label>
+      <label class="amp-edx2chk${c.side ? '' : ' off'}"><input type="checkbox" id="edcutp"${c.pins && c.side ? ' checked' : ''}${c.side ? '' : ' disabled'}><span><b>${esc(t('amp_edx2_cut_pins'))}</b><small>${esc(t('amp_edx2_cut_pins_s'))}</small></span></label>` : ''}
+    <button type="button" class="btn pri amp-edx2go" data-cutgo>${edI(EI.cut, 18)}${esc(t('amp_edx2_cut_go'))}</button>`);
+}
+function edCutBind(cur, box) {
+  const it = edSelInst(cur); if (!it || !cur.cut) return;
+  const c = cur.cut, H = it.bb.d[2], inp = box.querySelector('#edcuth'), rg = box.querySelector('#edcutr');
+  const set = v => { c.h = Math.min(Math.max(v, 0), H); if (rg) rg.value = String(c.h); if (inp && document.activeElement !== inp) inp.value = edF1(c.h); edGizmo(cur); edDraw(); };
+  if (rg) rg.oninput = () => set(+rg.value);
+  if (inp) { inp.onchange = () => { const v = edNumIn(inp.value); if (v === null) { inp.value = edF1(c.h); return; } set(v); inp.value = edF1(c.h); }; inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } }; }
+  box.querySelectorAll('[data-cutk]').forEach(b => b.onclick = () => { c.keep = b.dataset.cutk; edPanel(cur); });
+  const s = box.querySelector('#edcuts'); if (s) s.onchange = () => { c.side = s.checked; if (!c.side) c.pins = false; edPanel(cur); };
+  const pn = box.querySelector('#edcutp'); if (pn) pn.onchange = () => { c.pins = pn.checked; };
+  const go = box.querySelector('[data-cutgo]'); if (go) go.onclick = () => edCutDo(cur);
+}
+/** Zwei Stiftstellen auf der Schnittfläche (Kreis Ø r·2 + Rand muss ganz drin liegen) → [[x, y], [x, y]] oder null */
+function edPinSpots(pos, idx, h, hr) {   // hr = Lochradius; Wand ums Loch erst 2,4 mm, bei schmalen Teilen 1,6 mm
+  const tri = [];
+  for (let f = 0; f < idx.length; f += 3) {
+    const a = idx[f] * 3, b = idx[f + 1] * 3, c = idx[f + 2] * 3;
+    if (Math.abs(pos[a + 2] - h) < 1e-3 && Math.abs(pos[b + 2] - h) < 1e-3 && Math.abs(pos[c + 2] - h) < 1e-3) tri.push([pos[a], pos[a + 1], pos[b], pos[b + 1], pos[c], pos[c + 1]]);
+  }
+  if (!tri.length) return null;
+  const inT = (x, y, q) => { const d1 = (x - q[2]) * (q[1] - q[3]) - (q[0] - q[2]) * (y - q[3]), d2 = (x - q[4]) * (q[3] - q[5]) - (q[2] - q[4]) * (y - q[5]), d3 = (x - q[0]) * (q[5] - q[1]) - (q[4] - q[0]) * (y - q[1]);
+    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0)); };
+  const inside = (x, y) => tri.some(q => inT(x, y, q));
+  const fits = (x, y, r) => inside(x, y) && [...Array(16).keys()].every(k => inside(x + Math.cos(k * Math.PI / 8) * r, y + Math.sin(k * Math.PI / 8) * r));
+  // Schwerpunkt + Hauptachse der Schnittfläche
+  let A = 0, cx = 0, cy = 0;
+  tri.forEach(q => { const a = Math.abs((q[2] - q[0]) * (q[5] - q[1]) - (q[4] - q[0]) * (q[3] - q[1])) / 2; A += a; cx += a * (q[0] + q[2] + q[4]) / 3; cy += a * (q[1] + q[3] + q[5]) / 3; });
+  if (A < 1e-6) return null;
+  cx /= A; cy /= A;
+  let sxx = 0, syy = 0, sxy = 0;
+  tri.forEach(q => {   // exakte Flächenmomente je Dreieck (um den Schwerpunkt)
+    const a = Math.abs((q[2] - q[0]) * (q[5] - q[1]) - (q[4] - q[0]) * (q[3] - q[1])) / 2;
+    const x1 = q[0] - cx, y1 = q[1] - cy, x2 = q[2] - cx, y2 = q[3] - cy, x3 = q[4] - cx, y3 = q[5] - cy;
+    sxx += a / 6 * (x1 * x1 + x2 * x2 + x3 * x3 + x1 * x2 + x2 * x3 + x3 * x1);
+    syy += a / 6 * (y1 * y1 + y2 * y2 + y3 * y3 + y1 * y2 + y2 * y3 + y3 * y1);
+    sxy += a / 12 * (2 * x1 * y1 + 2 * x2 * y2 + 2 * x3 * y3 + x1 * y2 + x2 * y1 + x1 * y3 + x3 * y1 + x2 * y3 + x3 * y2);
+  });
+  // quadratisch/rund: keine Hauptachse → diagonal (weit auseinander, weit weg vom Rand)
+  const iso = Math.hypot(sxx - syy, 2 * sxy) < 0.05 * (sxx + syy);
+  const ang = iso ? Math.PI / 4 : Math.atan2(2 * sxy, sxx - syy) / 2, ux = Math.cos(ang), uy = Math.sin(ang);
+  let ext = 0; tri.forEach(q => { for (let k = 0; k < 6; k += 2) ext = Math.max(ext, Math.abs((q[k] - cx) * ux + (q[k + 1] - cy) * uy)); });
+  for (const w of [2.4, 1.6]) {
+    const r = hr + w;
+    for (let f = 0.8; f >= 0.15; f -= 0.05) {   // so weit außen wie möglich
+      const s = ext * f; if (s < hr + 1) continue;   // Löcher nicht ineinander
+      const a = [cx + ux * s, cy + uy * s], b = [cx - ux * s, cy - uy * s];
+      if (fits(a[0], a[1], r) && fits(b[0], b[1], r)) return [a, b];
+    }
+  }
+  return null;
+}
+function edCutDo(cur) {
+  const p = edSelPart(cur), it = edSelInst(cur); if (!edCanCut(p, it)) return;
+  const c = edCutSt(cur, it), H = it.bb.d[2], h = c.h;
+  if (!(h >= 0.2 && h <= H - 0.2)) { toast(t('amp_edx2_cut_range', { a: edF1(0.2), b: edF1(H - 0.2) })); return; }
+  const L = it.L, P = p.geo.pos, I = p.geo.idx, z0 = it.bb.lo[2], pos = new Float32Array(P.length);
+  for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; pos[i] = L[0] * x + L[1] * y + L[2] * z; pos[i + 1] = L[3] * x + L[4] * y + L[5] * z; pos[i + 2] = L[6] * x + L[7] * y + L[8] * z - z0; }
+  let idx = I; if (edDet(L) < 0) { idx = new Uint32Array(I.length); for (let f = 0; f < I.length; f += 3) { idx[f] = I[f]; idx[f + 1] = I[f + 2]; idx[f + 2] = I[f + 1]; } }
+  let r; try { r = edCut(pos, idx, h); } catch (e) { toast(t('amp_edx2_cut_bad', { name: p.name })); return; }
+  if (!r.lo.idx.length || !r.hi.idx.length) { toast(t('amp_edx2_cut_range', { a: edF1(0.2), b: edF1(H - 0.2) })); return; }
+  const keepLo = c.keep !== 'hi', keepHi = c.keep !== 'lo', side = c.keep !== 'both' || c.side;
+  const pins = keepLo && keepHi && side && c.pins ? edPinSpots(r.lo.pos, r.lo.idx, h, 2.15) : null;
+  const soup = m => { const a = new Float32Array(m.idx.length * 3); for (let f = 0; f < m.idx.length; f++) { const v = m.idx[f] * 3; a[f * 3] = m.pos[v]; a[f * 3 + 1] = m.pos[v + 1]; a[f * 3 + 2] = m.pos[v + 2]; } return a; };
+  const tx = it.x - (it.bb.lo[0] + it.bb.hi[0]) / 2, ty = it.y - (it.bb.lo[1] + it.bb.hi[1]) / 2;
+  edPush(cur);
+  const nm = p.inst.length > 1 ? `${p.name} (${cur.sel.i + 1})` : p.name, at = cur.parts.indexOf(p);
+  // Farbe nach Höhe teilt sich auf: unten bleibt, was unter h liegt; oben beginnt mit der Farbe an der Schnittstelle
+  const zs = (p.zc || []).slice().sort((a, b) => a.z - b.z), slotAt = zs.filter(z => z.z <= h).pop();
+  const base = { kind: 'stl', id: p.id, file: p.file, split: true, sup: p.sup || '', ps: p.ps || null, brim: p.brim || null };
+  const mk = (m, k) => {
+    const geo = edWeld(soup(m)), q = edNewPart(cur, geo, Object.assign({}, base, { name: t('amp_edx2_cut_n' + k, { n: nm }),
+      slot: k === 'hi' && slotAt ? String(slotAt.slot) : p.slot,
+      zc: k === 'lo' ? (zs.filter(z => z.z < h).length ? zs.filter(z => z.z < h) : null) : (zs.filter(z => z.z > h).length ? zs.filter(z => z.z > h).map(z => ({ z: Math.round((z.z - h) * 100) / 100, slot: z.slot })) : null) }));
+    const ni = edNewInst(cur, q, { pl: edPl(it), skip: !!it.skip });
+    let lx = Infinity, hx = -Infinity, ly = Infinity, hy = -Infinity;
+    for (let i = 0; i < m.pos.length; i += 3) { lx = Math.min(lx, m.pos[i]); hx = Math.max(hx, m.pos[i]); ly = Math.min(ly, m.pos[i + 1]); hy = Math.max(hy, m.pos[i + 1]); }
+    ni.x = (lx + hx) / 2 + tx; ni.y = (ly + hy) / 2 + ty;
+    q.inst.push(ni);
+    return { q, it: ni, cx: (lx + hx) / 2, cy: (ly + hy) / 2 };
+  };
+  const lo = keepLo ? mk(r.lo, 'lo') : null, hi = keepHi ? mk(r.hi, 'hi') : null;
+  if (hi) {
+    if (lo && !side) Object.assign(hi.it, { on: lo.it.u, ox: hi.it.x - lo.it.x, oy: hi.it.y - lo.it.y, zf: true, z: h, hr: 0 });   // bleibt oben drauf (eigene Farbe möglich)
+    else if (lo) { [hi.it.x, hi.it.y] = edFreeSpot(cur, hi.it); }
+  }
+  // Aufsätze der alten Kopie (Text, Formen) an das passende Stück
+  const kids = []; if (it.u) cur.parts.forEach(q => q.inst.forEach(a => { if (a.on === it.u) kids.push({ q, a }); }));
+  const dropK = new Set();
+  for (const { q, a } of kids) {
+    const az = a.z || 0, below = az < h - 0.01;
+    const to = below ? lo : hi ? (side ? hi : lo) : null;   // oberes Stück oben drauf (nicht daneben) → am unteren festhalten
+    if (!to) { if (edVoid(q)) dropK.add(a); else Object.assign(a, { on: 0, z: 0, zf: false, _x: null }); continue; }
+    const toHi = to === hi;
+    Object.assign(a, { on: to.it.u, ox: a.x - (to.cx + tx), oy: a.y - (to.cy + ty), _x: null, zs: '', hr: 0 });
+    if (toHi && a.zf) a.z = Math.max(0, az - h);
+    if (!toHi && !below) a.zf = true;   // bleibt in seiner Höhe (sonst fiele es auf die Schnittfläche)
+  }
+  cur.parts.forEach(q => { q.inst = q.inst.filter(a => !dropK.has(a)); });
+  // alte Kopie weg, Stücke an ihre Stelle
+  p.inst.splice(p.inst.indexOf(it), 1);
+  const made = [lo, hi].filter(Boolean).map(x => x.q);
+  cur.parts.splice(at + 1, 0, ...made);
+  // Stifte: je 2 Löcher Ø 4,3 × 6,5 mm in beiden Stücken + 2 Stifte Ø 3,9 × 11,5 mm zum Mitdrucken
+  if (lo && hi && side && c.pins) {
+    if (!pins) toast(t('amp_edx2_cut_nopins'));
+    else {
+      const hp = edNewPart(cur, edShGeo('cyl', [4.3, 6.5]), { name: edShName('cyl', [4.3, 6.5], 'hole'), gen: { sh: 'cyl', d: [4.3, 6.5], role: 'hole' }, slot: lo.q.slot });
+      for (const [px, py] of pins) {
+        hp.inst.push(edNewInst(cur, hp, { on: lo.it.u, ox: px - lo.cx, oy: py - lo.cy, zf: true, z: Math.max(0, h - 6), hr: 0, pl: edPl(lo.it), _x: null }));
+        hp.inst.push(edNewInst(cur, hp, { on: hi.it.u, ox: px - hi.cx, oy: py - hi.cy, zf: true, z: 0, hr: 0, pl: edPl(hi.it), _x: null }));
+      }
+      const pp = edNewPart(cur, edShGeo('cyl', [3.9, 11.5]), { name: t('amp_edx2_pin_n'), gen: { sh: 'cyl', d: [3.9, 11.5], role: 'part' }, slot: lo.q.slot });
+      cur.parts.push(hp, pp);
+      for (let k = 0; k < 2; k++) { const pi = edNewInst(cur, pp, { pl: edPl(lo.it) }); pp.inst.push(pi); [pi.x, pi.y] = edSpotOn(cur, pi); }
+    }
+  }
+  cur.parts = cur.parts.filter(q => q.inst.length);
+  const keep = lo || hi; cur.sel = { p: cur.parts.indexOf(keep.q), i: 0 };
+  cur.cut = null;
+  cur.tool = 'move'; const root = $('#amped'); if (root) { root.dataset.tool = 'move'; root.querySelectorAll('#edtools [data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === 'move')); }
+  edSelFix(cur); edMeshes(cur); edPanel(cur);
+  toast(t(lo && hi ? 'amp_edx2_cut_done' : 'amp_edx2_cut_done1', { n: nm }));
+}
+
+// ── 6: Beste Lage ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** Lage-Kandidaten für eine Kopie: je „unten“-Richtung n (im jetzigen Welt-System) Stützen (g), Höhe, Auflage → sortiert, beste zuerst */
+function edOriEval(p, it) {
+  const P = p.geo.pos, I = p.geo.idx, L = it.L, nv = P.length / 3, nt = I.length / 3, step = Math.max(1, Math.ceil(nt / 150000));
+  const wv = new Float32Array(P.length);
+  for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; wv[i] = L[0] * x + L[1] * y + L[2] * z; wv[i + 1] = L[3] * x + L[4] * y + L[5] * z; wv[i + 2] = L[6] * x + L[7] * y + L[8] * z; }
+  const flip = edDet(L) < 0 ? -1 : 1, nf = Math.ceil(nt / step), FN = new Float32Array(nf * 3), FC = new Float32Array(nf * 3), FA = new Float32Array(nf), groups = new Map();
+  let k = 0;
+  for (let f = 0; f < nt; f += step, k++) {
+    const a = I[f * 3] * 3, b = I[f * 3 + 1] * 3, c = I[f * 3 + 2] * 3;
+    const ux = wv[b] - wv[a], uy = wv[b + 1] - wv[a + 1], uz = wv[b + 2] - wv[a + 2], vx = wv[c] - wv[a], vy = wv[c + 1] - wv[a + 1], vz = wv[c + 2] - wv[a + 2];
+    let nx = (uy * vz - uz * vy) * flip, ny = (uz * vx - ux * vz) * flip, nz = (ux * vy - uy * vx) * flip;
+    const len = Math.hypot(nx, ny, nz); if (len < 1e-12) continue;
+    nx /= len; ny /= len; nz /= len;
+    FN[k * 3] = nx; FN[k * 3 + 1] = ny; FN[k * 3 + 2] = nz; FA[k] = len / 2 * step;
+    FC[k * 3] = (wv[a] + wv[b] + wv[c]) / 3; FC[k * 3 + 1] = (wv[a + 1] + wv[b + 1] + wv[c + 1]) / 3; FC[k * 3 + 2] = (wv[a + 2] + wv[b + 2] + wv[c + 2]) / 3;
+    const key = `${Math.round(nx * 40)},${Math.round(ny * 40)},${Math.round(nz * 40)}`, gr = groups.get(key) || { a: 0, n: [0, 0, 0] };
+    gr.a += FA[k]; gr.n[0] += nx * FA[k]; gr.n[1] += ny * FA[k]; gr.n[2] += nz * FA[k]; groups.set(key, gr);
+  }
+  const maxDot = n => { let m = -Infinity; for (let i = 0; i < wv.length; i += 3) { const d = n[0] * wv[i] + n[1] * wv[i + 1] + n[2] * wv[i + 2]; if (d > m) m = d; } return m; };
+  const minDot = n => { let m = Infinity; for (let i = 0; i < wv.length; i += 3) { const d = n[0] * wv[i] + n[1] * wv[i + 1] + n[2] * wv[i + 2]; if (d < m) m = d; } return m; };
+  const cand = [[0, 0, -1], [0, 0, 1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]];
+  [...groups.values()].sort((x, y) => y.a - x.a).slice(0, 14).forEach(gr => { const l = Math.hypot(...gr.n); if (l > 0) cand.push(gr.n.map(v => v / l)); });
+  const out = [];
+  for (const n of cand) {
+    if (out.some(o => o.n[0] * n[0] + o.n[1] * n[1] + o.n[2] * n[2] > 0.9986)) continue;   // < 3° = gleiche Lage
+    // gedreht: z' = −n·v (n zeigt nach unten), Normale z' = −n·fn
+    const top = -minDot(n), bot = -maxDot(n), H = top - bot;
+    let sup = 0, supA = 0, contact = 0;
+    for (let f = 0; f < nf; f++) {
+      if (!FA[f]) continue;
+      const nz = -(n[0] * FN[f * 3] + n[1] * FN[f * 3 + 1] + n[2] * FN[f * 3 + 2]), zc = -(n[0] * FC[f * 3] + n[1] * FC[f * 3 + 1] + n[2] * FC[f * 3 + 2]) - bot;
+      if (nz < -0.985 && zc < 0.15) { contact += FA[f]; continue; }
+      if (nz < -0.71 && zc > 0.4) { const pa = FA[f] * -nz; supA += pa; sup += pa * zc; }
+    }
+    const g = sup * 0.15 * 1.24 / 1000;   // Stützen ≈ 15 % gefüllt, PLA 1,24 g/cm³
+    out.push({ n, H, g, supA, contact, score: g * 10 + H * 0.05 + (contact < 25 ? 30 : 0) });
+  }
+  out.forEach(o => { o.now = o.n[2] < -0.9986; });
+  return out.sort((a, b) => a.score - b.score);
+}
+const edOriKey = (cur, it) => edU(cur, it) + '|' + it.L.map(v => v.toFixed(5)).join(',');
+function edOriFind(cur) {
+  const p = edSelPart(cur), it = edSelInst(cur); if (!p || !it) return;
+  const all = edOriEval(p, it);
+  // gleiche Ergebnisse (z. B. beide flachen Seiten) nur einmal — dann lieber „wie jetzt“ zeigen
+  const same = (a, b) => Math.abs(a.H - b.H) < 0.5 && Math.abs(a.g - b.g) < 0.05 && Math.abs(a.contact - b.contact) <= Math.max(1, 0.05 * Math.max(a.contact, b.contact));
+  const uniq = [];
+  for (const o of all) { const k = uniq.findIndex(u => same(u, o)); if (k < 0) uniq.push(o); else if (o.now) uniq[k] = o; }
+  let list = uniq.slice(0, 3);
+  const now = uniq.find(o => o.now);
+  if (now && !list.includes(now)) list = [list[0], list[1], now];
+  const Hs = all.map(o => o.H), hmin = Math.min(...Hs), hmax = Math.max(...Hs);
+  list = list.map((o, i) => {
+    const pos = o.H <= hmin + 0.5 ? 'flat' : o.H >= hmax - 0.5 ? 'up' : 'side';
+    const s = o.g < 0.3 ? t('amp_edx2_or_s0') : t(o.g < 3 ? 'amp_edx2_or_s1' : 'amp_edx2_or_s2', { g: edF1(o.g) });
+    return Object.assign(o, { lv: o.g < 0.3 ? 'ok' : o.g < 3 ? 'mid' : 'bad',
+      title: t('amp_edx2_or_' + pos) + (o.now ? ' ' + t('amp_edx2_or_now') : '') + (i === 0 ? ' – ' + t('amp_edx2_or_best') : ''),
+      sub: [s, t('amp_edx2_or_hgt', { h: edF0(o.H) }), o.contact < 25 ? t('amp_edx2_or_wobbly') : ''].filter(Boolean).join(' · ') });
+  });
+  cur.ori = { k: edOriKey(cur, it), list };
+  edGizmo(cur); edDraw(); edPanel(cur);
+  if (list[0] && list[0].now) toast(t('amp_edx2_or_already'));
+}
+function edOriApply(cur, i) {
+  const p = edSelPart(cur), it = edSelInst(cur), o = cur.ori && cur.ori.list[i]; if (!p || !it || !o) return;
+  if (o.now) return;
+  const T = window.THREE, q = new T.Quaternion().setFromUnitVectors(new T.Vector3(...o.n), new T.Vector3(0, 0, -1)), e = new T.Matrix4().makeRotationFromQuaternion(q).elements;
+  const R = [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]].map(v => Math.abs(v) < 1e-9 ? 0 : v);
+  edPush(cur); it.L = edMul(R, it.L); edFix(p, it);
+  edOriFind(cur);   // Karten neu (die gewählte ist jetzt „wie jetzt“)
+  edPose(cur);
+  toast(t('amp_edx2_or_done'));
+}
+function edOriHtml(cur, p, it) {
+  if (!edX(cur) || it.on || p.txt || edVoid(p) || p.kind !== 'stl') return '';
+  const o = cur.ori && cur.ori.k === edOriKey(cur, it) ? cur.ori : null;
+  return edSec('flat', `<h3>${esc(t('amp_edx2_or_h'))}</h3>${o ? `<div class="amp-edx2or">${o.list.map((c, i) => `<button type="button" class="amp-edx2orc${c.now ? ' now' : ''}${i === 0 ? ' best' : ''}" data-ori="${i}" aria-pressed="${!!c.now}">
+      <span class="lv ${c.lv}"></span><span class="t"><b>${esc(c.title)}</b><small>${esc(c.sub)}</small></span></button>`).join('')}</div>
+      <p class="amp-edsub">${esc(t('amp_edx2_or_est'))}</p>`
+    : `<p class="amp-edsub">${esc(t('amp_edx2_or_p'))}</p><button type="button" class="btn sm" data-pact="ori">${edI(EI_ORI, 18)}${esc(t('amp_edx2_or_go'))}</button>`}`);
+}
+/** Überhänge der gewählten Kopie rot (nur solange die Lage-Karten offen sind) */
+function edOriOverlay(cur) {
+  const g = ED.g, T = window.THREE; if (!g) return;
+  if (!g.xo) { g.xo = new T.Group(); g.scene.add(g.xo); }
+  const p = edSelPart(cur), it = edSelInst(cur);
+  const on = edX(cur) && p && it && cur.ori && cur.ori.k === edOriKey(cur, it) && cur.tool !== 'measure' && cur.tool !== 'cut';
+  const sig = on ? [cur.ori.k, it.x, it.y, it.z || 0].join('|') : '';
+  if (g.xoSig === sig) return;
+  g.xoSig = sig;
+  while (g.xo.children.length) { const o = g.xo.children.pop(); if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }
+  if (!on) return;
+  const P = p.geo.pos, I = p.geo.idx, m = edInstM(it).elements, nt = I.length / 3, flip = edDet(it.L) < 0 ? -1 : 1, out = [];
+  const W = i => [m[0] * P[i] + m[4] * P[i + 1] + m[8] * P[i + 2] + m[12], m[1] * P[i] + m[5] * P[i + 1] + m[9] * P[i + 2] + m[13], m[2] * P[i] + m[6] * P[i + 1] + m[10] * P[i + 2] + m[14]];
+  const z0 = it.z || 0;
+  for (let f = 0; f < nt && out.length < 300000 * 9; f++) {
+    const a = W(I[f * 3] * 3), b = W(I[f * 3 + 1] * 3), c = W(I[f * 3 + 2] * 3);
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const nx = (uy * vz - uz * vy) * flip, ny = (uz * vx - ux * vz) * flip, nz = (ux * vy - uy * vx) * flip, len = Math.hypot(nx, ny, nz);
+    if (len < 1e-12 || nz / len >= -0.71 || (a[2] + b[2] + c[2]) / 3 - z0 <= 0.4) continue;
+    out.push(...a, ...b, ...c);
+  }
+  if (!out.length) return;
+  const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(out, 3));
+  const mesh = new T.Mesh(geo, new T.MeshBasicMaterial({ color: 0xe5484d, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, transparent: true, opacity: 0.9 }));
+  mesh.renderOrder = 3; g.xo.add(mesh);
+}
+
+// ── Griffe im Bild (aus edGizmo): Messpunkte + Linie, Schnittebene, Überhänge ───────────────────────────────────────────────────
+function edXGiz(cur) {
+  const T = window.THREE, g = ED.g; if (!g || !edX(cur)) return;
+  edOriOverlay(cur);
+  const top = (o, ro) => { o.traverse(x => { if (x.material) { x.material.depthTest = false; x.material.transparent = true; } x.renderOrder = ro; }); g.giz.add(o); };
+  if (cur.tool === 'measure' && cur.ms && cur.ms.a) {
+    const pts = [cur.ms.a, cur.ms.b].filter(Boolean).map(x => new T.Vector3(...x.p)), r = Math.max(0.9, Math.hypot(...edBed(cur).slice(0, 2)) * 0.0045);
+    pts.forEach(v => { const s = new T.Mesh(new T.SphereGeometry(r, 16, 12), new T.MeshBasicMaterial({ color: 0xc2410c })); s.position.copy(v); top(s, 7); });
+    if (pts.length === 2) {
+      const [a, b] = pts, ln = (q, col) => { const gg = new T.BufferGeometry().setFromPoints(q); top(new T.Line(gg, new T.LineBasicMaterial({ color: col })), 6); };
+      ln([a, b], 0xc2410c);
+      const p1 = new T.Vector3(b.x, a.y, a.z), p2 = new T.Vector3(b.x, b.y, a.z);
+      ln([a, p1], 0xd9480f); ln([p1, p2], 0x1d5fbf); ln([p2, b], 0x2f9e44);
+    }
+  }
+  const it = edSelInst(cur), p = edSelPart(cur);
+  if (cur.tool === 'cut' && edCanCut(p, it)) {
+    const c = edCutSt(cur, it), b = edWorld(it), w = b[2] - b[0] + 16, d = b[3] - b[1] + 16, z = (it.z || 0) + c.h;
+    const pl = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.38, side: T.DoubleSide, depthWrite: false }));
+    pl.position.set(it.x, it.y, z); pl.renderOrder = 5; g.giz.add(pl);
+    const e = new T.BufferGeometry().setFromPoints([[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([x, y]) => new T.Vector3(it.x + x * w / 2, it.y + y * d / 2, z)));
+    top(new T.Line(e, new T.LineBasicMaterial({ color: 0xea580c })), 6);
+  }
+}
+/** Abstand als Schild an der Messlinie (aus edLabel, folgt der Kamera) */
+function edXLabel() {
+  const g = ED.g, cur = ED.cur, el = document.getElementById('edms'); if (!el) return;
+  const ms = cur && cur.ms;
+  if (!g || !ms || !ms.a || !ms.b || cur.tool !== 'measure') { el.hidden = true; return; }
+  const a = new THREE.Vector3(...ms.a.p), b = new THREE.Vector3(...ms.b.p), v = a.clone().add(b).multiplyScalar(0.5).project(g.cam);
+  if (v.z > 1) { el.hidden = true; return; }
+  el.style.left = Math.round((v.x + 1) / 2 * g.host.clientWidth + 12) + 'px'; el.style.top = Math.round((1 - v.y) / 2 * g.host.clientHeight - 34) + 'px';
+  el.textContent = `${edF1(a.distanceTo(b))} mm`; el.hidden = false;
+}
+/** Rechte Spalte bei den Werkzeugen „Messen“ und „Schneiden“ */
+function edXToolHtml(cur) { return cur.tool === 'measure' ? edMsHtml(cur) : edCutHtml(cur); }
+function edXToolBind(cur, box) {
+  const x = box.querySelector('[data-msx]'); if (x) x.onclick = () => { cur.ms = null; edGizmo(cur); edDraw(); edPanel(cur); };
+  if (cur.tool === 'cut') edCutBind(cur, box);
+}
+const edXTool = cur => edX(cur) && (cur.tool === 'measure' || cur.tool === 'cut');
 
 })();

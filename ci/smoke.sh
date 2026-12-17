@@ -42,6 +42,17 @@ shot spools 03-spulen
 shot library 04-bibliothek
 shot models 04b-modelle
 shot settings 05-einstellungen
+shot agent 05b-agent
+# „Link an meinen PC schicken“ → Teilen-Menü (17.12.2026), auf iPhone und iPad (dort braucht es einen Ankerpunkt, sonst Absturz)
+teilen() {   # $1 Simulator, $2 Name
+  xcrun simctl terminate "$1" "$BID" 2>/dev/null || true
+  xcrun simctl launch "$1" "$BID" -ampHash agent -ampTap gtsend >/dev/null || echo "Start fehlgeschlagen: $2"
+  sleep 25; alive "$1" "$2"
+  xcrun simctl io "$1" screenshot "$OUT/$2.png" >/dev/null 2>&1 || echo "kein Bild: $2"
+  L="$(xcrun simctl get_app_container "$1" "$BID" data 2>/dev/null)/Documents/amp.log"
+  grep "getippt gtsend" "$L" | tail -1 | grep -q "UIActivityViewController" && echo "Teilen-Menü offen: $2" || { echo "TEILEN-MENÜ FEHLT: $2 ($(grep "getippt" "$L" | tail -1))"; FAIL=1; }
+}
+teilen "$U" 05c-teilen
 xcrun simctl ui "$U" appearance dark 2>/dev/null || true
 shot printers 06-drucker-dunkel
 xcrun simctl ui "$U" appearance light 2>/dev/null || true
@@ -74,6 +85,7 @@ if [ -n "$P" ]; then
     alive "$P" "iPad $v"
     xcrun simctl io "$P" screenshot "$OUT/08-ipad-$v.png" >/dev/null 2>&1 || echo "kein Bild: iPad $v"
   done
+  teilen "$P" 08-ipad-teilen
   xcrun simctl spawn "$P" log show --last 5m --style compact --predicate 'process == "AllMyPrinters"' 2>/dev/null | grep -i -E "terminat|crash|exception" | head -20 > "$OUT/ipad-fehler.txt" || true
   xcrun simctl shutdown "$P" 2>/dev/null || true
 fi

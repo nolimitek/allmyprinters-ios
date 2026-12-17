@@ -36,6 +36,12 @@ final class Bridge: NSObject, WKScriptMessageHandler, UIDocumentPickerDelegate {
         case "open":
             if let s = a["url"] as? String, let u = URL(string: s) { UIApplication.shared.open(u) }
             reply(id, true, [String: Any]()); return
+        case "share":   // Text ins Teilen-Menü geben (17.12.2026: „Link an meinen PC schicken“); die App verschickt nichts selbst
+            guard let vc = vc else { reply(id, false, ["error": "share"]); return }
+            vc.shareText(String((a["text"] as? String ?? "").prefix(4000)), title: String((a["title"] as? String ?? "").prefix(120))) { ok in
+                self.reply(id, ok, ok ? [String: Any]() : ["error": "share"])
+            }
+            return
         case "print":
             vc?.printView(String((a["title"] as? String ?? "AllMyPrinters").prefix(60)))
             reply(id, true, [String: Any]()); return

@@ -49,7 +49,9 @@
   }
 
   // ── ZIP (3MF) ──
+  const UNZIP_MAX = 1536 << 20;
   async function zipOpen(blob) {
+    let budget = 3 * 1024 * 1048576;   // alle Einträge dieses Archivs zusammen (Zip-Bombe)
     const size = blob.size, tl = Math.min(size, 65557 + 76);
     const tail = new DataView(await blob.slice(size - tl).arrayBuffer());
     let eocd = -1;
@@ -87,7 +89,20 @@
       const start = e.off + 30 + lh.getUint16(26, true) + lh.getUint16(28, true), data = blob.slice(start, start + e.csize);
       if (e.method === 0) return new Uint8Array(await data.arrayBuffer());
       if (e.method !== 8) throw new Error('zip_method');
-      return new Uint8Array(await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      // Obergrenze (Sicherheitscheck 14.12.2026, Zip-Bombe über Druckanfragen /r/): angegebene Größe + 1 MB, höchstens 1,5 GB je Eintrag,
+      // dazu ein Budget für das ganze Archiv (3 GB) — sonst entpackt eine 1-MB-Datei Gigabytes in den Speicher
+      const cap = Math.min(UNZIP_MAX, (e.usize > 0 ? e.usize : UNZIP_MAX) + (1 << 20), budget);
+      const rd = data.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), parts = [];
+      let n = 0;
+      for (;;) {
+        const { done, value } = await rd.read(); if (done) break;
+        n += value.length;
+        if (n > cap) { try { await rd.cancel(); } catch (er) {} throw new Error('zip_too_big'); }
+        parts.push(value);
+      }
+      budget -= n;
+      const out = new Uint8Array(n); let o = 0; for (const x of parts) { out.set(x, o); o += x.length; }
+      return out;
     }
     const text = async name => { const b = await read(name); return b ? new TextDecoder().decode(b) : null; };
     return { entries, text };
@@ -507,6 +522,26 @@
       }
       if (!plates.some(p => !p.empty)) throw new Error('empty');
       return { plates, bed: src.bed };
+    },
+    /** Rauminhalt + Maße (Druckaufträge, 14.12.2026, Preisvorschlag): über alle Platten { vol cm³, dims [x,y,z] mm, tris, plates }; null = leer.
+     *  plate (15.12.2026, Katalog): nur Platte N (Zählung wie build: 1 = erste Platte) */
+    async stats(blob, ext, plate) {
+      const src = ext === 'stl' ? { plates: [{ mesh: await readStl(blob) }] } : ext === '3mf' ? await read3mf(await zipOpen(blob)) : null;
+      if (!src) throw new Error('type');
+      let v = 0, n = 0;
+      const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+      for (const p of src.plates.filter((x, i) => !(plate > 0) || src.plates.length < 2 || i + 1 === +plate)) {
+        const m = p.mesh; if (!m || !m.n) continue;
+        const P = m.pos;
+        for (let i = 0; i < m.n; i++) {
+          const o = i * 9, ax = P[o], ay = P[o + 1], az = P[o + 2], bx = P[o + 3], by = P[o + 4], bz = P[o + 5], cx = P[o + 6], cy = P[o + 7], cz = P[o + 8];
+          v += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+          for (let k = 0; k < 9; k++) { const c = k % 3, x = P[o + k]; if (x < mn[c]) mn[c] = x; if (x > mx[c]) mx[c] = x; }
+        }
+        n += m.n;
+      }
+      if (!n) return null;
+      return { vol: Math.abs(v) / 1000, dims: [0, 1, 2].map(k => Math.round((mx[k] - mn[k]) * 10) / 10), tris: n, plates: src.plates.filter(p => p.mesh && p.mesh.n).length };
     },
     /** Fertig geslicte 3MF (.gcode.3mf aus Bambu Studio/OrcaSlicer, 24.11.2026)? Nur das Inhaltsverzeichnis lesen → schnell. */
     async isSliced(blob) { const z = await zipOpen(blob); return [...z.entries.keys()].some(k => /^Metadata\/plate_\d+\.gcode$/i.test(k)); },

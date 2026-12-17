@@ -496,6 +496,158 @@ async function smMark(p, L, sl, n, color) {
   if (n > 0) await smSlot(p, L, sl, n, color).catch(e => console.error('spoolman', e));
 }
 
+// ── Spulen-Chip des Snapmaker U1 → Spule (14.12.2026, User: „Spulen automatisch vom Chip“, ToDo 1; nur im Agenten) ─────────────
+// Der U1 liest den Chip jeder Spule (Klipper-Objekt filament_detect.info[Kopf]: VENDOR, MAIN_TYPE, SUB_TYPE, RGB_1…, COLOR_NUMS, WEIGHT,
+// CARD_UID als Byte-Liste). Original-Firmware: nur Snapmaker-Chips; paxx12 Extended zusätzlich NTAG/OpenSpool und die Kennung fremder
+// Chips ohne Daten. Ablauf je Kopf:
+//   bekannte Kennung (spool.nfc)            → diese Spule in den Kopf (auch aus einem anderen Kopf/Drucker heraus)
+//   neue Kennung mit Daten                  → hing schon eine passende Spule ohne Chip im Kopf, bekommt sie die Kennung (keine Doppelte);
+//                                             sonst neue Spule aus den Chip-Daten (Katalogtreffer, voll angenommen), Hinweis mit „Rückgängig“
+//   neue Kennung ohne Daten (fremder Chip) → nichts; wählt der Nutzer die Spule von Hand, lernt sie die Kennung (slotAssign)
+// Einstellung amp_chip_off: keine neuen Spulen anlegen (bekannte ordnet der Agent weiter zu). „Rückgängig“ (amp_chip_undo) löscht die
+// angelegte Spule, setzt die vorige Zuordnung zurück und merkt die Kennung in db.chip_skip (dann nie wieder automatisch anlegen).
+const CHIP_KEEP = 24 * 3600e3;   // so lange zeigt das Fach „Neu vom Chip angelegt · Rückgängig“
+const chipUid = v => { if (!Array.isArray(v) || !v.length || v.every(x => !(+x))) return ''; return nfcUid(v.map(x => ((+x) & 255).toString(16).padStart(2, '0')).join('')); };
+/** filament_detect → je Kopf { uid, data, vendor, type, sub, colors[], weight } */
+function chipRead(st) {
+  const inf = (st.filament_detect || {}).info;
+  if (!Array.isArray(inf)) return null;
+  return inf.slice(0, 8).map(x => {
+    x = x && typeof x === 'object' ? x : {};
+    const mt = String(x.MAIN_TYPE || '').trim(), has = !!mt && mt.toUpperCase() !== 'NONE';
+    const sub = String(x.SUB_TYPE || '').trim(), n = Math.max(1, Math.min(5, +x.COLOR_NUMS || 1));
+    return { uid: chipUid(x.CARD_UID), data: has, vendor: has ? String(x.VENDOR || '').trim().replace(/^NONE$/i, '').slice(0, 100) : '', type: has ? mt.slice(0, 12) : '',
+             sub: has && sub && sub.toUpperCase() !== 'NONE' ? sub.slice(0, 20) : '',
+             colors: has ? Array.from({ length: n }, (_, i) => '#' + (((+x['RGB_' + (i + 1)]) >>> 0) & 0xffffff).toString(16).padStart(6, '0')) : [],
+             weight: +x.WEIGHT > 0 && +x.WEIGHT <= 10000 ? Math.round(+x.WEIGHT) : null };
+  });
+}
+const chipRgb = h => { const m = /^#?([0-9a-f]{6})/i.exec(String(h || '')); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+/** Farbabstand (gewichtetes RGB, „redmean“): 0 gleich … ~765 schwarz/weiß. Ab ~150 sieht man klar eine andere Farbe. */
+function colDist(a, b) {
+  const x = chipRgb(a), y = chipRgb(b); if (!x || !y) return null;
+  const r = (x[0] + y[0]) / 2, d = [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
+  return Math.sqrt((2 + r / 256) * d[0] * d[0] + 4 * d[1] * d[1] + (2 + (255 - r) / 256) * d[2] * d[2]);
+}
+/** Grundmaterial: „PLA Matte“, „PLA+“, „TPU-95A“ → PLA, PLA, TPU; „PLA-CF“ → PLACF */
+const matBase = m => { const u = String(m || '').toUpperCase().replace(/-?\d+A\b.*$/, '').trim(); const w = u.split(/\s+/)[0] || ''; return w.replace(/\+/g, '').replace(/[^A-Z]/g, ''); };
+/** Katalogeintrag zum Chip: gleicher Hersteller, gleiches Grundmaterial, Untertyp im Namen (Basic = ohne), nächste Farbe (höchstens 150). */
+async function chipCat(c) {
+  if (!c.vendor || !c.colors.length) return null;
+  const cat = await catalog(), V = c.vendor.toLowerCase(), T = matBase(c.type);
+  const toks = c.sub && !/^basic$/i.test(c.sub) ? c.sub.toLowerCase().split(/\s+/).filter(Boolean) : [];
+  const SUBS = /\b(matte|silk|snapspeed|hf|wood|translucent|glow|support|breakaway|nylon|spectrum|dual)\b/i;
+  let best = null, bd = 1e9;
+  for (const it of cat.items) {
+    if (String(it.vendor || '').toLowerCase() !== V || !it.color || matBase(it.material) !== T) continue;
+    const txt = (String(it.name || '') + ' ' + String(it.material || '')).toLowerCase();
+    if (toks.length ? !toks.every(k => txt.includes(k)) : SUBS.test(String(it.name || ''))) continue;
+    const d = colDist(it.color, c.colors[0]);
+    if (d !== null && d < bd) { bd = d; best = it; }
+  }
+  return best && bd <= 150 ? best : null;
+}
+/** Passt eine vorhandene Spule zum Chip? (Grundmaterial gleich, Farbe nah) */
+const chipLike = (sp, c) => matBase(sp.material) === matBase(c.type) && (colDist(sp.color_hex, c.colors[0]) ?? 999) <= 150;
+/** Neue Spule aus den Chip-Daten (voll angenommen) */
+async function chipNew(c) {
+  const fil = await chipCat(c);
+  const total = c.weight || (fil && fil.weight_g) || 1000;
+  const mat = (c.type + (c.sub && !/^basic$/i.test(c.sub) ? ' ' + c.sub : '')).slice(0, 20);
+  const r = await spoolSave({ fm_filament_id: fil ? fil.id : null, total, left: total, brand: c.vendor || null, material: mat, color: c.colors[0],
+                              color2_on: c.colors.length > 1, color2: c.colors[1] || null });
+  return db.spools.find(s => s.id === (r.ids || [])[0]) || null;
+}
+/** Spule in den Kopf setzen (wie slotAssign, ohne slotPush — der U1 kennt die Spule ja vom Chip) */
+function chipPut(p, sl, s, how) {
+  db.slots.forEach(x => { if (x.spool_id === s.id && x !== sl) x.spool_id = null; });   // eine Spule steckt nur in einem Fach
+  sl.spool_id = s.id; s.archived_at = null;
+  // Seit dem Einlegen gedruckt, aber keiner Spule zugeordnet: bei einer bekannten Spule war es diese → nachbuchen. Eine neu angelegte
+  // Spule ist voll angenommen; was davor lief, war eine andere → nicht ihr anlasten
+  if (how === 'known' && sl.pending_g >= 0.5) book(s, sl.pending_g * adjOf(sl.printer_id), 'print', 'pending', '', printerName(sl.printer_id), true, { pid: sl.printer_id, raw: sl.pending_g });
+  sl.pending_g = 0;
+  persist();
+  diag({ a: 'chip', p: kindOf(p), m: p.model || '', d: how + ' ' + (sl.index + 1) });
+  try { document.dispatchEvent(new CustomEvent('amp-chip', { detail: { how, printer: p.name, slot: sl.index + 1, spool: s.id, name: s.name } })); } catch (e) {}
+}
+/** Je Kopf mit Chip: zuordnen, lernen oder anlegen (s. o.). rows = entry.slots des U1 (index = Kopf). */
+// Meldung #70 (16.12.2026, U1, „Spool 3 and 4 are connected … not possible to remove or change“): gehört eine Spule zu den Chips zweier
+// Köpfe (dieselbe Spule nacheinander in Kopf 3 und 4 von Hand gewählt → zwei Kennungen gelernt) oder melden zwei Köpfe dieselbe Kennung,
+// schob der Agent die Spule bei jeder Abfrage zwischen den Köpfen hin und her, und beide zeigten sie. Jetzt: so ein Konflikt bewegt nichts
+// (es.chip_clash), die Wahl von Hand löst fremde Kennungen von der Spule (slotAssign), „Fach leeren“ hält den Chip dieses Kopfes fest
+// (sl.chip_hold, bis ein anderer Chip steckt oder von Hand gewählt wird).
+async function chipSlots(p, L, chips, rows) {
+  if (!chips) return;
+  L.chips = L.chips || {}; L.chipTried = L.chipTried || {};
+  const n = Math.min(4, chips.length), uidN = {}, spN = {};
+  for (let i = 0; i < n; i++) {
+    const u = chips[i].uid; if (!u) continue;
+    uidN[u] = (uidN[u] || 0) + 1;
+    const k = spoolByNfc(u); if (k) spN[k.id] = (spN[k.id] || 0) + 1;
+  }
+  for (let i = 0; i < n; i++) {
+    const c = chips[i], es = rows.find(r => r.index === i);
+    L.chips[i] = c.uid || '';
+    if (!es) continue;
+    const sl = db.slots.find(x => x.id === es.slot_id);
+    if (sl && sl.chip_hold && sl.chip_hold !== c.uid) { delete sl.chip_hold; persist(); }   // anderer oder kein Chip mehr im Kopf
+    if (!c.uid || !sl) continue;
+    es.chip = c.data ? 'data' : 'uid';
+    if (sl.chip_hold === c.uid) continue;              // von Hand geleert: diesen Chip hier nicht wieder einsetzen
+    if (uidN[c.uid] > 1) { es.chip_clash = true; continue; }   // dieselbe Kennung in zwei Köpfen: unklar, welche Spule wo steckt
+    const known = spoolByNfc(c.uid);
+    if (known) {
+      if (spN[known.id] > 1) { es.chip_clash = true; continue; }   // Spule kennt die Chips zweier Köpfe: lassen, wie es ist
+      if (sl.spool_id !== known.id) chipPut(p, sl, known, 'known');
+      continue;
+    }
+    if (L.chipTried[c.uid] || !c.data || (db.chip_skip || []).includes(c.uid)) continue;
+    L.chipTried[c.uid] = 1;
+    const cur = sl.spool_id ? db.spools.find(s => s.id === sl.spool_id) : null;
+    if (cur && !cur.archived_at && !(cur.nfc || []).length && chipLike(cur, c)) {
+      nfcAdd(cur, [c.uid], 'u1', 'chip'); persist();
+      diag({ a: 'chip', p: kindOf(p), m: p.model || '', d: 'learn ' + (i + 1) });
+      continue;
+    }
+    if (db.settings.amp_chip_off) { delete L.chipTried[c.uid]; continue; }   // wieder eingeschaltet → beim nächsten Abfragen anlegen
+    const s = await chipNew(c); if (!s) continue;
+    nfcAdd(s, [c.uid], 'u1', 'chip');
+    s.chip_new = { prev: sl.spool_id || null, slot: sl.id, at: now() };
+    chipPut(p, sl, s, 'new');
+  }
+  // chipPut leert ggf. ein anderes Fach → alle Köpfe mit dem echten Stand melden (vorher zeigten beide dieselbe Spule)
+  for (const r of rows) { const x = db.slots.find(y => y.id === r.slot_id); if (x) r.spool_id = x.spool_id; }
+}
+/** „Rückgängig“ nach dem automatischen Anlegen: Spule weg, vorige Zuordnung zurück, Kennung nie wieder automatisch anlegen. */
+function chipUndo(id) {
+  const s = own(id), cn = s.chip_new || fail('not_found');
+  const sl = db.slots.find(x => x.id === cn.slot);
+  if (sl && sl.spool_id === s.id) sl.spool_id = cn.prev && db.spools.some(q => q.id === cn.prev && !q.archived_at) ? cn.prev : null;
+  db.slots.forEach(x => { if (x.spool_id === s.id) x.spool_id = null; });
+  db.chip_skip = [...new Set([...(db.chip_skip || []), ...(s.nfc || []).map(x => x.uid)])].slice(-200);
+  db.spools = db.spools.filter(x => x.id !== s.id);
+  db.usage = db.usage.filter(u => u.spool_id !== s.id);
+  diag({ a: 'chip', d: 'undo' });
+  persist();
+  return { ok: true };
+}
+/**
+ * Fach meldet andere Farbe oder anderes Material als die zugeordnete Spule (14.12.2026, Community #88 Mark: Kobra X + ACE, Spule am
+ * Drucker gewechselt, AMP zeigt die alte) → slot.diff, die Karte fragt „Andere Spule eingelegt?“. Nur im Agenten; nicht bei Fächern ohne
+ * Meldung, mehrfarbigen Spulen oder einem bekannten Chip (der stimmt ja). Dazu „Neu vom Chip angelegt“ (chip_new) 24 h lang.
+ */
+function slotDiff(entry) {
+  for (const es of entry.slots || []) {
+    const sp = es.spool_id ? db.spools.find(s => s.id === es.spool_id) : null;
+    if (!sp) continue;
+    if (sp.chip_new && sp.chip_new.slot === es.slot_id && Date.now() - ts(sp.chip_new.at) < CHIP_KEEP) es.chip_new = sp.id;
+    if (!entry.online || es.single || es.unknown || es.filled === false || es.chip === 'data') continue;
+    const mb = es.material && sp.material && matBase(es.material) && matBase(sp.material) && matBase(es.material) !== matBase(sp.material);
+    const cd = es.color && !sp.color_hexes ? colDist(es.color, sp.color_hex) : null;
+    if (mb || (cd !== null && cd > 150)) es.diff = { material: es.material || null, color: es.color || null };
+  }
+}
+
 function addLocation(name) {
   if (name && !db.locations.some(l => l.name === name)) db.locations.push({ id: nextId('loc'), name, sort: 999 });
 }
@@ -995,8 +1147,10 @@ async function mrPost(p, path, body, timeout = 8000) {
 const qs = o => Object.entries(o).map(([k, v]) => encodeURIComponent(k) + (v === null ? '' : '=' + encodeURIComponent(v))).join('&');
 // Mehrfarbeinheiten unter Klipper: mmu/mmu_machine = Happy Hare und Anycubic ACE (Rinkhals), box = Creality-CFS (K1/K2),
 // box_extras + save_variables (+ multi_color_controller) = QIDI Box, AFC_lane … = Box Turtle / U1 Extended, print_task_config = U1 Original-Firmware
-const MR_OBJ = ['webhooks', 'print_stats', 'virtual_sdcard', 'display_status', 'extruder', 'heater_bed', 'mmu', 'mmu_machine', 'box', 'box_extras', 'save_variables', 'multi_color_controller', 'toolhead', 'print_task_config', 'AFC', 'gcode_move'];
-const MR_ATTRS = { gcode_move: 'speed_factor', toolhead: 'extruder', print_task_config: 'filament_type,filament_color_rgba,filament_exist,extruder_map_table,extruders_used,reprint_info',
+const MR_OBJ = ['webhooks', 'print_stats', 'virtual_sdcard', 'display_status', 'extruder', 'heater_bed', 'mmu', 'mmu_machine', 'box', 'box_extras', 'save_variables', 'multi_color_controller', 'toolhead', 'print_task_config', 'AFC', 'gcode_move', 'filament_detect'];
+// Snapmaker U1: Spulen-Chip je Kopf (14.12.2026) — nur im Agenten abgefragt (chipSlots), die App ohne Agent bleibt wie sie ist
+const AG_ON = !!(window.FM && FM.agent);
+const MR_ATTRS = { gcode_move: 'speed_factor', toolhead: 'extruder', filament_detect: 'info', print_task_config: 'filament_type,filament_color_rgba,filament_exist,extruder_map_table,extruders_used,reprint_info',
                    AFC_lane: 'name,lane,extruder,map,material,color,spool_id,load,prep,tool_loaded', AFC_stepper: 'name,lane,extruder,map,material,color,spool_id,load,prep,tool_loaded',
                    AFC: 'lanes', box_extras: 'box_drying_state', save_variables: 'variables', multi_color_controller: 'box',
                    heater_generic: 'temperature,target', aht20_f: 'temperature,humidity' };
@@ -1288,7 +1442,7 @@ async function mrSync(p, force) {
   if (!L.objects || force) {
     const lst = (await mrGet(p, '/printer/objects/list')).objects || [];
     const qidi = lst.includes('box_extras') || lst.includes('multi_color_controller');
-    L.objects = MR_OBJ.filter(o => lst.includes(o) && (qidi || !['save_variables', 'multi_color_controller'].includes(o)))
+    L.objects = MR_OBJ.filter(o => lst.includes(o) && (qidi || !['save_variables', 'multi_color_controller'].includes(o)) && (o !== 'filament_detect' || AG_ON))
       .concat(lst.filter(o => o.startsWith('AFC_lane ') || (o.startsWith('AFC_stepper ') && lst.includes('AFC')) || (qidi && /^(heater_generic|aht20_f) heater_box\d$/.test(o))).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
       // Weitere Köpfe (Snapmaker U1: extruder1–3, IDEX) — für die Düsentemperatur des aktiven Kopfs
       .concat(lst.filter(o => /^extruder\d+$/.test(o)))
@@ -1317,6 +1471,7 @@ async function mrSync(p, force) {
     if (p.model === 'Snapmaker U1' && p.name === 'lava' && pinfo.hostname === 'lava') { p.name = p.model; entry.name = p.name; persist(); }
   }
   if (L.unl) entry.unload = true;   // ⋯ der Druckerkarte: „Filament entladen“ (amp-views ampUnlDlg)
+  if (isU1(p) && scrOn()) { scrProbe(p, L); if (L.scr) entry.scr = true; }   // ⋯ der Druckerkarte: „Display“ (paxx12 Remote Screen, amp-views ampScrDlg)
   const st = (await mrGet(p, '/printer/objects/query?' + qs(Object.fromEntries(L.objects.map(o => [o, MR_ATTRS[o.split(' ')[0]] || (/^extruder\d+$/.test(o) ? 'temperature,target' : null)]))))).status || {};
   const ps = st.print_stats || {}, vs = st.virtual_sdcard || {}, ds = st.display_status || {};
   const pstate = ps.state || '';
@@ -1417,6 +1572,7 @@ async function mrSync(p, force) {
     if (entry.busy) for (const x of act) if (x != null && entry.slots[x]) entry.slots[x].inuse = true;
     entry.ttg_map = Array.from({ length: Math.max(tool.length, lanes.length) }, (_, i) => tool[i] ?? i);
     entry.smap = isU1(p) && lanes.length === 4 && Array.isArray((st.print_task_config || {}).extruder_map_table);   // Kopf je Werkzeug wählbar (u1Map)
+    if (AG_ON && st.filament_detect && isU1(p)) await chipSlots(p, L, chipRead(st), entry.slots).catch(e => console.error('chip', e));   // Spulen-Chip (14.12.2026)
   } else {
     // Ein Kopf, keine Mehrfarbeinheit: „aktive Spule“ — mit Spoolman in Moonraker die dort gesetzte (SET_ACTIVE_SPOOL)
     const sl = slotRow(p.id, 0);
@@ -1503,7 +1659,8 @@ async function modelFromFile(p, fn) {
 const badModel = m => /^\s*;|=|\bprinter_(structure|technology|variant|notes|settings_id|model)\b/.test(String(m || ''));
 
 function finish(p, entry, L) {
-  const done = db.jobs.filter(j => j.printer_id === p.id && j.status !== 1 && j.state !== 'before_connect').sort((a, b) => ts(b.end || b.start) - ts(a.end || a.start))[0];
+  if (AG_ON) slotDiff(entry);   // andere Spule im Fach? / neu vom Chip (14.12.2026)
+  const done = db.jobs.filter(j => j.printer_id === p.id && j.status !== 1 && j.state !== 'before_connect').sort((a, b) => ts(b.end || b.start) - ts(a.end || a.start) || (+b.id || 0) - (+a.id || 0))[0];   // gleiche Sekunde → der neuere (14.12.2026)
   if (done) entry.last = { id: done.id, status: done.status, title: done.title, end: done.end, mk: true };
   if (!entry.slots.length) {   // offline: Fächer aus der Datenbank zeigen, damit die Zuordnung sichtbar bleibt
     const rows = db.slots.filter(s => s.printer_id === p.id).sort((a, b) => a.index - b.index);
@@ -1957,6 +2114,51 @@ async function camSourcesDev(p, force) {
 // Websocket über die Live-Art 'sdcp' (ws://IP:Port/websocket, gibt es auf Android, iPhone und im Agenten) und gleich wieder zu — offen
 // bliebe der SDCP-Text „ping“ alle 10 s, den Moonraker als Parse-Fehler protokollieren würde.
 const isU1 = p => kindOf(p) === 'moonraker' && p.model === 'Snapmaker U1';
+// ── Display des Snapmaker U1 (12.12.2026, User: „Remote Screen der paxx12-Firmware einbauen, kostenlos“) ─────────────────────────────
+// paxx12 Extended: firmware-config → Web → Remote Screen Access; nginx reicht /screen/ an fb-http-server (Port 8092) durch:
+// GET /screen/snapshot = Bildschirminhalt als PNG (480×320), POST /screen/touch?x=&y= = Tippen in Bildpunkten. Nur im Agenten
+// (Neues nur dort, 10.12.); eigene Ansicht statt Kamera, weil die Kameraliste Benachrichtigungen/HA/Überwachung speist.
+const scrOn = () => typeof window.AMP_AGENT_ALLOWS === 'function';
+// Adresse wie bei den Kameras (mrCamCands): erst nginx am Port 80, dann die Moonraker-Adresse; die passende merkt sich scrProbe (L.scrBase).
+const scrBases = p => [`http://${p.host}`, `http://${p.host}:${p.port || 7125}`];
+const scrUrl = (p, path) => `${(live[p.id] || {}).scrBase || scrBases(p)[0]}/screen/${path}`;
+const scrHdr = p => p.key ? { 'X-Api-Key': p.key } : {};
+const isPng = b => b.charCodeAt(0) === 0x89 && b.slice(1, 4) === 'PNG';
+/** Gibt es das Display? Im Hintergrund, mit ja alle 5 Min., mit nein alle 2 Min. neu (Remote Screen wird erst eingeschaltet). */
+function scrProbe(p, L) {
+  if (L.scrBusy || Date.now() - (L.scrAt || 0) < (L.scr ? 300000 : 120000)) return;
+  L.scrBusy = true; L.scrAt = Date.now();
+  (async () => {
+    for (const b of scrBases(p)) {
+      try {
+        const r = await native('http', { url: b + '/screen/snapshot', timeout: 3000, max: 64, binary: true, headers: scrHdr(p) });
+        if (r.status === 200 && isPng(b64head(r.b64))) { L.scr = true; L.scrBase = b; return; }
+      } catch (e) { /* nicht erreichbar */ }
+    }
+    L.scr = false;
+  })().finally(() => { L.scrBusy = false; });
+}
+async function scrGet(p) {
+  // Adresse noch unbekannt (Dialog gleich nach dem Einschalten): beide probieren, die passende merken — dann zeigt auch die Karte „Display“
+  const L = live[p.id] = live[p.id] || {};
+  let r = null, why = 'screen_off';
+  for (const b of L.scrBase ? [L.scrBase] : scrBases(p)) {
+    try { r = await native('http', { url: b + '/screen/snapshot', timeout: 5000, max: 4 << 20, binary: true, headers: scrHdr(p) }); }
+    catch (e) { why = 'offline'; continue; }
+    if (r.status === 401 || r.status === 403) fail('unauthorized');
+    if (r.status === 200 && isPng(b64head(String(r.b64 || '').slice(0, 16)))) { L.scr = true; L.scrBase = b; return { ok: true, png: r.b64 }; }
+    why = r.status === 404 ? 'screen_off' : 'http_' + r.status;
+  }
+  fail(why);
+}
+async function scrTouch(p, inp) {
+  const x = Math.round(+inp.x), y = Math.round(+inp.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 4096 || y > 4096) fail('bad_input');
+  const r = await native('http', { url: scrUrl(p, 'touch?' + qs({ x, y })), method: 'POST', body: '', timeout: 5000, headers: scrHdr(p) });
+  if (r.status === 401 || r.status === 403) fail('unauthorized');
+  if (r.status >= 400) fail('http_' + r.status);
+  return { ok: true };
+}
 /**
  * Snapmaker U1: Druckoptionen vor dem Start (25.11.2026, User: „Druckbett nivellieren usw. fehlt mir“). Die Firmware nimmt sie nur per
  * SET_PRINT_PREFERENCES und nur VOR dem Start (Snapmaker u1-klipper print_task_config.py, sonst Fehler 16), Vorgabe ab Werk überall aus;
@@ -3114,6 +3316,184 @@ async function mrPwrSet(p, inp) {
   return { ok: true };
 }
 
+// ── Steckdose je Drucker (14.12.2026, User: „Nr. 6 Steckdose … das machen wir“; Pro „plug“, nur im Agenten) ─────────────────────
+// Für alle Marken: Shelly (Gen1 /relay, Gen2+ RPC Switch), Tasmota (/cm?cmnd=Power<n>) und Home Assistant (REST mit Langzeit-Schlüssel,
+// switch./light./input_boolean./fan.). Gespeichert in p.plug = { t, host, ch, pw, url, tok, ent, gen, off } — Zugangsdaten bleiben im
+// Agenten (amp_plug_get zeigt nur, DASS einer gesetzt ist). Gleiche Oberfläche wie der Moonraker-Stromschalter (#64): entry.pwr mit dem
+// Gerät „plug“ → Kachel „Strom“, Karte „Ausgeschaltet“ + Einschalten statt „nicht erreichbar“ (dann auch keine Adresssuche/kein Fehler).
+// „Nach dem Druck ausschalten“ (p.plug.off): scharf beim Wechsel druckt → frei; aus erst, wenn der letzte Auftrag FERTIG ist (nicht nach
+// Abbruch/Fehler) und jede Düse unter PWR_COOL ist, höchstens 3 h lang; nie während eines Drucks. Ohne Pro: Steckdose bleibt unberührt.
+const PLUG_T = ['shelly', 'tasmota', 'ha'];
+const PLUG_EVERY = 15000;
+const plugOk = () => AG_ON && typeof window.AMP_AGENT_ALLOWS === 'function' && !!window.AMP_AGENT_ALLOWS('plug');
+const plugHost = h => { h = String(h || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, ''); return /^[a-z0-9.\-]+(:\d{1,5})?$/i.test(h) || /^\[[0-9a-f:]+\](:\d{1,5})?$/i.test(h) ? h : ''; };
+const plugUrl = u => { u = String(u || '').trim().replace(/\/+$/, ''); return /^https?:\/\/[a-z0-9.\-\[\]:]+$/i.test(u) ? u : ''; };
+const plugEnt = e => { e = String(e || '').trim().toLowerCase(); return /^(switch|light|input_boolean|fan)\.[a-z0-9_]{1,80}$/.test(e) ? e : ''; };
+async function plugHttp(url, o = {}) {
+  let r;
+  try { r = await native('http', Object.assign({ url, timeout: 6000, max: 256 * 1024 }, o)); } catch (e) { fail('plug_net'); }
+  if (r.status === 401 || r.status === 403) fail('plug_auth');
+  if (r.status === 404) fail('plug_404');
+  if (r.status < 200 || r.status >= 300) fail('plug_http');
+  try { return JSON.parse(r.text); } catch (e) { fail('plug_bad'); }
+}
+const plugTas = (c, cmd) => 'http://' + c.host + '/cm?' + qs(Object.assign(c.pw ? { user: 'admin', password: c.pw } : {}, { cmnd: cmd }));
+const plugShAuth = c => c.pw ? (c.gen >= 2 ? { digest: { user: 'admin', pass: c.pw } } : { headers: { Authorization: 'Basic ' + btoa('admin:' + c.pw) } }) : {};
+const plugHa = c => ({ headers: { Authorization: 'Bearer ' + c.tok, 'Content-Type': 'application/json' } });
+/** Stand der Steckdose → { on, w (Watt, falls gemessen) } */
+async function plugGet(c) {
+  if (c.t === 'shelly') {
+    if (!c.gen) { const i = await plugHttp('http://' + c.host + '/shelly'); c.gen = +i.gen >= 2 ? 2 : 1; }
+    if (c.gen >= 2) { const r = await plugHttp('http://' + c.host + '/rpc/Switch.GetStatus?id=' + (+c.ch || 0), plugShAuth(c)); if (typeof r.output !== 'boolean') fail('plug_bad'); return { on: r.output, w: Number.isFinite(+r.apower) ? Math.round(+r.apower) : null, e: r.aenergy && Number.isFinite(+r.aenergy.total) ? +r.aenergy.total : null }; }
+    const r = await plugHttp('http://' + c.host + '/relay/' + (+c.ch || 0), plugShAuth(c));
+    if (typeof r.ison !== 'boolean') fail('plug_bad');
+    let w = null, e = null; try { const m = await plugHttp('http://' + c.host + '/meter/' + (+c.ch || 0), plugShAuth(c)); if (Number.isFinite(+m.power)) w = Math.round(+m.power); if (Number.isFinite(+m.total)) e = +m.total / 60; } catch (x) {}   // total: Watt-Minuten
+    return { on: r.ison, w, e };
+  }
+  if (c.t === 'tasmota') {
+    const n = +c.ch || 1, r = await plugHttp(plugTas(c, 'Power' + n));
+    if (r.WARNING || r.Command === 'Error') fail(/need user/i.test(String(r.WARNING || '')) ? 'plug_auth' : 'plug_bad');
+    const v = r['POWER' + n] !== undefined ? r['POWER' + n] : n === 1 ? r.POWER : undefined;
+    if (v === undefined) fail('plug_bad');
+    // Messung (Kosten je Druck, 14.12.2026): Status 8 → ENERGY {Power W, Total kWh}; Steckdosen ohne Messung fragen wir nur stündlich erneut
+    let w = null, e = null;
+    if (!c._noE || Date.now() - c._noE > 3600e3) {
+      try { const m = await plugHttp(plugTas(c, 'Status 8')), en = m && m.StatusSNS && m.StatusSNS.ENERGY;
+        if (en && Number.isFinite(+en.Power)) { w = Math.round(+en.Power); e = Number.isFinite(+en.Total) ? +en.Total * 1000 : null; c._noE = 0; } else c._noE = Date.now(); } catch (x) { c._noE = Date.now(); }
+    }
+    return { on: String(v).toUpperCase() === 'ON', w, e };
+  }
+  if (c.t === 'ha') {
+    const r = await plugHttp(c.url + '/api/states/' + encodeURIComponent(c.ent), plugHa(c));
+    if (!r || typeof r.state !== 'string') fail('plug_bad');
+    if (r.state === 'unavailable' || r.state === 'unknown') fail('plug_unavail');
+    return { on: r.state === 'on', w: null };
+  }
+  fail('cmd');
+}
+async function plugPut(c, on) {
+  if (c.t === 'shelly') {
+    if (!c.gen) await plugGet(c);
+    if (c.gen >= 2) await plugHttp('http://' + c.host + '/rpc/Switch.Set?id=' + (+c.ch || 0) + '&on=' + (on ? 'true' : 'false'), plugShAuth(c));
+    else await plugHttp('http://' + c.host + '/relay/' + (+c.ch || 0) + '?turn=' + (on ? 'on' : 'off'), plugShAuth(c));
+  } else if (c.t === 'tasmota') await plugHttp(plugTas(c, 'Power' + (+c.ch || 1) + ' ' + (on ? 'On' : 'Off')));
+  else if (c.t === 'ha') await plugHttp(c.url + '/api/services/' + c.ent.split('.')[0] + '/turn_' + (on ? 'on' : 'off'), Object.assign(plugHa(c), { method: 'POST', body: JSON.stringify({ entity_id: c.ent }) }));
+  else fail('cmd');
+}
+/** Formular → geprüfte Einstellung; leeres Passwort/leerer Schlüssel = den gespeicherten behalten */
+function plugCfg(inp, old) {
+  const t = PLUG_T.includes(inp.t) ? inp.t : fail('plug_type');
+  const c = { t, off: !!inp.off };
+  if (t === 'ha') {
+    c.url = plugUrl(inp.url) || fail('plug_url'); c.ent = plugEnt(inp.ent) || fail('plug_ent');
+    const tok = String(inp.tok || '').trim();
+    c.tok = tok ? (/^[A-Za-z0-9._\-]{20,600}$/.test(tok) ? tok : fail('plug_tok')) : (old && old.t === 'ha' && old.tok) || fail('plug_tok');
+  } else {
+    c.host = plugHost(inp.host) || fail('plug_host');
+    c.ch = t === 'shelly' ? Math.max(0, Math.min(3, parseInt(inp.ch, 10) || 0)) : Math.max(1, Math.min(8, parseInt(inp.ch, 10) || 1));
+    const pw = String(inp.pw || '');
+    if (pw.length > 64) fail('plug_pw');
+    if (pw) c.pw = pw; else if (!inp.pw_clear && old && old.t === t && old.pw) c.pw = old.pw;
+    if (old && old.t === t && old.host === c.host && old.gen) c.gen = old.gen;
+  }
+  return c;
+}
+/** Für die Karte (wie pwrEntry): ein Gerät „plug“ = der Drucker */
+function plugEntry(p, L) {
+  const st = L.plugSt || {};
+  return { devs: [{ id: 'plug', on: typeof st.on === 'boolean' ? st.on : null, locked: false, label: t_plug(p.plug.t) }], main: 'plug', chosen: true,
+           off_after: !!p.plug.off, cool: PWR_COOL, wait_s: PWR_WAIT / 1000, wake: false, off: st.on === false, arm: !!L.plugArm,
+           plug: p.plug.t, err: st.err || null, w: st.w ?? null };
+}
+const t_plug = t => t === 'ha' ? 'Home Assistant' : t === 'tasmota' ? 'Tasmota' : 'Shelly';
+/** Stand höchstens alle PLUG_EVERY ms (force: jetzt). Fehler bleiben stehen (st.err), der letzte Stand gilt dann als unbekannt. */
+async function plugState(p, L, force) {
+  const st = L.plugSt;
+  if (!force && st && Date.now() - st.at < PLUG_EVERY) return st;
+  try { const r = await plugGet(p.plug); L.plugSt = { on: r.on, w: r.w, e: r.e ?? null, at: Date.now(), err: null }; if (p.plug.gen && !(st && st.gen === p.plug.gen)) persist(); }
+  catch (e) { L.plugSt = { on: null, w: null, at: Date.now(), err: e.message || 'plug_net' }; if (!st || st.err !== L.plugSt.err) diag({ a: 'plug', p: kindOf(p), m: p.model || '', err: L.plugSt.err, d: p.plug.t }); }
+  return L.plugSt;
+}
+/** In syncOne nach dem Abfragen: Stand an die Karte; Steckdose aus + Drucker weg → „Ausgeschaltet“ statt Fehler (Rückgabe = fertiger Eintrag). */
+async function plugSync(p, L, e) {
+  const st = await plugState(p, L, false);
+  try { plugMeter(p, L, e, st); } catch (x) { console.error('plug meter', x); }
+  await plugAuto(p, L, e, st).catch(x => console.error('plug', x));
+  const pw = plugEntry(p, L);
+  if (!e.online && st.on === false) {
+    return { ...e, amp_err: undefined, amp_detail: undefined, stale: false, pwr: pw, agent: e.agent ? { ...e.agent, klippy: null, klippy_msg: '' } : e.agent };
+  }
+  e.pwr = pw;
+  return null;
+}
+/** Strom je Druck messen (14.12.2026, Pro „costs“ zeigt es; gemessen wird immer, wenn die Steckdose misst): solange der Drucker druckt,
+ *  Zählerstand-Differenz (Wh; Shelly aenergy/meter total, Tasmota ENERGY.Total) aufsummieren, ohne Zähler Leistung × Zeit. Der laufende
+ *  Auftrag bekommt kwh_m nach jeder Messung (Neustart des Agenten mitten im Druck: weiterzählen ab dem gespeicherten Stand). */
+const plugRunJob = (p, since) => db.jobs.filter(j => j.printer_id === p.id && ts(j.start) >= since - 20 * 60e3).sort((a, b) => ts(b.start) - ts(a.start))[0] || null;
+function plugMeter(p, L, e, st) {
+  if (!st || st.err || st.at === (L.pm && L.pm.st)) return;   // nur neue Messungen
+  const busy = e.online && e.busy;
+  if (busy) {
+    if (!L.pm) {
+      const j0 = db.jobs.find(j => j.printer_id === p.id && j.status === 1 && j.kwh_m != null);
+      L.pm = { at: j0 ? ts(j0.start) : Date.now(), wh: j0 ? j0.kwh_m * 1000 : 0, e: st.e ?? null, t: st.at, st: st.at, gap: !!j0 };
+      return;
+    }
+    const m = L.pm, dt = (st.at - m.t) / 1000;
+    if (st.e != null && m.e != null && st.e >= m.e && st.e - m.e < 5000) m.wh += st.e - m.e;
+    else if (st.w != null && dt > 0 && dt < 900) m.wh += st.w * dt / 3600;
+    m.e = st.e ?? null; m.t = st.at; m.st = st.at;
+    const j = plugRunJob(p, m.at);
+    if (j && j.status === 1) { j.kwh_m = Math.round(m.wh) / 1000; j.kwh_src = p.plug.t; if (m.gap) j.kwh_gap = true; }
+    return;
+  }
+  const m = L.pm; if (!m) return;
+  m.st = st.at;
+  // Ende: der Auftrag erscheint manchmal erst einen Abruf später → bis 15 Min. nach dem Ende zuordnen
+  if (!m.end) m.end = Date.now();
+  const j = plugRunJob(p, m.at);
+  if (j && (j.status !== 1 || Date.now() - m.end > 60e3)) { j.kwh_m = Math.round(m.wh) / 1000; j.kwh_src = p.plug.t; if (m.gap) j.kwh_gap = true; L.pm = null; persist(); return; }
+  if (Date.now() - m.end > 15 * 60e3) L.pm = null;
+}
+/** „Nach dem Druck ausschalten“ (s. o.) */
+async function plugAuto(p, L, e, st) {
+  const c = p.plug;
+  // prev = letzter fertiger Auftrag VOR diesem Druck: erst wenn ein neuerer in der Liste steht, ist dieser Druck vorbei (die Liste kommt
+  // manchmal einen Abruf später — sonst schaltete der alte „fertig“ nach einem Abbruch aus)
+  if (e.online && e.busy) { if (!L.plugBusy) L.plugPrev = e.last ? e.last.id : null; L.plugBusy = true; L.plugArm = null; return; }
+  if (L.plugBusy && e.online) { L.plugBusy = false; L.plugArm = c.off ? { at: Date.now(), prev: L.plugPrev } : null; }
+  const a = L.plugArm;
+  if (!a) return;
+  if (!c.off || st.on === false || Date.now() - a.at > 3 * 3600e3) { L.plugArm = null; return; }
+  if (!e.online) return;   // Düse nicht zu sehen → abwarten
+  const last = e.last || null;
+  if (!last || last.id === a.prev) { if (Date.now() - a.at > 15 * 60e3) L.plugArm = null; return; }   // Auftrag zu diesem Druck noch nicht da
+  if (last.status !== 2) { L.plugArm = null; diag({ a: 'plug_auto', p: kindOf(p), m: p.model || '', d: 'not done ' + last.status }); return; }
+  const noz = (e.heat || []).filter(h => h && h.k === 'noz' && Number.isFinite(+h.cur)).map(h => +h.cur);
+  if (!noz.length && e.temps && Number.isFinite(+e.temps.nozzle)) noz.push(+e.temps.nozzle);
+  if (!noz.length || Math.max(...noz) >= PWR_COOL) return;
+  L.plugArm = null;
+  try {
+    await plugPut(c, false);
+    L.plugSt = { on: false, w: 0, at: Date.now(), err: null };
+    diag({ a: 'plug_auto', p: kindOf(p), m: p.model || '', d: c.t + ' ' + Math.round(Math.max(...noz)) + ' °C' });
+    pwrEv(p, 'auto_off');
+  } catch (x) { diag({ a: 'plug_auto', p: kindOf(p), m: p.model || '', err: x.message, d: c.t }); }
+}
+/** Schalten aus der Oberfläche (printer_cmd power {id:'plug', on}). Aus nie während eines Drucks. */
+async function plugSet(p, inp) {
+  if (!plugOk()) planFail('plug');
+  if (!p.plug) fail('cmd');
+  const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
+  const on = !!inp.on;
+  if (!on && L.entry && L.entry.online && L.entry.busy) fail('printer_busy');
+  await plugPut(p.plug, on);
+  L.plugArm = null;
+  await plugState(p, L, true);
+  diag({ a: 'plug_set', p: kindOf(p), m: p.model || '', d: p.plug.t + (on ? ' on' : ' off') });
+  return { ok: true };
+}
+
 // ── Klipper-Makros und Schaltausgänge (29.11.2026, Community #66 Burnie) ────────────────────────────────────────
 // p.mac = { m: [{ n, l }], o: [{ n, l, pr }] } — im Dialog gewählt, Vorgabe nichts. n Name in Klipper, l eigener Name der Kachel, pr = auch im Druck
 // schaltbar. Nie angeboten: Makros mit „_“, Druckablauf (PAUSE, PRINT_START …), G-/M-/T-Befehle; PWM-Ausgänge (nur an/aus).
@@ -3639,7 +4019,7 @@ const DIAG = (() => { try { return JSON.parse(localStorage.getItem('amp_diag') |
 function diag(ev) {
   const last = DIAG[DIAG.length - 1], e = { t: new Date().toISOString().slice(0, 19) + 'Z', ...ev };
   if (e.d) e.d = diagClean(e.d).slice(0, 160);   // Java-/Node-Meldungen nennen Heimnetz-Adressen
-  if (last && last.a === e.a && last.p === e.p && last.err === e.err && Date.now() - Date.parse(last.t) < 120000) { last.n = (last.n || 1) + 1; }
+  if (last && last.a === e.a && last.p === e.p && last.err === e.err && (e.a !== 'chip' || last.d === e.d) && Date.now() - Date.parse(last.t) < 120000) { last.n = (last.n || 1) + 1; }   // chip: Kopf im d (Meldung #70)
   else { DIAG.push(e); if (DIAG.length > 80) DIAG.shift(); }
   try { localStorage.setItem('amp_diag', JSON.stringify(DIAG)); } catch (er) {}
 }
@@ -3764,13 +4144,81 @@ async function relocateLost() {
     if (!lost.length) return;
     const { hosts } = await A.amp_scan();
     for (const p of lost) {
-      const id = ampIdent(p), k = kindOf(p);
-      const hit = (hosts || []).filter(d => (['octoprint', 'prusalink', 'bambu', 'sdcp', 'cc2', 'creality', 'flashforge', 'acl'].includes(d.kind) ? d.kind : 'moonraker') === k
-        && ampIdentOf(k, d) === id && !hostsOf(p).some(h => h.host === d.host)
-        && !db.printers.some(o => o.id !== p.id && hostsOf(o).some(h => h.host === d.host && (h.port || 7125) === (d.port || 7125))));
-      if (hit.length === 1) await ampMove(p, hit[0].host, k === 'moonraker' ? hit[0].port : null, 'auto');
+      const hit = movedHit(p, hosts);
+      if (hit) await ampMove(p, hit.host, kindOf(p) === 'moonraker' ? hit.port : null, 'auto');
     }
   } finally { relocBusy = false; }
+}
+/** Derselbe Drucker unter einer anderen Adresse in der Suche? Nur bei genau einem Treffer, der keinem anderen Drucker gehört. */
+function movedHit(p, hosts) {
+  const id = ampIdent(p), k = kindOf(p);
+  if (!id) return null;
+  const hit = (hosts || []).filter(d => (['octoprint', 'prusalink', 'bambu', 'sdcp', 'cc2', 'creality', 'flashforge', 'acl'].includes(d.kind) ? d.kind : 'moonraker') === k
+    && ampIdentOf(k, d) === id && !hostsOf(p).some(h => h.host === d.host)
+    && !db.printers.some(o => o.id !== p.id && hostsOf(o).some(h => h.host === d.host && (h.port || 7125) === (d.port || 7125))));
+  return hit.length === 1 ? hit[0] : null;
+}
+
+// ── Verbindungs-Doktor (14.12.2026, User: „Verbindungs-Doktor“ – kostenlos, nur Agent) ─────────────────────────────────────────
+// „Warum offline?“ an der Druckerkarte. Prüft der Reihe nach, was syncOne sonst still im Hintergrund versucht, und sagt es in einem Satz:
+//  net   Agent hat eine Adresse im Heimnetz? Drucker-IP im selben Netz (/24)?
+//  plug  Steckdose (Pro „plug“) aus?
+//  port  Hauptport: offen / abgewiesen (ECONNREFUSED) / still (Zeitüberschreitung) / vom Rechner gesperrt (EACCES, EPERM) / Name unbekannt
+//  other Port zu, aber unter der Adresse antwortet etwas anderes → Drucker startet gerade ODER ein anderes Gerät hat jetzt die IP
+//  ip    Suche im eigenen Netz nach DEMSELBEN Drucker (Kennung wie relocateLost) → neue IP zum Übernehmen
+//  acc   Port offen: frische Abfrage → Zugang abgelehnt (key) / LAN-Modus aus (lan) / antwortet ohne Stand (noreply) / klappt
+//  drops wie oft heute weg (syncOne zählt die Wechsel erreichbar → nicht erreichbar)
+// Ergebnis { v (Urteil), steps, h, nh, a, k, sec } — „Problem melden“ bekommt nur die Schlüssel (L.doc.codes), keine Adressen.
+const DOC_PORTS = [80, 443, 22, 7125, 8883, 1883, 3030, 9999, 18910, 8080, 5000, 8898, 4408];
+const isIpv4 = h => /^\d{1,3}(\.\d{1,3}){3}$/.test(String(h || ''));
+const net24 = ip => (String(ip || '').match(/^(\d+\.\d+\.\d+)\.\d+$/) || [])[1];
+async function doctor(p) {
+  const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
+  const steps = [], add = (k, st, x) => steps.push(Object.assign({ k, st }, x || {}));
+  const host = p.host, port = drvPort(p, addrOf(p));
+  L.docFix = null;
+  const n = await native('net').catch(() => ({}));
+  const sub = !isIpv4(host) ? 'name' : net24(host) === net24(n.ip) ? 'same' : 'other';
+  add('net', !n.ip ? 'bad' : sub === 'other' ? 'warn' : 'ok', { c: !n.ip ? 'none' : sub });
+  let plugOff = false;
+  if (p.plug && plugOk()) {
+    const ps = await plugState(p, L, true);
+    plugOff = ps.on === false;
+    add('plug', plugOff ? 'bad' : ps.on ? 'ok' : 'warn', { c: ps.on === false ? 'off' : ps.on ? 'on' : 'err' });
+  }
+  const o = await native('tcpcheck', { host, port, timeout: 3000 }).catch(() => ({ open: false, code: 'error' }));
+  const pc = o.open ? 'open' : NET_BLOCKED.includes(o.code) ? 'blocked' : /ENOTFOUND|EAI_AGAIN|ESERVFAIL|ENODATA/.test(o.code || '') ? 'dns' : o.code === 'ECONNREFUSED' ? 'refused' : 'silent';
+  add('port', pc === 'open' ? 'ok' : 'bad', { c: pc, p: port });
+  const sec = pc === 'blocked' && o.os === 'win32' ? secGuess(await native('secinfo').catch(() => null)) : null;
+  let other = false, moved = null, ipc = '', acc = '';
+  if (pc === 'refused' || pc === 'silent') {
+    const alt = DOC_PORTS.filter(x => x !== port);
+    const r = await Promise.all(alt.map(x => native('tcpcheck', { host, port: x, timeout: 1200 }).catch(() => ({}))));
+    other = r.some(x => x && x.open);
+    if (other) add('other', 'warn', { c: 'other' });
+    if (!ampIdent(p)) ipc = 'noid';
+    else if (sub !== 'same') ipc = 'othernet';
+    else {
+      const sc = await A.amp_scan().catch(() => ({ hosts: [] }));
+      moved = movedHit(p, sc.hosts);
+      ipc = moved ? 'moved' : 'none';
+      if (moved) L.docFix = { host: moved.host, port: kindOf(p) === 'moonraker' ? moved.port : null };
+    }
+    add('ip', ipc === 'moved' ? 'bad' : ipc === 'none' ? 'ok' : 'skip', { c: ipc });
+  }
+  if (pc === 'open') {
+    const e = await syncOne(p, true).catch(() => ({ online: false, amp_err: 'unreach' }));
+    acc = e.online ? 'ok' : e.amp_err === 'key' ? 'key' : e.amp_err === 'lan' ? 'lan' : 'noreply';
+    add('acc', acc === 'ok' ? 'ok' : acc === 'noreply' ? 'warn' : 'bad', { c: acc });
+  }
+  const t0 = Date.now() - 864e5, drops = (L.drops || []).filter(x => x > t0).length;
+  add('drops', drops >= 3 ? 'warn' : 'ok', { c: 'n', n: drops });
+  const v = !n.ip ? 'net' : plugOff ? 'plug' : pc === 'blocked' ? 'blocked' : pc === 'dns' ? 'dns' : moved ? 'moved'
+    : acc === 'key' || acc === 'lan' ? acc : pc === 'refused' || other ? 'refused' : acc === 'noreply' ? 'noreply'
+    : pc === 'silent' ? (ipc === 'noid' ? 'silent_noid' : ipc === 'othernet' ? 'othernet' : 'silent') : drops >= 3 ? 'flaky' : 'ok';
+  L.doc = { at: Date.now(), codes: { v, steps: steps.map(x => [x.k, x.st, x.c || '', x.k === 'drops' ? x.n : x.k === 'port' ? x.p : null].filter(y => y !== null)) } };
+  diag({ a: 'doctor', p: kindOf(p), m: p.model || '', err: v === 'ok' ? '' : v, d: steps.map(x => x.k + ':' + (x.c || x.st)).join(' ') });
+  return { v, steps, h: host, nh: moved ? moved.host : '', a: n.ip || '', k: kindOf(p), n: drops, sec };
 }
 
 async function syncOne(p, force) {
@@ -3782,13 +4230,17 @@ async function syncOne(p, force) {
     if (!e.online && e.amp_err === 'unreach') {
       if (!L.downSince) L.downSince = Date.now();
       // gerade erst (wieder) verbunden: bis 5 s auf die ersten Daten warten
-      if (LIVE_KINDS.includes(kindOf(p)) && Date.now() - L.downSince < 8000) {
+      // nicht, wenn die Steckdose aus ist (14.12.2026): dann kommt nichts, jede Abfrage hätte 5 s gewartet
+      if (LIVE_KINDS.includes(kindOf(p)) && Date.now() - L.downSince < 8000 && !(p.plug && L.plugSt && L.plugSt.on === false)) {
         for (let i = 0; i < 10 && !e.online; i++) { await new Promise(z => setTimeout(z, 500)); e = await run(); }
       }
     }
     return e;
   };
   let e = await settle();
+  // Steckdose (Pro „plug“, 14.12.2026): aus + Drucker weg = „Ausgeschaltet“ (keine Adresssuche, kein Fehler)
+  // downSince frisch halten: keine Adresssuche, solange sie aus ist, und nach dem Einschalten volle Zeit zum Hochfahren
+  if (p.plug && plugOk()) { const pe = await plugSync(p, L, e); if (pe) { L.downSince = Date.now(); L.up = false; return pe; } }
   // Zweite Adresse: die benutzte antwortet nicht → die andere probieren; über die zweite verbunden → ab und zu die erste
   // Nur eine Prüfung je Drucker gleichzeitig (Druckerseite und „Jetzt abfragen“ laufen parallel); Richtung vorher festhalten —
   // sonst schaltete die zweite Abfrage mit !p.on_alt die Kennung zurück, während sie schon auf der zweiten Adresse war
@@ -3820,11 +4272,29 @@ async function syncOne(p, force) {
     if (L.blk) e = { ...e, amp_block: L.blk.code, amp_block_win: L.blk.win, amp_block_sec: L.blk.sec || null };
   } else if (e.online) { L.blk = null; L.blkAt = 0; }
   if (!e.online && e.amp_err === 'unreach' && !e.amp_block) relocateLost().catch(() => {});   // neue IP? → im Hintergrund suchen (gesperrt: sinnlos)
+  // Verbindungs-Doktor (14.12.2026): Wechsel erreichbar → nicht erreichbar zählen (24 h), auch kurze Aussetzer (GRACE zeigt dann den alten Stand)
+  if (e.online) L.up = true;
+  else if (L.up && e.amp_err === 'unreach') { L.up = false; const t0 = Date.now() - 864e5; (L.drops = (L.drops || []).filter(x => x > t0)).push(Date.now()); }
   if (e.online) { if (L.diagErr) { diag({ a: 'sync_ok', p: kindOf(p), m: p.model || '' }); L.diagErr = ''; } L.downSince = 0; L.good = e; L.goodAt = Date.now(); return e; }
   if (L.diagErr !== e.amp_err) { L.diagErr = e.amp_err || 'off'; diag({ a: 'sync', p: kindOf(p), m: p.model || '', err: e.amp_err || 'off', d: (e.amp_block ? 'OS blockiert (' + e.amp_block + (e.amp_block_sec ? ', ' + e.amp_block_sec.kind + ': ' + (e.amp_block_sec.all.join(', ') || 'Windows-Firewall') + (e.amp_block_sec.pub.length ? ', öffentlich' : '') : '') + ') · ' : '') + (e.amp_detail || '') }); }
   // kurzer Aussetzer (Neuverbindung, eine verlorene Antwort): letzten guten Stand zeigen
   if (e.amp_err === 'unreach' && L.good && Date.now() - L.goodAt < GRACE_MS) return { ...L.good, stale: true };
   return e;
+}
+/**
+ * Fächer ausblenden (15.12.2026, Community #95 Mark: Kobra X mit zwei ACE Pro 2, die vier Halter am Gerät nutzt er nicht): db.slots[].hidden
+ * je Fach, gesetzt nur im Agenten (slots_hide). Ausgeblendete Fächer fehlen in slots — damit in Spulenreihe, Fachkarten, Druckdialogen
+ * (slicePrinters nimmt printers()), Farbzuordnung und Hinweisen — und stehen in slots_hidden (Link „N ausgeblendet“ zum Zurückholen).
+ * Meldet der Drucker ein ausgeblendetes Fach als „in Benutzung“, bleibt es sichtbar. Intern (L.entry, Verbrauch, Zuordnung) ändert sich nichts.
+ */
+function slotsVis(e) {
+  if (!e || !(e.slots || []).length) return e;
+  const hid = new Set(db.slots.filter(s => s.printer_id === e.id && s.hidden).map(s => s.id));
+  if (!hid.size) return e;
+  const keep = [], gone = [];
+  for (const s of e.slots) (hid.has(s.slot_id) && !s.single && !s.inuse ? gone : keep).push(s);
+  if (!gone.length) return e;
+  return { ...e, slots: keep, slots_hidden: gone.map(s => ({ slot_id: s.slot_id, index: s.index, label: s.label, material: s.material || null, color: s.color || null, spool_id: s.spool_id || null })) };
 }
 async function printers(inp) {
   const res = await Promise.all(db.printers.map(p => syncOne(p, !!inp.force)));
@@ -3838,7 +4308,7 @@ async function printers(inp) {
   // jeder Auftrag 'booked' — auch Verbrauch, der in einem Fach ohne Spule nur wartet (Tester António 21.11.2026: abgehakt ohne Spule)
   const booked = db.usage.some(isPrintUse);
   return {
-    connections: db.printers.length ? [{ provider: 'moonraker', last_sync_at: now(), error: null, printers: res }] : [],
+    connections: db.printers.length ? [{ provider: 'moonraker', last_sync_at: now(), error: null, printers: res.map(slotsVis) }] : [],
     porder: db.settings.porder_own ? 'own' : 'state',
     spools: sp, onboard: { hidden: !!db.settings.onboard_hidden, booked }, unbooked: null, maint: mtTasks().filter(x => x.state !== 'ok'), consent_missing: [], consent_cc: {},
   };
@@ -3891,15 +4361,16 @@ const mtDay = v => {   // „zuletzt erledigt am“ (JJJJ-MM-TT, Mittag Ortszeit
 function runCost(j) {
   const c = db.settings.costs || {}, p = db.printers.find(x => x.id === j.printer_id);
   const price = c.kwh != null ? +c.kwh : 0, wearH = c.wear_h != null ? +c.wear_h : 0, w = p && p.power_w ? +p.power_w : 0;
-  if (!price && !wearH && !w) return null;
+  if (!price && !wearH && !w && j.kwh_m == null) return null;
   let secs = j.start && j.end ? (ts(j.end) - ts(j.start)) / 1000 : 0;
   if (!(secs > 0) || secs > 3 * 86400) secs = +j.print_s || 0;
   if (!(secs > 0) || secs > 3 * 86400) return null;
-  const h = secs / 3600, kwh = w ? w / 1000 * h : null, r2 = v => Math.round(v * 100) / 100;
+  const meas = j.kwh_m != null && +j.kwh_m >= 0;
+  const h = secs / 3600, kwh = meas ? +j.kwh_m : w ? w / 1000 * h : null, r2 = v => Math.round(v * 100) / 100;
   const energy = kwh !== null && price ? kwh * price : null, wear = wearH ? h * wearH : null;
-  if (energy === null && wear === null) return kwh !== null ? { kwh: Math.round(kwh * 1000) / 1000, energy: null, wear: null, total: null } : null;
+  if (energy === null && wear === null) return kwh !== null ? { kwh: Math.round(kwh * 1000) / 1000, energy: null, wear: null, total: null, meas } : null;
   return { kwh: kwh !== null ? Math.round(kwh * 1000) / 1000 : null, energy: energy !== null ? r2(energy) : null, wear: wear !== null ? r2(wear) : null,
-           total: r2((energy || 0) + (wear || 0)) };
+           total: r2((energy || 0) + (wear || 0)), meas };
 }
 
 /** Ein Auftrag für die Liste (Druckaufträge, Druckbuch der Bibliothek) */
@@ -3937,6 +4408,16 @@ async function slotAssign(inp) {
   db.slots.forEach(s => { if (s.spool_id === spool.id && s !== sl) s.spool_id = null; });
   sl.spool_id = spool.id;
   spool.archived_at = null;
+  // U1 (14.12.2026): steckt im Kopf gerade ein Chip, gehört er zu der von Hand gewählten Spule (auch fremde Chips ohne Daten)
+  const chipNow = AG_ON && live[sl.printer_id] && live[sl.printer_id].chips ? live[sl.printer_id].chips[sl.index] : '';
+  delete sl.chip_hold;
+  if (chipNow) {
+    // Meldung #70: Kennungen, die gerade in einem anderen Kopf stecken, gehören nicht zu dieser Spule (sonst pendelt sie zwischen den Köpfen)
+    const elsewhere = new Set();
+    for (const [pid, Lx] of Object.entries(live)) for (const [i, u] of Object.entries((Lx && Lx.chips) || {})) if (u && u !== chipNow && !(String(pid) === String(sl.printer_id) && +i === sl.index)) elsewhere.add(u);
+    if (elsewhere.size && spool.nfc) spool.nfc = spool.nfc.filter(x => !elsewhere.has(x.uid));
+    nfcAdd(spool, [chipNow], 'u1', 'chip'); if (db.chip_skip) db.chip_skip = db.chip_skip.filter(u => u !== chipNow);
+  }
   // Seit dem Einlegen gedruckt, aber noch keiner Spule zugeordnet → jetzt nachbuchen
   if (sl.pending_g >= 0.5) { book(spool, sl.pending_g * adjOf(sl.printer_id), 'print', 'pending', '', printerName(sl.printer_id), true, { pid: sl.printer_id, raw: sl.pending_g }); }
   sl.pending_g = 0;
@@ -5393,12 +5874,17 @@ on('resume', () => { davBackup(false).catch(() => {}); });
 const libItems = () => (db.library = db.library || []);
 const libUsed = () => libItems().reduce((a, f) => a + (f.size || 0), 0);
 // plates = Plattennummern mit Bild (aus der Datei bzw. gezeichnet), mplates = Platten aus dem 3D-Netz (AMPMesh, libMeshBuild)
+// Bildadresse eindeutig je Eintrag (14.12.2026, Community #90 Chad: neue Modelle zeigten das Bild eines früheren). Bilder/3D-Netze
+// gehen als api.php?a=lib_thumb&id=N&n=P&v=V mit einem Jahr Zwischenspeicher raus; nach „Sicherung laden“ (älterer Stand) oder einem
+// neuen Datenordner unter derselben Adresse kommt dieselbe Nummer N wieder vor → der Browser zeigte das alte Bild. v trägt deshalb
+// zusätzlich eine Kennung aus Anlagezeit + Datei (gespeichert bleibt f.v eine Zahl; die Oberfläche setzt v nur in Adressen ein).
+const libV = f => { let h = 2166136261; for (const ch of `${f.created || ''}|${f.orig || ''}|${f.size || 0}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (f.v || 1) + '-' + (h >>> 0).toString(36); };
 const libOut = f => {
   const th = f.plates || [], mp = f.mesh && f.mplates ? f.mplates : null;
   const busy = f.preview === 'busy' && Date.now() - ts(f.busy_at || '') < 10 * 60000;   // App zu während des Baus → nicht ewig „wird erstellt“
   if (f.loc === 'plate') return libPlateOut(f);
   if (f.want) return { id: f.id, name: f.name, folder: f.folder || '', tags: f.tags || [], notes: f.notes || '', photo: false, book: 0, want: true, remote: f.remote || null,
-    ext: '', size: 0, orig: '', created: f.created, printed: null, preview: 'none', mesh: false, thumbs: false, plates: [], v: f.v || 1, print: false, gcode: null, err: null,
+    ext: '', size: 0, orig: '', created: f.created, printed: null, preview: 'none', mesh: false, thumbs: false, plates: [], v: libV(f), print: false, gcode: null, err: null,
     loc: 'want', printer: null, prints: 0, can3d: false, gone: false, parent: null };
   const last = libLast(f), pcols = mp ? mp.map(p => (p.cols || []).length).reduce((a, b) => Math.max(a, b), 0) : 0;
   const multi = pcols > 1 || (f.gcode && (f.gcode.types || []).length > 1) || (last && last.cols.length > 1);
@@ -5406,7 +5892,7 @@ const libOut = f => {
     ext: f.ext, size: f.size, orig: f.orig, created: f.created, printed: f.printed || null, last, multi: !!multi,
     preview: busy ? 'busy' : th.length || mp ? 'ok' : 'none', mesh: !!mp, thumbs: th.length > 0,
     plates: mp ? mp.map(p => ({ ...p, thumb: th.includes(p.n) })) : (th.length ? th : [1]).map(n => ({ n, empty: false, thumb: th.includes(n), name: '' })),
-    v: f.v || 1, print: true, gcode: f.gcode || null, err: f.err || null, loc: f.loc === 'app' ? 'app' : f.loc === 'dav' ? 'dav' : 'dir',
+    v: libV(f), print: true, gcode: f.gcode || null, err: f.err || null, loc: f.loc === 'app' ? 'app' : f.loc === 'dav' ? 'dav' : 'dir',
     printer: f.printer || null, prints: f.prints || 0, can3d: ['stl', '3mf'].includes(f.ext), gone: !!f.gone, parent: f.parent || null };
 };
 // ── Modell mit mehreren Dateien (27.11.2026, User: „lade ich eine STL hoch, kann ich weitere STL zu dem Modell nicht mehr hinzufügen“ —
@@ -5452,12 +5938,12 @@ function libPlateOut(f) {
   const parts = (f.parts || []).map(p => {
     const x = all.find(y => y.id === p.id && y.loc !== 'plate' && !y.want);
     return { id: p.id, n: p.n || 1, slot: p.slot || '', name: x ? x.name : p.name || p.orig || '?', ok: !!(x && !x.gone && x.ext === 'stl'),
-             thumb: !!(x && (x.plates || []).includes(1)), v: x ? x.v || 1 : 1, inst: p.inst || null, sup: p.sup || '' };
+             thumb: !!(x && (x.plates || []).includes(1)), v: x ? libV(x) : 1, inst: p.inst || null, sup: p.sup || '', zc: p.zc || null, ps: p.ps || null, brim: p.brim || null };
   });
   const th = (f.plates || []).includes(1);
   return { id: f.id, name: f.name, folder: f.folder || '', tags: f.tags || [], notes: f.notes || '', photo: !!f.photo, book: (f.jobs || []).length, remote: null,
     ext: '', size: 0, orig: '', created: f.created, printed: f.printed || null, preview: th ? 'ok' : 'none', mesh: false, thumbs: th,
-    plates: [{ n: 1, empty: false, thumb: th, name: '' }], v: f.v || 1, print: parts.some(p => p.ok), gcode: null, err: null, loc: 'plate', plate: true, parts, last: libLast(f),
+    plates: [{ n: 1, empty: false, thumb: th, name: '' }], v: libV(f), print: parts.some(p => p.ok), gcode: null, err: null, loc: 'plate', plate: true, parts, last: libLast(f),
     multi: (() => { const l = libLast(f); return !!(l && l.cols.length > 1); })(),
     printer: f.printer || null, prints: f.prints || 0, can3d: false, gone: false, edp: f.edp || null };
 }
@@ -5469,9 +5955,31 @@ const libPlateParts = list => {
     const inst = libPlateInst(p.inst), o = { id: x.id, n: inst ? inst.length : int(p.n, 1, 100) || 1, slot: /^\d{1,3}$/.test(String(p.slot ?? '')) ? String(p.slot) : '', name: x.name, orig: x.orig, size: x.size };
     if (inst) o.inst = inst;
     if (['auto', 'bed'].includes(p.sup)) o.sup = p.sup;   // Stützen je Teil (Editor)
+    const zc = libPlateZc(p.zc); if (zc) o.zc = zc;   // Farbe nach Höhe (Editor, 15.12.2026)
+    const ps = libPlatePs(p.ps); if (ps) o.ps = ps; const br = libPlateBrim(p.brim); if (br) o.brim = br;   // Druck je Teil, Haftung (Editor Paket 2, 15.12.2026)
     return o;
   }).filter(Boolean);
 };
+/** Druck je Teil (Editor Paket 2, 15.12.2026): { k: 'fine'|'strong' } oder { k: 'custom', inf 0–100, wl 1–20, sh 0–50, lh 0,04–0,4 } — sonst null */
+function libPlatePs(v) {
+  if (!v || typeof v !== 'object') return null;
+  if (v.k === 'fine' || v.k === 'strong') return { k: v.k };
+  if (v.k !== 'custom') return null;
+  const o = { k: 'custom' }, num = (x, a, b, i) => x == null || x === '' || !Number.isFinite(+x) ? undefined : Math.min(b, Math.max(a, i ? Math.round(+x) : Math.round(+x * 100) / 100));
+  [['inf', 0, 100, 1], ['wl', 1, 20, 1], ['sh', 0, 50, 1], ['lh', 0.04, 0.4, 0]].forEach(([k, a, b, i]) => { const x = num(v[k], a, b, i); if (x !== undefined) o[k] = x; });
+  return o;
+}
+/** Haftung je Teil (Editor Paket 2): { k: 'none' } oder { k: 'outer'|'ears', w 1–30 mm } — sonst null */
+function libPlateBrim(v) {
+  if (!v || !['none', 'outer', 'ears'].includes(v.k)) return null;
+  return v.k === 'none' ? { k: 'none' } : { k: v.k, w: Math.min(30, Math.max(1, Math.round((+v.w || 5) * 10) / 10)) };
+}
+/** Farbwechsel nach Höhe je Teil (Editor Paket 1, 15.12.2026): [{ z (mm über der Unterkante), slot }] — höchstens 8, sonst null */
+function libPlateZc(v) {
+  if (!Array.isArray(v) || !v.length) return null;
+  const out = v.slice(0, 8).filter(c => c && Number.isFinite(+c.z) && +c.z > 0 && +c.z < 10000 && /^\d{1,3}$/.test(String(c.slot ?? ''))).map(c => ({ z: Math.round(+c.z * 100) / 100, slot: String(c.slot) }));
+  return out.length ? out : null;
+}
 /** Anordnung aus dem Editor (19.11.2026): je Kopie { L: 3×3 zeilenweise, x, y (Mitte auf dem Bett, mm), s (Maßstab), skip } — sonst null */
 function libPlateInst(v) {
   if (!Array.isArray(v) || !v.length || v.length > 100) return null;
@@ -6130,6 +6638,35 @@ const A = {
     return { folders: Object.keys(n).sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })).map(path => ({ path, n: n[path] })),
              want: libItems().filter(f => f.want).length, total: libItems().length };
   },
+  /** Sammlungen von 3DSEARCH einmalig übernehmen (11.12.2026, Community #86, User: „dann mach mit datei“; Knopf nur im Agenten):
+   *  Datei von 3dsearch.net/collections_export.php (holt der Nutzer im eigenen Browser, keine Kontoverbindung). Je Sammlung ein
+   *  Ordner der Bibliothek, Modelle gemerkt wie amp_lib_want. Schon in der Bibliothek (gemerkt oder mit Datei) → bleibt, wo es ist;
+   *  in mehreren Sammlungen → nur in der ersten (in AllMyPrinters liegt ein Modell in genau einer Sammlung). Nochmals übernehmen
+   *  bringt nur neue Modelle. „/“ im Namen wäre ein Unterordner → „-“. */
+  async amp_s3d_import(inp) {
+    const d = (inp && inp.data) || {};
+    if (d.format !== '3dsearch-collections' || !Array.isArray(d.collections)) fail('bad_file');
+    const seen = new Set(), used = new Set();
+    let added = 0, had = 0, dup = 0;
+    for (const c of d.collections.slice(0, 2000)) {
+      if (!c || !Array.isArray(c.items)) continue;
+      const folder = libFolder(String(c.name || '').replace(/\//g, '-')) || '3DSEARCH';
+      for (const raw of c.items.slice(0, 5000)) {
+        const h = s3dHit(raw || {});
+        if (!h.id || !h.url) continue;
+        if (seen.has(h.id)) { dup++; continue; }
+        seen.add(h.id);
+        if (libWantOf(h.id)) { had++; continue; }
+        libItems().push({ id: nextId('lib'), name: h.name.slice(0, 120), folder, tags: libTags(h.tags.slice(0, 6)), notes: '', ext: '', size: 0, orig: '', created: now(), printed: null, prints: 0,
+                          loc: 'want', key: null, doc: null, plates: [], v: 1, want: true,
+                          remote: { id: h.id, url: h.url, source: h.source, designer: h.designer, license: h.license, img: h.img, is_free: h.is_free } });
+        used.add(folder); added++;
+      }
+    }
+    if (added) persist();
+    diag({ a: 's3d_import', err: '', d: `${d.collections.length} cols, ${seen.size} models, +${added} had ${had} dup ${dup}` });
+    return { ok: true, total: seen.size, added, cols: used.size, had, dup };
+  },
   /** Datei an ein gemerktes Modell hängen: wie Hochladen, Name/Ordner/Tags/Notizen/Quelle kommen vom gemerkten Eintrag, der dann weg ist */
   async amp_lib_attach(inp) {
     const w = libItems().find(x => x.id === +inp.id && x.want) || fail('not_found');
@@ -6312,7 +6849,47 @@ const A = {
   },
   async jobs(inp) { return jobsOut(inp); },
   async slot_assign(inp) { return slotAssign(inp); },
-  async slot_unassign(inp) { const sl = db.slots.find(s => s.id === +inp.slot_id) || fail('not_found'); sl.spool_id = null; persist(); return { ok: true }; },
+  /** Spulen-Chip (U1, 14.12.2026): automatisch angelegte Spule zurücknehmen */
+  async amp_chip_undo(inp) { return chipUndo(inp.spool); },
+  // Verbindungs-Doktor (14.12.2026, kostenlos, nur Agent): prüfen + Vorschlag übernehmen (neue IP aus der Suche, nicht aus der Oberfläche)
+  async amp_doctor(inp) {
+    if (!AG_ON) fail('cmd');
+    const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
+    if (!p.host) fail('cmd');
+    return doctor(p);
+  },
+  async amp_doctor_fix(inp) {
+    if (!AG_ON) fail('cmd');
+    const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
+    const L = live[p.id] || {}, m = L.docFix;
+    if (inp.fix !== 'move' || !m) fail('cmd');
+    L.docFix = null;
+    await ampMove(p, m.host, m.port, 'doctor');
+    const e = await syncOne(p, true).catch(() => ({}));
+    return { ok: true, online: !!e.online, host: m.host };
+  },
+  /** Fächer ausblenden (15.12.2026, #95, nur Agent): hide = Liste der Fachnummern (index), die ausgeblendet sein sollen — alle anderen dieses
+   *  Druckers werden wieder gezeigt. Mindestens ein gemeldetes Fach bleibt sichtbar. */
+  async slots_hide(inp) {
+    if (!AG_ON) fail('agent_only');
+    const p = db.printers.find(x => x.id === String(inp.printer_id || '')) || fail('not_found');
+    const e = (live[p.id] || {}).entry || null;
+    const known = new Set(((e && e.slots) || []).filter(s => !s.single).map(s => +s.index));
+    const want = new Set((Array.isArray(inp.hide) ? inp.hide : []).map(Number).filter(i => Number.isInteger(i) && i >= 0 && i <= 999));
+    if (known.size && [...known].every(i => want.has(i))) fail('slots_all');
+    for (const i of want) if (known.has(i) || db.slots.some(s => s.printer_id === p.id && s.index === i)) slotRow(p.id, i).hidden = true;
+    for (const s of db.slots) if (s.printer_id === p.id && s.hidden && !want.has(s.index)) delete s.hidden;
+    persist();
+    return { ok: true, hidden: db.slots.filter(s => s.printer_id === p.id && s.hidden).map(s => s.index).sort((a, b) => a - b) };
+  },
+  async slot_unassign(inp) {
+    const sl = db.slots.find(s => s.id === +inp.slot_id) || fail('not_found');
+    sl.spool_id = null;
+    // U1 mit Chip im Kopf (Meldung #70): „leeren“ gilt, bis ein anderer Chip steckt oder von Hand eine Spule gewählt wird
+    const ch = AG_ON && live[sl.printer_id] && live[sl.printer_id].chips ? live[sl.printer_id].chips[sl.index] : '';
+    if (ch) sl.chip_hold = ch; else delete sl.chip_hold;
+    persist(); return { ok: true };
+  },
   async slots_adopt(inp) {
     const ids = [];
     for (const it of inp.items || []) {
@@ -6433,6 +7010,7 @@ const A = {
     if (inp.cmd === 'skip') return xobjSkip(p, inp);   // Objekt überspringen (09.12.2026, nur Agent)   // Lüfter und Licht (12.11.2026), Geschwindigkeit (21.11.2026)
     if (inp.cmd === 'unload') { if (kindOf(p) !== 'moonraker') fail('cmd'); return u1Unload(p, inp); }   // Snapmaker U1: Filament je Kopf entladen (27.11.2026)
     if (inp.cmd === 'macro' || inp.cmd === 'out') { if (kindOf(p) !== 'moonraker') fail('cmd'); return inp.cmd === 'macro' ? mrMacro(p, inp) : mrOut(p, inp); }   // Klipper-Makros und Schaltausgänge (29.11.2026, #66)
+    if (inp.cmd === 'power' && (inp.id === 'plug' || (p.plug && kindOf(p) !== 'moonraker'))) return plugSet(p, inp);   // Steckdose (Pro, 14.12.2026)
     if (inp.cmd === 'power') { if (kindOf(p) !== 'moonraker') fail('cmd'); return mrPwrSet(p, inp); }   // Moonraker-Stromschalter (27.11.2026, #64)
     if (!['pause', 'resume', 'stop'].includes(inp.cmd)) fail('cmd');
     if (kindOf(p) === 'sdcp') await sdSend(p, { pause: 129, stop: 130, resume: 131 }[inp.cmd]);
@@ -6474,6 +7052,33 @@ const A = {
     const L = live[p.id]; if (L) { L.pwrArm = null; L.pwrAt = 0; }
     persist();
     return { ok: true };
+  },
+  /** Steckdose je Drucker (Pro „plug“, 14.12.2026; server.js prüft die Weiche): Einstellung ohne Passwort/Schlüssel, Stand */
+  async amp_plug_get(inp) {
+    const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
+    const c = p.plug || null, L = live[p.id] || {};
+    let ha = false; try { ha = (await native('info', {})).platform === 'ha'; } catch (e) {}
+    return { cfg: c ? { t: c.t, host: c.host || '', ch: c.ch ?? null, url: c.url || '', ent: c.ent || '', off: !!c.off, has_pw: !!c.pw, has_tok: !!c.tok } : null,
+             st: c && L.plugSt ? { on: L.plugSt.on, w: L.plugSt.w, err: L.plugSt.err } : null, cool: PWR_COOL, ha_app: ha, moonraker_pwr: !!(L.pwr && pwrDevs(L).length) };
+  },
+  /** Ausprobieren, ohne zu speichern (gespeicherte Zugangsdaten gelten, wenn das Feld leer bleibt) */
+  async amp_plug_test(inp) {
+    const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
+    const c = plugCfg(inp, p.plug);
+    try { const r = await plugGet(c); return { ok: true, on: r.on, w: r.w, gen: c.gen || null }; }
+    catch (e) { return { ok: false, error: e.message || 'plug_net' }; }
+  },
+  async amp_plug_save(inp) {
+    const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
+    if (p.kind === 'cloud') fail('cloud');
+    const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
+    if (inp.remove) { delete p.plug; L.plugSt = null; L.plugArm = null; persist(); diag({ a: 'plug_cfg', p: kindOf(p), d: 'remove' }); return { ok: true }; }
+    p.plug = plugCfg(inp, p.plug);
+    L.plugSt = null; L.plugArm = null;
+    persist();
+    const st = await plugState(p, L, true);
+    diag({ a: 'plug_cfg', p: kindOf(p), m: p.model || '', d: p.plug.t + (p.plug.off ? ' off_after' : ''), err: st.err || '' });
+    return { ok: true, st: { on: st.on, w: st.w, err: st.err } };
   },
   /** Snapmaker U1: Köpfe + Stand des Entladens (amp-views ampUnlDlg fragt alle 2 s, solange der Dialog offen ist) */
   async printer_feed(inp) {
@@ -6754,6 +7359,12 @@ const A = {
     if (p && kindOf(p) === 'sdcp') await sdSend(p, 386, { Enable: 0 }).catch(() => {});
     return { ok: true };
   },
+  /** Snapmaker U1 Display (paxx12 Remote Screen, 12.12.2026): Bild holen bzw. antippen — nur im Agenten. */
+  async amp_screen(inp) {
+    const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
+    if (!isU1(p) || !scrOn()) fail('cmd');
+    return inp.x != null ? scrTouch(p, inp) : scrGet(p);
+  },
   /** Snapmaker U1 (Originalfirmware): Kamera wach halten, solange die Ansicht das Bild zeigt (alle 10 s, siehe u1CamWake). */
   async amp_cam_wake(inp) {
     const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
@@ -7019,6 +7630,56 @@ const A = {
     return { wait: true };
   },
   async amp_file_meta(inp) { return fileMeta(inp.file); },
+  /** Kostenübersicht (14.12.2026, Pro „costs“, #costs): Monat 'YYYY-MM' (lokale Zeit) → Drucke mit Filament (Spulenpreis), Strom (gemessen
+   *  über die Steckdose oder Watt × Zeit), Verschleiß je Stunde; Summen gesamt + je Drucker; months = Monate mit Drucken (Blättern). */
+  async amp_costs(inp) {
+    const mo = /^\d{4}-\d{2}$/.test(String(inp.month || '')) ? String(inp.month) : (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); })();
+    const key = j => { const d = new Date(ts(j.end || j.start)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+    const all = db.jobs.filter(j => j.state !== 'before_connect' && j.status !== 1 && (j.end || j.start));
+    const months = [...new Set(all.map(key))].sort().reverse();
+    const r2 = v => Math.round(v * 100) / 100;
+    const rows = all.filter(j => key(j) === mo).sort((a, b) => ts(b.end || b.start) - ts(a.end || a.start)).map(j => {
+      const run = runCost(j), secs = j.start && j.end ? Math.max(0, (ts(j.end) - ts(j.start)) / 1000) : (+j.print_s || 0);
+      const fil = j.cost ?? null, tot = (fil || 0) + ((run && run.energy) || 0) + ((run && run.wear) || 0);
+      return { id: j.id, title: j.title, pid: j.printer_id, printer: printerName(j.printer_id), start: j.start, end: j.end, status: j.status, secs: Math.round(secs),
+               g: j.grams_real ?? j.grams ?? null, fil, kwh: run ? run.kwh : null, meas: !!(run && run.meas), src: j.kwh_src || null, energy: run ? run.energy : null,
+               wear: run ? run.wear : null, total: fil == null && !run ? null : r2(tot), nofil: fil == null && (j.grams_real ?? j.grams) > 0 };
+    });
+    const sum = rs => ({ n: rs.length, secs: rs.reduce((a, x) => a + x.secs, 0), g: r2(rs.reduce((a, x) => a + (x.g || 0), 0)),
+      fil: r2(rs.reduce((a, x) => a + (x.fil || 0), 0)), energy: r2(rs.reduce((a, x) => a + (x.energy || 0), 0)), wear: r2(rs.reduce((a, x) => a + (x.wear || 0), 0)),
+      kwh: Math.round(rs.reduce((a, x) => a + (x.kwh || 0), 0) * 1000) / 1000, total: r2(rs.reduce((a, x) => a + (x.total || 0), 0)), meas: rs.filter(x => x.meas).length,
+      fail: rs.filter(x => x.status !== 2).length, failc: r2(rs.filter(x => x.status !== 2).reduce((a, x) => a + (x.total || 0), 0)) });
+    const pids = [...new Set(rows.map(x => x.pid))];
+    const c = db.settings.costs || {};
+    return { month: mo, months, rows, sum: sum(rows), printers: pids.map(pid => Object.assign({ pid, name: printerName(pid), w: (db.printers.find(p => p.id === pid) || {}).power_w || null,
+             plug: !!((db.printers.find(p => p.id === pid) || {}).plug) }, sum(rows.filter(x => x.pid === pid)))),
+             cfg: { kwh: c.kwh ?? null, wear_h: c.wear_h ?? null }, cur: db.settings.currency || null };
+  },
+  /** Druckaufträge (14.12.2026, Pro „orders“): Schätzung für den Preisvorschlag. G-Code/fertige 3MF: Zeit + Gramm aus der Datei;
+   *  STL/Modell-3MF: Rauminhalt × 1,24 g/cm³ × Füllanteil (kleine Teile voller), Zeit ≈ Gramm / 14 g/h + 10 Min. Aufheizen. */
+  async amp_order_est(inp) {
+    const f = inp.file || {}, name = String(f.name || '').toLowerCase(), ext = (name.match(/\.(stl|3mf|gcode|gco|g)$/) || [])[1] || '';
+    if (!ext || !f.token) return { kind: 'none' };
+    let thumb = null;
+    if (ext !== 'stl') {
+      try {
+        const m = await fileMeta({ token: f.token, name });
+        thumb = m && m.thumb || null;
+        const g = m && Array.isArray(m.weights) ? m.weights.reduce((a, x) => a + (+x || 0), 0) : 0;
+        if (m && (m.time_s || g)) return { kind: 'file', secs: m.time_s || null, g: g || null, colors: (m.colors || []).slice(0, 16), types: (m.types || []).slice(0, 16), thumb };
+      } catch (e) { /* kein G-Code → Netz */ }
+    }
+    if (ext !== 'stl' && ext !== '3mf') return { kind: 'none', thumb };
+    if (!window.AMPMesh || !AMPMesh.stats) return { kind: 'none', thumb };
+    try {
+      const blob = await (await _fetch((window.AMP_BASE || '') + '/file?t=' + encodeURIComponent(f.token))).blob();
+      const st = await AMPMesh.stats(blob, ext, +inp.plate || 0);   // Katalog (15.12.2026): nur die angebotene Platte einer 3MF
+      if (!st || !(st.vol > 0)) return { kind: 'none', thumb };
+      const fill = st.vol < 10 ? 0.55 : st.vol < 50 ? 0.42 : st.vol < 200 ? 0.32 : 0.25;
+      const g = Math.round(st.vol * 1.24 * fill * 10) / 10;
+      return { kind: 'mesh', vol: Math.round(st.vol * 10) / 10, dims: st.dims, g, secs: Math.round((g / 14 + 1 / 6) * 3600), thumb };
+    } catch (e) { return { kind: 'none', err: String(e.message || e).slice(0, 60), thumb }; }
+  },
   async amp_print(inp) {
     // Fertige G-Code-Datei (Bibliothek, „Öffnen mit“, #gcode): Rückmeldung zum Druckstart mit Weg „file“ (ab 0.9.10)
     const p = db.printers.find(x => x.id === inp.printer) || null;
@@ -7145,7 +7806,7 @@ async function diagReport(inc, pid) {
   if (inc.printer) {
     out.printers = db.printers.filter(p => !pid || p.id === pid).map(p => {
       const e = (live[p.id] || {}).good || (live[p.id] || {}).entry || {};
-      return { kind: kindOf(p), model: p.model || '', port: p.port || null, fw: (e.stats || {}).fw || '', online: !!e.online, err: e.amp_err || '', ...(e.amp_block ? { blocked: e.amp_block, blocked_by: e.amp_block_sec ? [e.amp_block_sec.kind, ...e.amp_block_sec.all, ...(e.amp_block_sec.pub.length ? ['public'] : [])].join(' · ') : '' } : {}), slots: (e.slots || []).length, boxes: (e.boxes || []).length };
+      return { kind: kindOf(p), model: p.model || '', port: p.port || null, fw: (e.stats || {}).fw || '', online: !!e.online, err: e.amp_err || '', ...(e.amp_block ? { blocked: e.amp_block, blocked_by: e.amp_block_sec ? [e.amp_block_sec.kind, ...e.amp_block_sec.all, ...(e.amp_block_sec.pub.length ? ['public'] : [])].join(' · ') : '' } : {}), slots: (e.slots || []).length, boxes: (e.boxes || []).length , ...((live[p.id] || {}).doc && Date.now() - live[p.id].doc.at < 30 * 60e3 ? { doctor: live[p.id].doc.codes } : {}) };
     });
   }
   if (inc.log) out.log = DIAG.slice(-40);
