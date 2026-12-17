@@ -222,18 +222,30 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         Log.write("geladen \(w.url?.absoluteString ?? "")")
         edgeCheck(w)
         #if DEBUG
-        // Simulator-Lauf: -ampTap <id> tippt nach dem Laden auf ein Element und hält fest, was die App darüber zeigt (Teilen-Menü)
-        if let el = UserDefaults.standard.string(forKey: "ampTap"), !el.isEmpty {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self] in
-                self?.js("var b = document.getElementById('\(el)'); if (b) b.click();")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-                    Log.write("getippt \(el): " + (self?.presentedViewController.map { String(describing: type(of: $0)) } ?? "nichts"))
-                }
-            }
-        }
+        // Simulator-Lauf: -ampTap <id> tippt auf ein Element, sobald es da ist, und hält fest, was die App darüber zeigt (Teilen-Menü)
+        if let el = UserDefaults.standard.string(forKey: "ampTap"), !el.isEmpty { tapTest(el, 0) }
         #endif
         if UserDefaults.standard.string(forKey: "ampDiag") == "1" { if w.url?.host == Agent.host { Diag.agent(self) } else { Diag.run(self) } }
     }
+
+    #if DEBUG
+    /// wartet bis zu 60 s auf das Element (langsamer Simulator), tippt einmal darauf
+    private func tapTest(_ el: String, _ n: Int) {
+        web?.evaluateJavaScript("(function(){ var b = document.getElementById('\(el)'); if (!b) return false; b.click(); return true; })()") { [weak self] r, _ in
+            guard let self = self else { return }
+            if (r as? Bool) == true { self.tapShown(el, 0) }
+            else if n < 60 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.tapTest(el, n + 1) } }
+            else { Log.write("getippt \(el): Element fehlt") }
+        }
+    }
+    /// wartet bis zu 30 s auf das Fenster; es muss danach noch 3 s stehen (ein Absturz beim Aufbau soll auffallen)
+    private func tapShown(_ el: String, _ n: Int) {
+        if presentedViewController == nil && n < 30 { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.tapShown(el, n + 1) }; return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            Log.write("getippt \(el): " + (self?.presentedViewController.map { String(describing: type(of: $0)) } ?? "nichts"))
+        }
+    }
+    #endif
 
     func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { Log.write("Laden fehlgeschlagen: \(e)") }
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { Log.write("Laden fehlgeschlagen (vorläufig): \(e)") }

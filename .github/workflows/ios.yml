@@ -9,9 +9,17 @@ concurrency:
   group: ios
   cancel-in-progress: true
 jobs:
-  simulator:
+  # drei unabhängige Teile gleichzeitig, je ein eigener Mac (17.12.2026: nacheinander 40 bis über 70 Min.)
+  teil:
+    name: ${{ matrix.teil }}
     runs-on: xcode-27
-    timeout-minutes: 120
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [iphone, ipad, geraet]
+    env:
+      TEIL: ${{ matrix.teil }}
     steps:
       - uses: actions/checkout@v4
       # Xcode 27.1 (iOS-27.1-SDK): erst damit nutzt die App den ganzen Bildschirm des iPhone Duo (iPhone19,4, faltbar) — mit dem
@@ -24,32 +32,32 @@ jobs:
           sudo xcode-select -s "$X/Contents/Developer"
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos
-      - name: Werkzeuge
-        run: |
-          xcodebuild -version
-          brew install xcodegen
       - name: Projekt erzeugen (XcodeGen)
-        run: xcodegen generate
+        run: |
+          mkdir -p ci-out
+          brew install xcodegen
+          xcodegen generate
       - name: Bauen (Simulator, ohne Signatur)
+        if: matrix.teil != 'geraet'
         run: |
           xcodebuild -project AllMyPrinters.xcodeproj -scheme AllMyPrinters -configuration Debug -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
-            || { grep -E "error:" build.log | sort -u | head -80; tail -30 build.log; exit 1; }
+            || { { grep -E "error:" build.log | sort -u | head -40; tail -20 build.log; } | tee "ci-out/smoke-$TEIL.txt"; exit 1; }
           echo "Warnungen: $(grep -c 'warning:' build.log || true)"
-      # eigenes Limit: läuft der Schritt hinein, kommt sein Protokoll trotzdem noch in den Zweig ci (17.12.2026: Job-Limit 70 Min. erreicht, Protokoll weg)
+      # eigenes Limit: läuft der Schritt hinein, kommt sein Protokoll trotzdem noch an
       - name: Im Simulator starten
-        timeout-minutes: 95
+        if: matrix.teil != 'geraet'
+        timeout-minutes: 55
         run: |
-          mkdir -p ci-out
-          sh ci/smoke.sh 2>&1 | tee ci-out/smoke.txt
+          sh ci/smoke.sh "$TEIL" 2>&1 | tee "ci-out/smoke-$TEIL.txt"
           exit ${PIPESTATUS[0]}
       # wie für TestFlight (Release, echtes Gerät), nur ohne Signatur — findet Fehler vor dem ersten Upload
       - name: Gerät (Release, ohne Signatur)
+        if: matrix.teil == 'geraet'
         run: |
-          mkdir -p ci-out
           xcodebuild -project AllMyPrinters.xcodeproj -scheme AllMyPrinters -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath build-dev CODE_SIGNING_ALLOWED=NO build > build-dev.log 2>&1 \
-            || { grep -E "error:" build-dev.log | sort -u | head -80 | tee ci-out/release-fehler.txt; tail -30 build-dev.log; exit 1; }
+            || { { grep -E "error:" build-dev.log | sort -u | head -40; tail -20 build-dev.log; } | tee "ci-out/smoke-$TEIL.txt"; exit 1; }
           APP=$(ls -d build-dev/Build/Products/Release-iphoneos/*.app | head -1)
           { echo "Release-Gerät ok: $(du -sh "$APP" | cut -f1)"; ls "$APP" | grep -E "Assets.car|PrivacyInfo|AppIcon" ;
             /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons' "$APP/Info.plist" 2>&1 | head -8;
@@ -59,15 +67,46 @@ jobs:
             ls "$APP" | grep -c lproj;
             for l in de en fr; do echo "$l: $(plutil -convert json -o - "$APP/$l.lproj/InfoPlist.strings" 2>&1 | head -c 400)"; done;
             /usr/libexec/PlistBuddy -c 'Print :NSLocalNetworkUsageDescription' "$APP/Info.plist"; } | tee ci-out/release.txt
-      - name: Ergebnisse → Zweig ci
+      - name: Teil bestanden
+        run: echo ok > "ci-out/ok-$TEIL"
+      - name: Fehler als Meldung
+        if: failure() || cancelled()
+        run: sh ci/meldung.sh "$TEIL" "ci-out/smoke-$TEIL.txt"
+      - name: Bau-Meldungen
         if: always()
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          STATUS: ${{ job.status }}
         run: |
           mkdir -p ci-out
-          if [ -f build.log ]; then grep -E "error:|warning:" build.log | sort -u | head -300 > ci-out/build-meldungen.txt; tail -60 build.log > ci-out/build-ende.txt; fi
-          printf '%s\n' "commit ${GITHUB_SHA}" "lauf ${GITHUB_RUN_ID}" "status ${STATUS}" "zeit $(date -u +%FT%TZ)" > ci-out/LAUF.txt
-          cd ci-out && git init -q -b ci && git add -A \
-            && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "ci ${GITHUB_RUN_ID} ${GITHUB_SHA}" \
-            && git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci
+          if [ -f build.log ]; then grep -E "error:|warning:" build.log | sort -u | head -300 > "ci-out/build-meldungen-$TEIL.txt" || true; tail -60 build.log > "ci-out/build-ende-$TEIL.txt"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: teil-${{ matrix.teil }}
+          path: ci-out/
+          retention-days: 7
+  # „SMOKE OK“ nur, wenn alle drei Teile bestanden sind
+  ergebnis:
+    needs: teil
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: teil-*
+          merge-multiple: true
+          path: ci-out
+      - name: Ergebnisse → Zweig ci
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p ci-out
+          ST=success; for t in iphone ipad geraet; do [ -f "ci-out/ok-$t" ] || ST=failure; done
+          { for t in iphone ipad geraet; do echo "== $t"; cat "ci-out/smoke-$t.txt" 2>/dev/null || true; done; [ $ST = success ] && echo "SMOKE OK" || echo "SMOKE FEHLER"; } > ci-out/smoke.txt
+          # GitHub lehnt Dateien über 100 MB ab (dann fehlte das ganze Ergebnis): Großes auf Anfang + Ende kürzen
+          find ci-out -type f -size +20M | while read -r f; do { echo "gekürzt, vorher $(wc -c < "$f") B"; head -c 1000000 "$f"; echo; echo "[…]"; tail -c 1000000 "$f"; } > /tmp/kurz; mv /tmp/kurz "$f"; done
+          printf '%s\n' "commit ${GITHUB_SHA}" "lauf ${GITHUB_RUN_ID}" "status $ST" "zeit $(date -u +%FT%TZ)" > ci-out/LAUF.txt
+          cd ci-out && git init -q -b ci && git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "ci ${GITHUB_RUN_ID} ${GITHUB_SHA}"
+          ok=0; for k in 1 2 3; do git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci > /tmp/push.txt 2>&1 && { ok=1; break; }; sleep 5; done
+          [ $ok = 1 ] || { sed "s/${TOKEN}/***/g" /tmp/push.txt > /tmp/push2.txt; sh ../ci/meldung.sh "Zweig ci" /tmp/push2.txt; exit 1; }
+          [ $ST = success ]
