@@ -11,7 +11,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: xcode-27
-    timeout-minutes: 70
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       # Xcode 27.1 (iOS-27.1-SDK): erst damit nutzt die App den ganzen Bildschirm des iPhone Duo (iPhone19,4, faltbar) — mit dem
@@ -36,7 +36,9 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 \
             || { grep -E "error:" build.log | sort -u | head -80; tail -30 build.log; exit 1; }
           echo "Warnungen: $(grep -c 'warning:' build.log || true)"
+      # eigenes Limit: läuft der Schritt hinein, kommt sein Protokoll trotzdem noch in den Zweig ci (17.12.2026: Job-Limit 70 Min. erreicht, Protokoll weg)
       - name: Im Simulator starten
+        timeout-minutes: 95
         run: |
           mkdir -p ci-out
           sh ci/smoke.sh 2>&1 | tee ci-out/smoke.txt

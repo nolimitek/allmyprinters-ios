@@ -24,7 +24,7 @@ alive() {   # $1 Simulator, $2 Name
   # mehrmals fragen: direkt nach dem Kaltstart antwortet launchctl im Simulator teils nicht (Fehlalarm 29.11.2026, App lief nachweislich)
   for k in 1 2 3 4 5 6; do
     xcrun simctl spawn "$1" launchctl list > /tmp/amp-ll.txt 2>&1
-    grep -q "UIKitApplication:$BID" /tmp/amp-ll.txt && { echo "läuft: $2"; return 0; }
+    grep -q "UIKitApplication:$BID" /tmp/amp-ll.txt && { echo "läuft: $2 ($(date +%T))"; return 0; }
     sleep 5
   done
   echo "ABGESTÜRZT: $2 ($(wc -l < /tmp/amp-ll.txt) Zeilen launchctl: $(head -1 /tmp/amp-ll.txt))"; FAIL=1
@@ -47,9 +47,10 @@ shot agent 05b-agent
 teilen() {   # $1 Simulator, $2 Name
   xcrun simctl terminate "$1" "$BID" 2>/dev/null || true
   xcrun simctl launch "$1" "$BID" -ampHash agent -ampTap gtsend >/dev/null || echo "Start fehlgeschlagen: $2"
-  sleep 25; alive "$1" "$2"
-  xcrun simctl io "$1" screenshot "$OUT/$2.png" >/dev/null 2>&1 || echo "kein Bild: $2"
   L="$(xcrun simctl get_app_container "$1" "$BID" data 2>/dev/null)/Documents/amp.log"
+  for k in $(seq 1 45); do grep -q "getippt gtsend" "$L" 2>/dev/null && break; sleep 2; done   # auf das Ergebnis warten, höchstens 90 s
+  alive "$1" "$2"
+  xcrun simctl io "$1" screenshot "$OUT/$2.png" >/dev/null 2>&1 || echo "kein Bild: $2"
   grep "getippt gtsend" "$L" | tail -1 | grep -q "UIActivityViewController" && echo "Teilen-Menü offen: $2" || { echo "TEILEN-MENÜ FEHLT: $2 ($(grep "getippt" "$L" | tail -1))"; FAIL=1; }
 }
 teilen "$U" 05c-teilen
