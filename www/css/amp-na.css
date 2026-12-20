@@ -353,7 +353,7 @@ html.amp-na[data-nav="models"] .amp-msmain .lbgrid.amp-msgrid { grid-template-co
 
 /* ── Eine Regel für alle Seiten (0.35.1, User: „als gehören sie nicht dazu“): jeder Abschnitt ist eine grün getönte Karte wie die große
    Druckerkarte, die Einträge darin sind helle Kacheln. In der Karte heißt „getönt“ hell: --panel-2 und --panel zeigen deshalb auf --bg. ── */
-html.amp-na #view :is(.card, .pcard, .na-two > section, .na-fl, .na-ll, .na-dry, .na-day, .na-page > .na-more, .na-pf, #naMt, .na-stats section, .na-shelf, .amp-cw-rest, .amp-cwt, .hkpis > div, .recs > .rec, .na-ctl > div, .amp-lcol, .amp-lbrec, .na-row, .amp-mpcard, .amp-ctdsec, .ob.amp-ob, .amp-cttile, #pf > .step) {
+html.amp-na #view :is(.card, .pcard, .na-two > section, .na-fl, .na-ll, .na-dry, .na-day, .na-page > .na-more, .na-pf, #naMt, .na-stats section, .na-shelf, .amp-cw-rest, .amp-cwt, .hkpis > div, .recs > .rec, .na-ctl > div, .amp-lcol, .amp-lbrec, .na-row, .amp-mpcard, .amp-ctdsec, .ob, .amp-cttile, #pf > .step) {
   background: var(--na-card); border: 0; border-radius: 22px; box-shadow: none; --panel: var(--bg); --panel-2: var(--bg); --fm-seg: var(--na-track); --fm-tag: var(--bg); }
 /* Modellsuche, Wettbewerbe und Etiketten: dieselbe Karte statt weiß mit Rahmen */
 @media screen {
@@ -366,6 +366,8 @@ html.amp-na #view :is(.card, .pcard, .na-two > section, .na-fl, .na-ll, .na-dry,
 html.amp-na #view .card :is(.card, .pcard), html.amp-na #view #pf .step .card { background: var(--bg); border-radius: 16px; }
 html.amp-na #view :is(.na-two > section, .na-fl, .na-ll, .na-dry, .na-day, .na-page > .na-more, .na-pf, #naMt, .na-stats section, .na-shelf, .amp-cw-rest, .na-ctl > div, .amp-lbrec, #pf > .step) { padding: 20px; }
 html.amp-na #view .card:not(.amp-cwt) { padding: 20px; }
+/* Einrichtung „Vier Schritte“ ohne Drucker (erste Seite neuer Nutzer, 20.12.2026): Karte mit hellen Schritten wie überall */
+html.amp-na #view .ob:not(.amp-ob) { padding: 20px; } html.amp-na #view .ob .ob-steps > li:not(.cur) { background: var(--bg); }
 html.amp-na #view .note.warn-note { --panel: var(--bg); }
 /* Verlauf unter gekürzten Texten in Kartenfarbe, leere Seiten (Editor, KI-Teile …) als Karte (20.12.2026) */
 html.amp-na #view .amp-mpcard .amp-mpdtxt:not(.open)::after { background: linear-gradient(transparent, var(--na-card)); }
