@@ -70,7 +70,7 @@ st.arch = pref('arch') === '1';
 // Spulenliste (19.10.2026, nach Spoolman v0.26): Gruppieren, Sortieren, Kacheln/Liste und die Filter bleiben je Browser gemerkt.
 // Darstellung ohne gemerkte Wahl: ab 25 aktiven Spulen die Liste (große Lager scrollen sonst endlos durch Kacheln).
 const GROUPS = ['loc', 'brand', 'mat', 'none'], SORTS = ['slot', 'last', 'left', 'added', 'name'];
-st.group = GROUPS.includes(pref('group')) ? pref('group') : pref('group') === 'fil' ? 'none' : 'loc';
+st.group = GROUPS.includes(pref('group')) ? pref('group') : pref('group') === 'fil' ? 'none' : naOn() ? 'mat' : 'loc';
 st.sort = SORTS.includes(pref('sort')) ? pref('sort') : 'slot';
 st.mat = pref('mat') || ''; st.loc = pref('loc') || '';
 st.open = new Set();   // aufgeklappte Gruppen gleicher unbenutzter Spulen
@@ -237,7 +237,7 @@ function viewSpools() {
   const sumV = active.reduce((a, s) => a + (s.value || 0), 0);
   const low = active.filter(isLow).length;
   const totG = active.reduce((a, s) => a + (s.total || 0), 0), fillP = totG ? Math.round(sumG / totG * 100) : 0;
-  const layout = ['cards', 'list'].includes(pref('layout')) ? pref('layout') : 'list';
+  const layout = naOn() ? naLay() : ['cards', 'list'].includes(pref('layout')) ? pref('layout') : 'list';
   const nFilt = (st.mat ? 1 : 0) + (st.loc ? 1 : 0) + (st.arch ? 1 : 0);
   const opt = (v, cur, label) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
   const chip = (k, label) => `<button type="button" class="chip on" data-clr="${k}">${esc(label)} ×</button>`;
@@ -262,7 +262,7 @@ function viewSpools() {
     <span class="fsp"></span>
     <select class="in" id="fgrp" aria-label="${esc(t('grp_label'))}">${GROUPS.map(k => opt(k, st.group, t('grp_label') + ': ' + t('grp_' + k))).join('')}</select>
     <select class="in" id="fsort" aria-label="${esc(t('sort_label'))}">${SORTS.map(k => opt(k, st.sort, t('sort_label') + ': ' + t('sort_' + k))).join('')}</select>
-    <span class="seg lay" role="group"><button type="button" data-lay="cards" class="${layout === 'cards' ? 'on' : ''}" title="${esc(t('lay_cards'))}" aria-label="${esc(t('lay_cards'))}" aria-pressed="${layout === 'cards'}">${I_GRID}</button><button type="button" data-lay="list" class="${layout === 'list' ? 'on' : ''}" title="${esc(t('lay_list'))}" aria-label="${esc(t('lay_list'))}" aria-pressed="${layout === 'list'}">${I_LIST}</button></span>
+    <span class="seg lay" role="group">${naOn() ? `<button type="button" data-lay="shelf" class="${layout === 'shelf' ? 'on' : ''}" title="${esc(t('na_lay_shelf'))}" aria-label="${esc(t('na_lay_shelf'))}" aria-pressed="${layout === 'shelf'}">${naI('spools', 18)}</button>` : ''}<button type="button" data-lay="cards" class="${layout === 'cards' ? 'on' : ''}" title="${esc(t('lay_cards'))}" aria-label="${esc(t('lay_cards'))}" aria-pressed="${layout === 'cards'}">${I_GRID}</button><button type="button" data-lay="list" class="${layout === 'list' ? 'on' : ''}" title="${esc(t('lay_list'))}" aria-label="${esc(t('lay_list'))}" aria-pressed="${layout === 'list'}">${I_LIST}</button></span>
   </div>
   ${nFilt && !st.fpanel ? `<div class="fchips">${st.mat ? chip('mat', st.mat) : ''}${st.loc ? chip('loc', st.loc === '-' ? t('no_location') : st.loc) : ''}${st.arch ? chip('arch', t('show_archived')) : ''}</div>` : ''}`;
   if (!st.spools.length) {
@@ -273,11 +273,12 @@ function viewSpools() {
     const sorted = list.slice().sort((a, b) => a.archived - b.archived || SORT_FN[st.sort](a, b));
     const groups = new Map();
     sorted.forEach(s => { const [k, lab] = GROUP_OF[st.group](s); if (!groups.has(k)) groups.set(k, { lab, ss: [] }); groups.get(k).ss.push(s); });
-    const keys = [...groups.keys()].sort((a, b) => (a === '') - (b === '') || groups.get(a).lab.localeCompare(groups.get(b).lab, LANG));
+    const keys = [...groups.keys()].sort((a, b) => (a === '') - (b === '') || (layout === 'shelf' && st.group === 'mat' ? groups.get(b).ss.length - groups.get(a).ss.length : 0) || groups.get(a).lab.localeCompare(groups.get(b).lab, LANG));
     for (const k of keys) {
       const { lab, ss } = groups.get(k);
       const gl = ss.reduce((a, s) => a + s.left, 0), gt = ss.reduce((a, s) => a + (s.total || 0), 0);
       // Nach Filament: kleinere Überschrift mit Farbfeld, ohne Gruppenbalken (die Zeilen haben ihre eigenen)
+      if (layout === 'shelf') { html += naShelf(twinItems(ss), st.group === 'none' ? '' : lab, ss.length, gl); continue; }
       if (st.group === 'fil') html += `<div class="group-h gfil"><span class="lr-sw lg">${spoolIco(ss[0])}</span><b>${esc(lab)}</b><span>${t(ss.length === 1 ? 'n_spool' : 'n_spools', { n: ss.length })} · ${kg(gl)}</span></div>`;
       else if (st.group !== 'none') html += `<div class="group-h"><b>${esc(lab)}</b><span>${t(ss.length === 1 ? 'n_spool' : 'n_spools', { n: ss.length })} · ${kg(gl)}</span>${gt ? `<span class="gbar" title="${Math.round(gl / gt * 100)} %"><i style="width:${(gl / gt * 100).toFixed(1)}%"></i></span>` : ''}</div>`;
       const items = twinItems(ss);
@@ -296,7 +297,7 @@ function viewSpools() {
   $('#farch').addEventListener('change', e => { st.arch = e.target.checked; pref('arch', st.arch ? '1' : '0'); viewSpools(); });
   $('#fgrp').addEventListener('change', e => setPref('group', e.target.value));
   $('#fsort').addEventListener('change', e => setPref('sort', e.target.value));
-  view.querySelectorAll('[data-lay]').forEach(b => b.addEventListener('click', () => { pref('layout', b.dataset.lay); viewSpools(); }));
+  view.querySelectorAll('[data-lay]').forEach(b => b.addEventListener('click', () => { pref(naOn() ? 'na_layout' : 'layout', b.dataset.lay); viewSpools(); }));
   $('#fbtn').addEventListener('click', () => { st.fpanel = !st.fpanel; viewSpools(); });
   view.querySelectorAll('[data-clr]').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.clr === 'arch') { st.arch = false; pref('arch', '0'); viewSpools(); } else setPref(b.dataset.clr, '');
@@ -530,7 +531,7 @@ async function editSpool(s, preset, opts = {}) {
       <div class="fgrid" id="manual">
         <label class="fld"><span>${t('f_brand')}</span><input class="in" name="brand" maxlength="100" value="${esc(val('brand'))}"></label>
         <label class="fld"><span>${t('f_material')}</span><input class="in" name="material" list="matlist" maxlength="20" value="${esc(s ? s.material : (c.material || opts.material || 'PLA'))}"></label>
-        <label class="fld"><span>${t('f_color_name')}</span><input class="in" name="color_name" maxlength="50" value="${esc(val('color_name'))}"></label>
+        <label class="fld"><span>${t('f_color_name')}</span><input class="in" name="color_name" maxlength="120" value="${esc(val('color_name'))}"></label>
         <label class="fld"><span>${t('f_color')}</span><input class="in" name="color" type="color" value="${esc(s ? s.color : (c.color || opts.color || '#f26a12'))}" style="padding:4px"></label>${window.ampColor2 ? ampColor2(s) : ''}
       </div>
       <datalist id="matlist">${mats.slice(0, 60).map(m => `<option value="${esc(m)}">`).join('')}</datalist>
@@ -944,6 +945,7 @@ async function viewStats() {
   draw();
   statsRedraw = draw;
   tipLayer(view);
+  if (naOn()) naStats(d);
 }
 let statsRedraw = null, statsRT;
 window.addEventListener('resize', () => { clearTimeout(statsRT); statsRT = setTimeout(() => { if (statsRedraw && document.getElementById('mchart')) statsRedraw(); }, 150); });
@@ -1129,7 +1131,7 @@ async function loadPrinters(force) {
 
 async function viewPrinters(sub) {
   pv.sub = sub;
-  if (sub === 'jobs') return viewJobs();
+  if (sub === 'jobs') return naOn() ? naJobsPage() : viewJobs();
   const g = navGen;
   if (!pv.data) view.innerHTML = `<div class="loading">${t('loading')}</div>`;
   await loadPrinters(false);   // nach einem Ansichtswechsel: STALE → hier Schluss
@@ -1226,7 +1228,7 @@ const minsAgo = s => s ? (Date.now() - new Date(s.replace(' ', 'T') + 'Z').getTi
 // Reihenfolge: druckt → gerade fertig (bleibt eine Stunde offen) → bereit → offline → gesperrt
 const pRank = p => p.locked ? 3 : p.online && (p.job || p.busy) ? 0 : doneNow(p) ? 0.5 : p.online ? 1 : 2;
 // Braucht eine Entscheidung (offener Posten, abgebrochener Druck) → nie als schmale Zeile
-const pUrgent = p => !p.locked && ((p.orphans || []).length > 0 || (!!p.print_error && !p.busy) || p.amp_devmode === false || !!p.amp_nosd);
+const pUrgent = p => !p.locked && ((p.orphans || []).length > 0 || (!!p.print_error && !p.busy) || p.amp_devmode === false || !!p.amp_nosd || !!p.perr);
 const pVia = (prov, p) => p.agent && p.agent.backend === 'cloud' ? p.agent.cloud : prov === 'moonraker' && p.agent && ['octoprint', 'prusalink', 'bambu', 'elegoo', 'creality', 'flashforge', 'anycubic'].includes(p.agent.backend) ? p.agent.backend : prov;
 const pMaint = (prov, p) => ((pv.data && pv.data.maint) || []).filter(x => x.provider === prov && x.pid === String(p.id));
 const doneNow = p => !p.job && p.last && p.last.status === 2 && minsAgo(p.last.end) <= 60;
@@ -1291,6 +1293,7 @@ document.addEventListener('click', e => {
 
 function drawPrinters() {
   const d = pv.data;
+  if (naOn() && naOneGo()) return naPrinter();
   const y = window.scrollY;
   if (!d.connections.length) {
     // Noch nichts verbunden: die Checkliste ersetzt den leeren Kasten (gleicher Knopf), ausgeblendet bleibt der alte Hinweis
@@ -1333,6 +1336,7 @@ function drawPrinters() {
   const fold = all.length >= 2;
   let colDirty = false;
   for (const [gi, { prov, p }] of all.entries()) {
+    if (naOn()) { if (!gi) html += naCards(all); continue; }
     if (window.ampGrpHead) html += ampGrpHead(all, gi);
     // Pfeil an jeder Karte außer gesperrten; bereit/offline ist von sich aus zu (fm_pexp = aufgeklappt), der Rest offen (fm_pcol = zugeklappt)
     const k = prov + ':' + p.id, foldable = fold && pRank(p) < 3, ck = pColKey(prov, p);
@@ -1343,6 +1347,7 @@ function drawPrinters() {
   view.innerHTML = html;
   ampPrTidy();
   camReattach();
+  naAfterCards();
   window.scrollTo(0, y);
   ticked.forEach(p => { const i = view.querySelector(`form[data-consent="${p}"] input`); if (i) i.checked = true; });
   if (menu && menu.k) { const m = view.querySelector(`details.smenu[data-k="${menu.k}"]`); if (m) m.open = true; }
@@ -1487,6 +1492,7 @@ function printerCard(prov, p, foldable) {
   else if (ag && ag.klippy === 'octoprint_allow') h += `<div class="note warn-note">${t('ag_octo_allow')}</div>`;
   else if (ag && ag.klippy && ag.klippy !== 'ready') h += `<div class="note warn-note">${t({ octoprint: 'ag_octo', prusalink: 'ag_prusa' }[ag.backend] || 'ag_klippy', { s: esc(ag.klippy), m: ag.klippy_msg ? ': ' + esc(ag.klippy_msg) : '' })}</div>`;
   if (p.print_error && !p.busy) h += `<div class="note warn-note">${t('pr_print_error', { m: esc(p.print_error) })}</div>`;
+  if (p.perr && window.ampPerrHtml) h += ampPerrHtml(prov, p);
   // Wartung fällig / bald fällig (Wartungsplan, 07.10.2026)
   const mdue = pMaint(prov, p);
   if (mdue.length) {
@@ -1858,7 +1864,7 @@ const adoptable = sl => sl.slot_id && !sl.spool_id && !sl.locked && !sl.unknown 
 // Passende freie Spule schon im Lager (gleiches Material, ähnliche Farbe — Schwelle wie assignDialog): solche Fächer zählen
 // nicht für den Knopf und sind im Dialog nicht angehakt, sonst entstünden Doppel („lieber zuordnen“)
 const spoolTwin = sl => (st.spools || []).find(s => !s.archived && !s.slots.length && s.material.toUpperCase() === sl.material.toUpperCase() && colorDist(s.color, sl.color) < 120);
-const adoptCount = pid => adoptables(pid).filter(r => !spoolTwin(r.sl)).length;
+const adoptCount = pid => naNoSp() ? 0 : adoptables(pid).filter(r => !spoolTwin(r.sl)).length;
 function adoptables(pid) {
   const out = [];
   for (const c of (pv.data && pv.data.connections) || []) for (const p of c.printers) {
@@ -2996,7 +3002,7 @@ const PX_SEL = {
   brim_type: ['auto_brim', 'outer_only', 'inner_only', 'outer_and_inner', 'brim_ears', 'no_brim'],
 };
 const PX_GROUPS = [
-  ['plate', ['scale', 'orient', 'rot', 'print_sequence', 'enable_prime_tower', 'pause']],
+  ['plate', ['scale', 'orient', 'rot', 'print_sequence', 'enable_prime_tower', 'flush_multiplier', 'pause']],
   ['quality', ['layer_height', 'wall_loops', 'top_shell_layers', 'bottom_shell_layers', 'sparse_infill_density', 'sparse_infill_pattern', 'seam_position', 'ironing_type', 'fuzzy_skin']],
   ['support', ['support_type', 'support_threshold_angle', 'support_on_build_plate_only', 'support_top_z_distance', 'support_bottom_z_distance', 'support_object_xy_distance', 'support_interface_top_layers']],
   ['adhesion', ['brim_type', 'brim_width', 'skirt_loops']],
@@ -3010,7 +3016,7 @@ const pxNzSet = (key, v) => { try { const o = JSON.parse(localStorage.getItem('p
 // Zahlenfelder: [min, max, Schritt, Einheit] — dieselben Grenzen prüft der Server (PS_X_PROC)
 const PX_NUM = { scale: [1, 1000, 1, '%'], wall_loops: [1, 20, 1], top_shell_layers: [0, 50, 1], bottom_shell_layers: [0, 50, 1], sparse_infill_density: [0, 100, 1, '%'],
   support_threshold_angle: [0, 90, 1, '°'], support_top_z_distance: [0, 1, 0.01, 'mm'], support_bottom_z_distance: [0, 1, 0.01, 'mm'], support_object_xy_distance: [0, 5, 0.05, 'mm'],
-  support_interface_top_layers: [0, 10, 1], brim_width: [0, 30, 0.5, 'mm'], skirt_loops: [0, 10, 1],
+  support_interface_top_layers: [0, 10, 1], brim_width: [0, 30, 0.5, 'mm'], skirt_loops: [0, 10, 1], flush_multiplier: [0.5, 3, 0.1, '×'],
   nozzle_temperature: [150, 350, 1, '°C'], nozzle_temperature_initial_layer: [150, 350, 1, '°C'], bed_temperature: [0, 130, 1, '°C'] };
 // Schichthöhen zur Auswahl; angeboten wird nur, was das Profil des Druckers (bzw. der gewählten Düse) erlaubt — 15.11.2026 für 0,2–0,8-mm-Düsen erweitert
 const PX_LH = [0.04, 0.06, 0.08, 0.1, 0.12, 0.14, 0.16, 0.2, 0.24, 0.28, 0.32, 0.36, 0.4, 0.48, 0.56];
@@ -3110,8 +3116,8 @@ async function viewPrint() {
     el.innerHTML = (spin ? '<span class="spin"></span>' : '') + tx;
   };
   const errText = r => { const h = errText0(r); return ['send', 'slice', 'agent_failed'].includes(r.error) && typeof ampRepLink === 'function' ? h + ampRepLink(h, (printer() || {}).id) : h; };
-  const errText0 = r => r.error === 'slice' ? tf('psd_err_slice', esc(r.detail || '')) : r.error === 'send' ? tf('psd_err_send', esc(r.detail || ''))
-    : r.error === 'agent_failed' ? tf('psd_err_agent_failed', esc(r.detail || '')) : S['psd_err_' + r.error] ? esc(S['psd_err_' + r.error]) : tf('psd_err_generic', esc(r.error || '?'));
+  const errText0 = r => (typeof ampSliceMany === 'function' && ampSliceMany(r)) || (r.error === 'slice' ? tf('psd_err_slice', esc(r.detail || '')) : r.error === 'send' ? tf('psd_err_send', esc(r.detail || ''))
+    : r.error === 'agent_failed' ? tf('psd_err_agent_failed', esc(r.detail || '')) : S['psd_err_' + r.error] ? esc(S['psd_err_' + r.error]) : tf('psd_err_generic', esc(r.error || '?')));
   const pdur = m => m >= 60 ? tf('psd_h_min', Math.floor(m / 60), m % 60) : tf('psd_min', m);
 
   function renderFiles(files) {
@@ -3698,7 +3704,7 @@ async function viewPrint() {
           x.lib = pt.id; if (pt.n) x.copies = Math.max(1, Math.min(100, +pt.n || 1)); if (pt.slot != null) x.slot = String(pt.slot); });
         setStlName(); renderStls();
       }
-      $('#phand').innerHTML = h.ed ? ampEdHandTxt(h) : t('lib_handoff', { name: `<a href="#library/${h.id}">${esc(h.name)}</a>` }); $('#phand').hidden = false;
+      $('#phand').innerHTML = h.ed ? ampEdHandTxt(h) : t('lib_handoff', { name: `<a href="${h.part ? '#parts/' + h.part : '#library/' + h.id}">${esc(h.name)}</a>` }); $('#phand').hidden = false;
     } else ps.lib = ps.wantPlate = null;
   }
   // Mehrere G-Codes nacheinander: hochladen → Server prüft (ps_gcode_prepare) → als Datei mit Karte in die Druck-Warteschlange
@@ -3767,6 +3773,7 @@ async function viewPrint() {
     status($('#pstatus'), esc(S.psd_queued), true);
     const r = await postForm(fd).catch(e => ({ error: 'generic', detail: e.message }));
     if (!r.ok) { btn.disabled = false; status($('#pstatus'), errText(r), false, true); return; }
+    if (typeof ampSliceLeft === 'function') ampSliceLeft(r);
     ps.job = r.job; ps.gc = !!r.gcode;
     // „Vielleicht bemalt“ hat der Server jetzt geklärt: nicht mehrfarbig → kein Zuordnungsschritt, das sagen wir auch
     if (ps.mf && !ps.mf.sure && r.info3mf && !r.info3mf.multi && $('#pmulti')) { $('#pmulti').textContent = S.psd_multi_none; $('#pmulti').hidden = false; }
@@ -4678,6 +4685,7 @@ const mtEvery = x => [x.every.hours && t('mt_every_h', { n: nf.format(x.every.ho
 const mtUsed = x => [x.every.hours && nf1.format(x.used.hours) + ' h', x.every.grams && kg(x.used.grams), x.every.prints && t('st_prints_n', { n: nf.format(x.used.prints) }),
   x.every.days && t('days', { n: nf.format(x.used.days) })].filter(Boolean).join(' · ');
 async function viewMaint() {
+  if (naOn() && naOne()) return naMaint((naAllP().find(x => String(x.p.id) === naOne()) || { p: {} }).p);
   view.innerHTML = prHead('maint') + `<div class="loading">${t('loading')}</div>`;
   const d = await get('maint').catch(fail); if (!d) return;
   mt.data = d; drawMaint();
@@ -5232,9 +5240,16 @@ function route() {
   const o = h.match(/^pc_(anycubic|bambu|creality)=(.+)$/);
   if (o) return { v: 'printers', sub: 'connect', fill: [o[1], o[2]] };
   if (h === 'cams') return { v: 'printers', sub: 'cams' };
+  const npm = /^printer\/([^/]+)(?:\/(control|slots|files|maint|setup))?$/.exec(h);
+  if (npm) { let one = npm[1]; try { one = decodeURIComponent(one); } catch (e) {} return naOn() ? { v: 'printers', one, ptab: npm[2] || '' } : { v: 'printers' }; }
+  if (h === 'low') return { v: naOn() ? 'low' : 'spools', tab: 'spools' };
+  const nsm = /^settings\/([a-z]+)$/.exec(h);
+  if (nsm && (naOn() ? naSetTo(nsm[1]) : naSetPage(nsm[1]))) return { v: 'settings', group: naOn() ? naSetTo(nsm[1]) : nsm[1], anchor: naOn() ? '' : 'sg-' + naOldGroup(nsm[1]) };
   if (h === 'pqueue') return { v: 'printers', sub: 'pqueue' };
   if (h === 'requests') return { v: 'requests', tab: 'requests' };
   if (/^requests\/(\d+|page|cat|price)$/.test(h)) return { v: 'requests', tab: 'requests', id: h.slice(9) };
+  if (h === 'parts') return { v: 'parts', tab: 'library' };
+  if (/^parts\/\d+$/.test(h)) return { v: 'parts', tab: 'library', id: +h.slice(6) };
   if (h === 'costs') return { v: 'costs', tab: 'costs' };
   if (h === 'studio') return { v: 'studio', tab: 'studio' };
   if (h === 'locations') return { v: 'locations', tab: 'spools' };
@@ -5319,10 +5334,13 @@ async function render() {
     else if (r.v === 'printers' && r.sub === 'cams') await viewCams();
     else if (r.v === 'printers' && r.sub === 'pqueue') await viewPQueue();
     else if (r.v === 'requests') await ampViewOrders(r.id);
+    else if (r.v === 'parts') await viewParts(r.id);
     else if (r.v === 'costs') await viewCosts();
     else if (r.v === 'studio') await viewStudio();
     else if (r.v === 'printers' && r.sub === 'library') await viewLib(r.file);
     else if (r.v === 'printers' && r.sub === 'orders') await viewOrders(r.order);
+    else if (naNoSp() && NA_SPR.includes(r.v)) naSpGone();
+    else if (r.v === 'low') await viewLow();
     else if (r.v === 'print') await viewPrint();
     else if (r.v === 'edit') await viewEdit();
     else if (r.v === 'gcode') await viewGcode();
@@ -5781,7 +5799,7 @@ const ampSliceNote = () => {
   if (own) setTimeout(ampSlcCheck, 0);   // Hinweis „Container aktualisieren“ kommt nach, sobald die Ansicht steht
   setTimeout(ampLibHook, 0);              // „In Bibliothek speichern“ für die gewählte Datei
   setTimeout(ampEdNoteHook, 0);            // „Platte bearbeiten“ (Editor, 19.11.2026)
-  return `${esc(own ? t('amp_slice_note_own', { h }) : t('amp_slice_note'))} <a href="#gcode">${esc(t('amp_gcode_link'))}</a> · <button type="button" class="lnk amp-edopen" id="ampedopen">${esc(t('amp_ed_open'))}</button>${own ? '<span id="ampslcupd"></span>' : ''}`;
+  return `${esc(own ? t('amp_slice_note_own', { h }) : t('amp_slice_note'))} <span class="na-nl"><a href="#gcode">${esc(t('amp_gcode_link'))}</a> · <button type="button" class="lnk amp-edopen" id="ampedopen">${esc(t('amp_ed_open'))}</button></span>${own ? '<span id="ampslcupd"></span>' : ''}`;
 };
 const ampSliceIntro = () => ampSlicerOwn() ? esc(t('amp_slice_intro_own')) : S.psd_intro;
 // Eigener Container zu alt für eine Funktion dieser App-Version (10.11.2026): Hinweis mit Update-Befehl, blockiert nichts
@@ -5997,6 +6015,7 @@ function ampSgWire() {
 }
 
 async function viewSettings(group) {
+  const gen_ = navGen;
   let info = {}, appInfo = null;
   try { info = await AMP.native('info', {}); } catch (e) {}
   // Mit Agent beantwortet der Agent native('info') → bisher stand dort nur seine Version (Denny, Thema 36). In der gekoppelten
@@ -6020,6 +6039,7 @@ async function viewSettings(group) {
       <label class="chk row"><input type="checkbox" id="shtubes"> ${esc(t('amp_home_tubes'))}</label><p class="hint">${esc(t('amp_home_tubes_p'))}</p>
       <label class="chk row"><input type="checkbox" id="shcompact"> ${esc(t('amp_home_compact'))}</label><p class="hint">${esc(t('amp_home_compact_p'))}</p>
       <p class="hint"><a href="#cams">${esc(t('amp_home_cams'))}</a></p></section>
+    ${naSetHtml('look')}
     <section class="card amp-card amp-about"><h2>${esc(t('amp_about_h'))}</h2>${verLines}
       <p class="hint">${esc(t('amp_credits'))}</p><p class="hint"><a href="https://allmyprinters.com/${LANG === 'de' ? 'de' : 'en'}/app-privacy/" target="_blank" rel="noopener">${esc(t('amp_privacy'))}</a> · <a href="https://allmyprinters.com/${LANG}/licenses/" target="_blank" rel="noopener">${esc(t('amp_lic'))}</a> · allmyprinters.com</p></section>`],
     ['print', `
@@ -6035,7 +6055,7 @@ async function viewSettings(group) {
     ${AMP.agent && AMP.remote ? '<section class="card amp-card amp-oct" id="soct"></section>' : ''}
     ${AMP.agent && AMP.remote ? '<section class="card amp-card amp-oct amp-mcp" id="smcp"></section>' : ''}
     <section class="card amp-card amp-costs"><h2>${esc(t('cost_h'))}</h2><p class="hint">${esc(t('cost_lead'))}</p><div id="scosts"></div></section>`],
-    ['spools', `
+    ['spools', `${naSetHtml('spools')}
     <section class="card amp-card amp-lowset"><h2>${esc(t('amp_low_h'))}</h2><p class="hint">${esc(t('amp_low_p'))}</p><div id="slow"></div></section>
     <section class="card amp-card amp-adj"><h2>${esc(t('amp_adj_h'))}</h2><p class="hint">${esc(t('amp_adj_p'))}</p><div id="sadj"></div></section>
     <section class="card amp-card amp-spush"><h2>${esc(t('amp_spush_h'))}</h2><p class="hint">${esc(t('amp_spush_p'))}</p>
@@ -6061,7 +6081,7 @@ async function viewSettings(group) {
       <div class="amp-acts"><button type="button" class="btn" id="sexp">${esc(t('amp_export'))}</button><button type="button" class="btn" id="simp">${esc(t('amp_import'))}</button></div></section>
     <a class="card amp-card amp-models" href="#import">${I_IMP}<span><b>${esc(t('amp_imp_h'))}</b><br><span class="hint">${esc(t('amp_imp_more'))}</span></span></a>`],
   ];
-  const sgOpen = ampSgWant(group);
+  const sgOpen = ampSgWant(naOn() ? group : naOldGroup(group));
   view.innerHTML = `<h1>${esc(t('amp_set_h'))}</h1><div class="amp-sgs">` + SG.filter(([, h]) => h.trim()).map(([g, h]) => `<details class="amp-sg" id="sg-${g}" data-g="${g}"${g === sgOpen ? ' open' : ''}>
       <summary><span class="amp-sg-ic" aria-hidden="true">${AMP_SG_IC[g]}</span><span class="amp-sg-t"><b>${esc(t('amp_sg_' + g))}</b><small>${esc(t('amp_sg_' + g + (g === 'agent' && AMP.agent ? '_sa' : '_s')))}</small></span><i class="amp-sg-chev" aria-hidden="true"></i></summary>
       <div class="amp-sg-b">${h}</div></details>`).join('') + `</div>`;
@@ -6153,6 +6173,8 @@ async function viewSettings(group) {
       st.spools = []; pv.data = null;
     } catch (e) { toast(e.message === 'bad_file' ? t('amp_file_bad') : t('err_generic')); }
   };
+  naSetWire();
+  if (naOn() && gen_ === navGen) naSettings(group);   // neue Ansicht: eine Seite je Thema
 }
 
 // ── App: mit dem AllMyPrinters-Agenten verbinden (11.11.2026) ──────────────────────────────────────────
@@ -6320,7 +6342,9 @@ async function ampWatchDraw() {
   }
   let w;
   await ampFeat('plate');   // Plan (Code, „Pro holen“) für die Hinweise
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   try { w = await AMP.remote('watch_get'); } catch (e) { box.innerHTML = head + `<div class="note warn-note">${esc(t('amp_w_old'))}</div>`; return; }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   if (!$('#swatch')) return;
   const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? t('amp_w_now') : m < 120 ? t('amp_w_min', { n: m }) : t('amp_w_hours', { n: Math.round(m / 60) }); };
   const plateTxt = l => !l ? '' : l.state === 'empty' ? t('amp_w_res_empty') : l.state === 'check' ? t('amp_w_res_check') : t('amp_w_res_unknown');
@@ -6388,8 +6412,11 @@ async function ampNotifDraw() {
   const app = !!window.AMPNative, agentApp = app && AMP.agent && !!AMP.remote;
   let news = null, push = null;
   if (app) { try { news = await AMP.native('news', { op: 'state', lang: LANG }); } catch (e) { news = { err: e }; } }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   if (agentApp) { try { push = await AMP.remote('push_get'); } catch (e) { push = { err: e }; } }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   const pushOff = agentApp && !(await ampFeat('push'));   // gehört zu Pro (06.12.2026)
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   if (!$('#snotif')) return;
   const L2 = ['de', 'en', 'fr', 'es', 'it', 'nl'].includes(LANG) ? LANG : 'en';
   let h = `<h2>${esc(t('amp_nt_h'))}</h2>`;
@@ -6532,6 +6559,7 @@ const PLAN_F = ['pair', 'remote', 'push', 'camera', 'ha', 'library', 'print', 'm
 async function ampPlanDraw() {
   const box = $('#splan'); if (!box) return;
   let s; try { s = await AMP.remote('plan_status'); } catch (e) { box.hidden = true; return; }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   const day = iso => new Date(iso).toLocaleDateString(LANG, { dateStyle: 'medium' });
   const head = s.src === 'offline' ? t('amp_plan_offline') : s.plan === 'beta' ? t('amp_plan_beta')
     : s.plan === 'pro' ? (s.until ? t('amp_plan_pro_until', { d: day(s.until) }) : t('amp_plan_pro')) : t('amp_plan_free');
@@ -6568,6 +6596,7 @@ async function ampPwDraw() {
   const box = $('#spw'); if (!box) return;
   let s;
   try { s = await AMP.remote('auth_status'); } catch (e) { box.hidden = true; return; }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   if (s.ingress) { box.hidden = true; return; }
   const forgot = s.win ? t('amp_pw_forgot_win', { f: s.file }) : s.mac ? t('amp_pw_forgot_mac', { f: s.file }) : t('amp_pw_forgot_docker');   // Mac-Agent 09.12.2026
   box.innerHTML = `<h2>${esc(t('amp_pw_h'))}</h2><p class="hint">${esc(t('amp_pw_p'))}</p>` + (s.env
@@ -6596,7 +6625,9 @@ async function ampHaDraw() {
   const box = $('#sha'); if (!box) return;
   let s;
   try { s = await AMP.remote('ha_status'); } catch (e) { box.hidden = true; return; }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   if (!(await ampFeat('ha'))) { box.innerHTML = `<h2>${esc(t('amp_ha_h'))}</h2><p class="hint">${esc(t('amp_ha_p'))}</p>${ampProNote('ha')}`; return; }   // gehört zu Pro
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   const local = !window.AMP_BASE && !AMP.viaRemote && /^https?:$/.test(location.protocol) && location.pathname.startsWith('/www');   // nicht unter HA-Ingress
   const addr = local ? `http://${location.hostname}:${s.port}` : '';
   box.innerHTML = `<h2>${esc(t('amp_ha_h'))}</h2><p class="hint">${esc(t('amp_ha_p'))}</p>
@@ -6626,8 +6657,10 @@ async function ampOctDraw() {
   const box = $('#soct'); if (!box) return;
   let s;
   try { s = await AMP.remote('octo_status'); } catch (e) { box.hidden = true; return; }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   const head = `<h2>${esc(t('amp_oct_h'))}</h2><p class="hint">${esc(t('amp_oct_p'))}</p>`;
   if (!(await ampFeat('slicer'))) { box.innerHTML = head + ampProNote('slicer'); return; }   // gehört zu Pro
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   const local = !window.AMP_BASE && !AMP.viaRemote && /^https?:$/.test(location.protocol) && location.pathname.startsWith('/www');   // nicht unter HA-Ingress
   const row = (v, extra = '') => `<span class="amp-pf-row"><input class="in amp-ha-key" readonly value="${esc(v)}" spellcheck="false"><button type="button" class="btn sm" data-cp>${esc(t('amp_ha_copy'))}</button>${extra}</span>`;
   const ex = `http://${(s.ips || [])[0] || '192.168.1.20'}:${s.port}`;
@@ -6661,9 +6694,11 @@ let ampMcpCode = null;   // { code, exp } zuletzt erzeugter Verbindungscode
 async function ampMcpDraw() {
   const box = $('#smcp'); if (!box) return;
   let s;
-  try { s = await AMP.remote('mcp_status'); } catch (e) { box.hidden = true; return; }
+  try { s = await AMP.remote('mcp_status', { lang: LANG }); } catch (e) { box.hidden = true; return; }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   const head = `<h2>${esc(t('amp_mcp_h'))}</h2><p class="hint">${esc(t('amp_mcp_p'))}</p>`;
   if (!s.on || !(await ampFeat('mcp'))) { box.innerHTML = head + ampProNote('mcp'); return; }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   const local = !window.AMP_BASE && !AMP.viaRemote && /^https?:$/.test(location.protocol) && location.pathname.startsWith('/www');   // nicht unter HA-Ingress
   const base = local ? location.protocol + '//' + location.host : `http://${(s.ips || [])[0] || '192.168.1.20'}:${s.port}`;
   const url = base + '/mcp';
@@ -6675,6 +6710,7 @@ async function ampMcpDraw() {
   box.innerHTML = head
     + `<label class="chk row"><input type="checkbox" id="smcpprint"${s.scope === 'print' ? ' checked' : ''}> <span>${esc(t('amp_mcp_print'))}</span></label><p class="hint">${esc(t('amp_mcp_print_p'))}</p>`
     + `<label class="chk row"><input type="checkbox" id="smcpcam"${s.cam ? ' checked' : ''}> <span>${esc(t('amp_mcp_cam'))}</span></label>`
+    + ((s.says || []).length ? `<h3>${esc(t('amp_mcp_says'))}</h3><p class="hint">${esc(t('amp_mcp_says_p'))}</p><ul class="amp-mcp-says">${s.says.map((x, i) => `<li><span><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span><button type="button" class="btn sm" data-say="${i}" aria-label="${esc(t('amp_ha_copy') + ': ' + x.t)}">${esc(t('amp_ha_copy'))}</button></li>`).join('')}</ul><p><a href="#parts">${esc(t('amp_pt_h'))} ›</a></p>` : '')
     + `<h3>${esc(t('amp_mcp_remote_h'))}</h3><p class="hint">${esc(t('amp_mcp_remote_p'))}</p>`
     + `<label class="fld"><span>${esc(t('amp_mcp_url'))}</span>${row('https://allmyprinters.com/mcp')}</label>`
     + (code ? `<p class="note amp-mcp-code"><b>${esc(code.code)}</b> · ${esc(t('amp_mcp_code_exp', { t: when(code.exp) }))}</p>` : '')
@@ -6695,6 +6731,7 @@ async function ampMcpDraw() {
     try { await navigator.clipboard.writeText(i.value); } catch (e) { i.focus(); i.select(); try { document.execCommand('copy'); } catch (e2) {} }
     toast(t('amp_oct_copied'));
   }; });
+  box.querySelectorAll('[data-say]').forEach(b => { b.onclick = async ev => { ev.preventDefault(); const x = s.says[+b.dataset.say].s; try { await navigator.clipboard.writeText(x); } catch (e) { const a = document.createElement('textarea'); a.value = x; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (e2) {} a.remove(); } toast(t('amp_oct_copied')); }; });
   const set = async b => { try { await AMP.remote('mcp_set', b); } catch (e) { fail(e); } ampMcpDraw(); };
   $('#smcpprint').onchange = ev => set({ scope: ev.target.checked ? 'print' : 'safe' });
   $('#smcpcam').onchange = ev => set({ cam: ev.target.checked });
@@ -6713,6 +6750,161 @@ async function ampMcpDraw() {
   }; });
 }
 
+// ── KI-Teile (19.12.2026, Mockup 2, Pro „mcp“, nur Agent): mit Claude/ChatGPT konstruierte Teile mit Schiebereglern nachstellen, ohne KI ──
+// Daten und Rechnen im Agenten (agent/src/parts.js über /remote parts_*). Seite #parts (Übersicht) und #parts/<nr>. Die 3D-Ansicht nutzt
+// three.js wie der Editor (edThree). Gerechnet wird verzögert und immer nur eine Fassung auf einmal (zählt zum Tageslimit des Dienstes).
+const ptc = { cur: null, n: null };
+const PT_ERR = { cad_limit: 'amp_pt_e_limit', cad_busy: 'amp_pt_e_busy', cad_net: 'amp_pt_e_net', cad_fail: 'amp_pt_e_fail', same: 'amp_pt_e_same', not_found: 'amp_pt_e_gone' };
+const ptErr = e => { const m = String((e && (e.code || e.message)) || ''); return PT_ERR[m] ? t(PT_ERR[m]) : t('err_generic'); };
+const ptWhen = ms => new Date(ms).toLocaleString(LANG, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...HC });
+const ptDim = a => (a ? a.map(x => nf2.format(x)).join(' × ') + ' mm' : '');
+const ptUnit = p => (p.unit ? (p.unit === '°' ? '' : ' ') + p.unit : '');
+function ptDrop() { const g = ptc.cur && ptc.cur.g; if (!g) return; ptc.cur.g = null; try { g.ro.disconnect(); g.ctl.dispose(); if (g.mesh) g.mesh.geometry.dispose(); g.r.dispose(); g.r.forceContextLoss(); } catch (e) {} }
+window.addEventListener('hashchange', () => { if (!/^#parts\//.test(location.hash)) { ptDrop(); ptc.cur = null; } });
+
+async function viewParts(id) {
+  const g = navGen; ptDrop(); ptc.cur = null;
+  if (!(AMP.agent && AMP.remote)) { location.hash = 'library'; return; }
+  if (!(await ampFeat('mcp'))) { if (g === navGen) ampProPage('mcp'); return; }
+  if (id) return ptOpen(id, 0, g);
+  view.innerHTML = `<h1>${esc(t('amp_pt_h'))}</h1><div class="loading">${esc(t('loading'))}</div>`;
+  let d; try { d = await AMP.remote('parts_list'); } catch (e) { if (g === navGen) view.innerHTML = `<div class="note warn-note">${esc(t('err_generic'))}</div>`; return; }
+  if (g !== navGen) return;
+  ptc.n = d.parts.length;
+  view.innerHTML = `<nav class="amp-pt-crumb"><a href="#library">${esc(t('tab_library'))}</a> › <span>${esc(t('amp_pt_h'))}</span></nav><h1>${esc(t('amp_pt_h'))}</h1><p class="lead">${esc(t('amp_pt_p'))}</p>`
+    + (d.parts.length ? `<div class="amp-pt-grid">${d.parts.map(p => `<a class="card amp-pt-card" href="#parts/${p.id}"><span class="amp-pt-pic">${p.thumb ? `<img src="${p.thumb}" alt="" loading="lazy">` : nxI('box', 40)}</span>
+        <b>${esc(p.name)}</b><small>${esc([ptDim(p.size), p.v > 1 ? t('amp_pt_v', { n: p.v }) : ''].filter(Boolean).join(' · '))}</small>
+        <small>${esc(p.n === 1 ? t('amp_pt_adj1') : p.n ? t('amp_pt_adj', { n: p.n }) : t('amp_pt_adj0'))}</small></a>`).join('')}</div>`
+      : `<section class="card amp-card amp-pt-empty">${nxI('box', 44)}<h2>${esc(t('amp_pt_none'))}</h2><p>${esc(t('amp_pt_none_p'))}</p><div class="amp-acts"><a class="btn pri" href="#settings/mcp">${esc(t('amp_pt_connect'))}</a></div></section>`);
+}
+
+/** Ein Teil öffnen (v = 0: neueste Version) */
+async function ptOpen(id, v, g = navGen) {
+  ptDrop(); view.innerHTML = `<div class="loading">${esc(t('loading'))}</div>`;
+  let d; try { d = await AMP.remote('parts_get', v ? { id, v } : { id }); }
+  catch (e) { if (g === navGen) view.innerHTML = `<div class="note warn-note">${esc(ptErr(e))}</div><p><a class="btn" href="#parts">${esc(t('amp_pt_h'))}</a></p>`; return; }
+  if (g !== navGen) return;
+  const C = ptc.cur = { d, vals: Object.fromEntries(d.params.map(p => [p.k, p.value])), stl: d.stl, m: d.m, chg: false, busy: false, want: false, timer: 0, g: null, seq: 0 };
+  const newest = d.vs[0].v === d.v;
+  const ctl = p => {
+    const lab = `<span class="amp-pt-lab"><span>${esc(p.label)}</span>`;
+    if (p.type === 'bool') return `<label class="amp-pt-c amp-pt-sw"><span>${esc(p.label)}</span><input type="checkbox" class="amp-sw" data-k="${esc(p.k)}"${p.value ? ' checked' : ''}></label>`;
+    if (p.type === 'list') return `<label class="amp-pt-c">${lab}</span><select class="in" data-k="${esc(p.k)}">${p.opts.map(o => `<option value="${esc(o.v)}"${String(o.v) === String(p.value) ? ' selected' : ''}>${esc(o.l)}</option>`).join('')}</select></label>`;
+    return `<div class="amp-pt-c" data-c="${esc(p.k)}">${lab}<span class="amp-pt-num"><input class="in" type="number" inputmode="decimal" data-n="${esc(p.k)}" min="${p.min}" max="${p.max}" step="any" value="${p.value}" aria-label="${esc(p.label + ptUnit(p))}"><i>${esc(p.unit)}</i></span></span>
+      <input type="range" data-k="${esc(p.k)}" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.value}" aria-label="${esc(p.label)}">
+      ${p.picks.length ? `<span class="amp-pt-picks">${p.picks.map(x => `<button type="button" class="btn sm" data-pick="${esc(p.k)}" data-v="${x}">${esc(nf2.format(x))}</button>`).join('')}</span>` : ''}</div>`;
+  };
+  let grp = '';
+  const ctls = d.params.map(p => { const h = p.group && p.group !== grp ? `<h3>${esc(p.group)}</h3>` : ''; grp = p.group || grp; return h + ctl(p); }).join('');
+  view.innerHTML = `<nav class="amp-pt-crumb"><a href="#library">${esc(t('tab_library'))}</a> › <a href="#parts">${esc(t('amp_pt_h'))}</a></nav>
+    <div class="amp-pt-head"><h1>${esc(d.name)}</h1><button type="button" class="btn sm ghost" id="ptren">${esc(t('amp_pt_ren'))}</button><span class="grow"></span><span class="amp-pt-chip">${esc((d.by ? t('amp_pt_by', { n: d.by }) : t('amp_pt_made')) + ', ' + ptWhen(d.at))}</span></div>
+    ${newest ? '' : `<div class="note amp-pt-old">${esc(t('amp_pt_old', { n: d.v }))} <button type="button" class="lnk" data-ver="${d.vs[0].v}">${esc(t('amp_pt_tonew'))}</button></div>`}
+    <div class="amp-pt"><section class="card amp-card amp-pt-v"><div class="amp-pt-3d" id="pt3d"><div class="loading">${esc(t('loading'))}</div></div><p class="amp-pt-st" id="ptst" role="status"></p><div class="amp-pt-chips" id="ptchips"></div></section>
+      <section class="card amp-card amp-pt-s"><h2>${esc(t('amp_pt_dims'))}</h2><p class="hint">${esc(t(d.params.length ? 'amp_pt_dims_p' : 'amp_pt_dims0'))}</p>${ctls}
+        <p class="amp-pt-err" id="pterr" role="alert" hidden></p>
+        <div class="amp-pt-acts"><button type="button" class="btn pri" id="ptprint">${esc(t('tab_print'))}</button>
+          <button type="button" class="btn" id="ptsave" disabled>${esc(t('amp_pt_save'))}</button>${d.params.length ? `<button type="button" class="lnk" id="ptreset" hidden>${esc(t('amp_pt_reset'))}</button>` : ''}</div></section></div>
+    <section class="card amp-card amp-pt-h"><h2>${esc(t('amp_pt_hist'))}</h2><ul>${d.vs.map(x => `<li${x.v === d.v ? ' class="on"' : ''}><button type="button" class="lnk" data-ver="${x.v}"${x.v === d.v ? ' aria-current="true"' : ''}>${esc(t('amp_pt_v', { n: x.v }))}</button>
+        <span>${x.say ? '„' + esc(x.say) + '“' : esc(t(x.v === 1 ? 'amp_pt_first' : 'amp_pt_own'))}</span><small>${esc(ptWhen(x.at) + (x.by ? ' · ' + x.by : ''))}</small></li>`).join('')}</ul>
+      <p class="hint">${esc(t('amp_pt_ask', { n: d.name }))} <button type="button" class="lnk" id="ptask">${esc(t('amp_pt_ask_cp'))}</button></p>
+      <details class="amp-oct-how"><summary>${esc(t('amp_pt_more'))}</summary><textarea class="in amp-mcp-json" readonly rows="10" spellcheck="false" aria-label="OpenSCAD">${esc(d.code)}</textarea>
+        <div class="amp-acts"><button type="button" class="btn sm" id="ptstl">${esc(t('amp_pt_stl'))}</button>${d.lib ? `<a class="btn sm" href="#library/${d.lib}">${esc(t('amp_pt_lib'))}</a>` : ''}<button type="button" class="btn sm ghost" id="ptdel">${esc(t('amp_pt_del'))}</button></div></details></section>`;
+  ptChips(); ptWire(id);
+  try { await edThree(); if (ptc.cur === C) ptGfx(C); } catch (e) { const h = $('#pt3d'); if (h) h.innerHTML = `<p class="hint">${esc(t('amp_pt_no3d'))}</p>`; }
+}
+/** Maße, Gewicht, „passt auf“, Hinweise */
+function ptChips() {
+  const C = ptc.cur, el = $('#ptchips'); if (!C || !el) return;
+  const f = C.d.fits || [], ok = f.filter(x => x.fits).map(x => x.printer), no = f.filter(x => !x.fits).map(x => x.printer);
+  el.innerHTML = (C.m ? `<span class="amp-pt-chip">${esc(ptDim(C.m.size_mm))}</span>${C.m.weight_g ? `<span class="amp-pt-chip">${esc(t('amp_pt_g', { g: nf2.format(C.m.weight_g < 10 ? C.m.weight_g : Math.round(C.m.weight_g)) }))}</span>` : ''}` : '')
+    + (ok.length ? `<span class="amp-pt-chip ok">${esc(t('amp_pt_fits', { p: ok.slice(0, 3).join(', ') + (ok.length > 3 ? ' +' + (ok.length - 3) : '') }))}</span>` : '') + (no.length ? `<span class="amp-pt-chip bad">${esc(t('amp_pt_nofit', { p: no.slice(0, 3).join(', ') + (no.length > 3 ? ' +' + (no.length - 3) : '') }))}</span>` : '');
+}
+const ptBytes = b64 => { const b = atob(b64), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+function ptGeo(u8) {
+  const T = window.THREE, dv = new DataView(u8.buffer), n = dv.getUint32(80, true), pos = new Float32Array(n * 9);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) pos[i * 9 + k] = dv.getFloat32(84 + i * 50 + 12 + k * 4, true);
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.computeVertexNormals(); g.computeBoundingBox(); return g;
+}
+function ptGfx(C) {
+  const T = window.THREE, host = $('#pt3d'); if (!host) return; host.innerHTML = '';
+  const g = { raf: 0 };
+  try { g.r = new T.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { host.innerHTML = `<p class="hint">${esc(t('amp_pt_no3d'))}</p>`; return; }
+  g.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); host.appendChild(g.r.domElement);
+  g.scene = new T.Scene(); g.cam = new T.PerspectiveCamera(36, 1, 0.5, 20000); g.cam.up.set(0, 0, 1);
+  g.ctl = new T.OrbitControls(g.cam, g.r.domElement); g.ctl.enableDamping = false; g.ctl.addEventListener('change', () => g.draw());
+  g.scene.add(new T.HemisphereLight(0xffffff, 0x78827f, 0.8)); const l = new T.DirectionalLight(0xffffff, 0.6); l.position.set(-0.6, -1, 1.5); g.scene.add(l);
+  g.draw = () => { cancelAnimationFrame(g.raf); g.raf = requestAnimationFrame(() => { if (C.g === g) g.r.render(g.scene, g.cam); }); };
+  g.ro = new ResizeObserver(() => { const w = host.clientWidth || 300, h = host.clientHeight || 300; g.r.setSize(w, h, false); g.cam.aspect = w / h; g.cam.updateProjectionMatrix(); g.draw(); }); g.ro.observe(host);
+  C.g = g; ptMesh(C, true);
+}
+function ptMesh(C, fit) {
+  const g = C.g, T = window.THREE; if (!g) return;
+  const geo = ptGeo(ptBytes(C.stl)), b = geo.boundingBox, s = b.getSize(new T.Vector3()), c = b.getCenter(new T.Vector3());
+  if (g.mesh) { g.scene.remove(g.mesh); g.mesh.geometry.dispose(); } else g.mat = new T.MeshLambertMaterial({ color: 0x1a9386, side: T.DoubleSide });
+  g.mesh = new T.Mesh(geo, g.mat); g.mesh.position.set(-c.x, -c.y, -b.min.z); g.scene.add(g.mesh);
+  if (g.grid) { g.scene.remove(g.grid); g.grid.geometry.dispose(); }
+  const ext = Math.ceil(Math.max(s.x, s.y) * 0.75 / 10) * 20 + 20; g.grid = new T.GridHelper(ext, ext / 10, 0x9aa5a1, 0xc3cbc8); g.grid.rotation.x = Math.PI / 2; g.grid.material.transparent = true; g.grid.material.opacity = 0.45; g.scene.add(g.grid);
+  if (fit) { const r = Math.max(s.length() / 2, 5), d = r / Math.sin(Math.PI / 10) * Math.max(1, 1 / Math.max(0.4, g.cam.aspect || 1)); g.cam.position.set(d * 0.55, -d * 0.7, d * 0.5 + s.z / 2); g.ctl.target.set(0, 0, s.z / 2); g.ctl.update(); }
+  g.draw();
+}
+function ptSay(txt, bad) { const e = $('#pterr'); if (e) { e.hidden = !(bad && txt); e.textContent = bad ? txt : ''; } const st = $('#ptst'); if (st) st.textContent = bad ? '' : txt || ''; }
+/** Neu rechnen: 350 ms nach der letzten Änderung, immer nur eine Anfrage, danach der neueste Stand */
+async function ptCalc() {
+  const C = ptc.cur; if (!C) return;
+  if (C.busy) { C.want = true; return; }
+  C.busy = true; C.want = false; const vals = { ...C.vals }; ptSay(t('amp_pt_calc'));
+  try {
+    const r = await AMP.remote('parts_render', { id: C.d.id, v: C.d.v, values: vals });
+    if (ptc.cur !== C) return;
+    if (!C.want) { C.stl = r.stl; C.m = r.m; C.d.fits = r.fits; C.ok = JSON.stringify(vals); ptMesh(C); ptChips(); ptSay(''); }
+  } catch (e) { if (ptc.cur !== C) return; if (!C.want) { ptSay(ptErr(e), true); if (e && /^plan/.test(e.message)) ampProHint('mcp'); } }
+  finally { C.busy = false; if (ptc.cur === C) { if (C.want) ptCalc(); else ptState(); } }
+}
+function ptState() {
+  const C = ptc.cur; if (!C) return;
+  C.chg = C.d.params.some(p => String(C.vals[p.k]) !== String(p.value));
+  const cur = !C.chg || C.ok === JSON.stringify(C.vals), wait = C.busy || C.timer || !cur;
+  const sv = $('#ptsave'), pr = $('#ptprint'), rs = $('#ptreset');
+  if (sv) sv.disabled = !C.chg || wait; if (pr) pr.disabled = wait; if (rs) rs.hidden = !C.chg;
+}
+function ptSet(k, v, from) {
+  const C = ptc.cur, p = C && C.d.params.find(x => x.k === k); if (!p) return;
+  if (p.type === 'num') {
+    v = Math.min(p.max, Math.max(p.min, Math.round(+v * 1000) / 1000)); if (!Number.isFinite(v)) return;
+    const r = view.querySelector(`input[type=range][data-k="${CSS.escape(k)}"]`), n = view.querySelector(`[data-n="${CSS.escape(k)}"]`);
+    if (r && from !== r) r.value = v; if (n && from !== n) n.value = v;
+    view.querySelectorAll(`[data-pick="${CSS.escape(k)}"]`).forEach(b => b.classList.toggle('on', +b.dataset.v === v));
+  }
+  if (String(C.vals[k]) === String(v)) return;
+  C.vals[k] = v; clearTimeout(C.timer);
+  C.timer = setTimeout(() => { C.timer = 0; if (ptc.cur !== C) return; if (C.d.params.every(x => String(C.vals[x.k]) === String(x.value))) { C.want = false; C.stl = C.d.stl; C.m = C.m0; C.d.fits = C.fits0; ptMesh(C); ptChips(); ptSay(''); ptState(); } else ptCalc(); }, 350);
+  ptState();
+}
+function ptWire(id) {
+  const C = ptc.cur, q = s => view.querySelector(s); C.m0 = C.m; C.fits0 = C.d.fits;
+  view.querySelectorAll('input[type=range][data-k]').forEach(i => { i.oninput = () => ptSet(i.dataset.k, i.value, i); });
+  view.querySelectorAll('[data-n]').forEach(i => { i.oninput = () => { if (i.value !== '' && +i.value >= +i.min && +i.value <= +i.max) ptSet(i.dataset.n, i.value, i); }; i.onchange = () => { const p = C.d.params.find(x => x.k === i.dataset.n); ptSet(i.dataset.n, i.value === '' ? p.value : i.value); i.value = C.vals[i.dataset.n]; }; });
+  view.querySelectorAll('select[data-k]').forEach(i => { i.onchange = () => ptSet(i.dataset.k, i.value); });
+  view.querySelectorAll('input[type=checkbox][data-k]').forEach(i => { i.onchange = () => ptSet(i.dataset.k, i.checked); });
+  view.querySelectorAll('[data-pick]').forEach(b => { b.classList.toggle('on', String(C.vals[b.dataset.pick]) === b.dataset.v); b.onclick = () => ptSet(b.dataset.pick, b.dataset.v); });
+  view.querySelectorAll('[data-ver]').forEach(b => { b.onclick = () => { if (+b.dataset.ver !== C.d.v && ptLeave()) ptOpen(id, +b.dataset.ver); }; });
+  const rs = q('#ptreset'); if (rs) rs.onclick = () => { C.d.params.forEach(p => { ptSet(p.k, p.value); const e = view.querySelector(`select[data-k="${CSS.escape(p.k)}"], input[type=checkbox][data-k="${CSS.escape(p.k)}"]`); if (e) { if (e.type === 'checkbox') e.checked = p.value; else e.value = p.value; } }); };
+  q('#ptsave').onclick = async ev => {
+    const say = C.d.params.filter(p => String(C.vals[p.k]) !== String(p.value)).map(p => `${p.label}: ${p.type === 'num' ? nf2.format(p.value) + ' → ' + nf2.format(C.vals[p.k]) + ptUnit(p) : p.type === 'bool' ? t(C.vals[p.k] ? 'amp_pt_on' : 'amp_pt_off') : (p.opts.find(o => String(o.v) === String(C.vals[p.k])) || {}).l}`).join(', ');
+    ev.target.disabled = true;
+    try { const r = await AMP.remote('parts_save', { id, v: C.d.v, values: C.vals, say: say.slice(0, 200) }); toast(t('amp_pt_saved', { n: r.v })); ptOpen(id, 0); } catch (e) { ptSay(ptErr(e), true); ptState(); }
+  };
+  q('#ptprint').onclick = () => {   // weiter in der Druckansicht (Drucker, Fach, Einstellungen) wie aus der Bibliothek
+    lb.hand = { id: C.chg ? null : C.d.lib || null, part: C.d.id, name: C.d.name, plate: 1, printer: null, file: new File([ptBytes(C.stl)], C.d.name + '.stl', { type: 'application/octet-stream', lastModified: Date.now() }) };
+    location.hash = 'print';
+  };
+  q('#ptren').onclick = async () => { const n = (prompt(t('amp_pt_ren_q'), C.d.name) || '').trim(); if (!n || n === C.d.name) return; try { const r = await AMP.remote('parts_rename', { id, name: n }); C.d.name = r.name; q('h1').textContent = r.name; } catch (e) { toast(ptErr(e)); } };
+  q('#ptdel').onclick = async () => { if (!confirm(t('amp_pt_del_q', { n: C.d.name }))) return; try { await AMP.remote('parts_del', { id }); location.hash = 'parts'; } catch (e) { toast(ptErr(e)); } };
+  q('#ptstl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ptBytes(C.stl)], { type: 'model/stl' })); a.download = C.d.name + '.stl'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  q('#ptask').onclick = async () => { const x = t('amp_pt_ask_txt', { n: C.d.name, id }); try { await navigator.clipboard.writeText(x); } catch (e) { const a = document.createElement('textarea'); a.value = x; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (e2) {} a.remove(); } toast(t('amp_oct_copied')); };
+}
+const ptLeave = () => !(ptc.cur && ptc.cur.chg) || confirm(t('amp_pt_lose'));
+
 // ── Weitere Benachrichtigungswege (07.12.2026, Pro „notify“, nur Agent): Discord, Telegram, ntfy, Pushover (09.12.2026, #82), E-Mail, Webhook ──
 // Der Agent schickt dieselben Ereignisse wie ans Handy direkt an die eingerichteten Wege (agent/src/notify.js), nicht über allmyprinters.com.
 const AMP_NTC_T = { discord: 'Discord', telegram: 'Telegram', ntfy: 'ntfy', pushover: 'Pushover', email: '', webhook: 'Webhook' };
@@ -6725,8 +6917,10 @@ async function ampNtcDraw() {
   const box = $('#sntc'); if (!box) return;
   let s;
   try { s = await AMP.remote('notify_list'); } catch (e) { box.hidden = true; return; }   // älterer Agent
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   const head = `<h2>${esc(t('amp_ntc_h'))}</h2><p class="hint">${esc(t('amp_ntc_p'))}</p>`;
   if (!(await ampFeat('notify'))) { box.innerHTML = head + ampProNote('notify'); return; }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   const ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
   const rows = s.ch.map(c => {
     const st = !c.last ? '' : c.last.ok ? t('amp_ntc_last_ok', { t: ampNtcWhen(c.last.at) }) : t('amp_ntc_last_err', { t: ampNtcWhen(c.last.at), e: c.last.err + (c.last.msg ? ' – ' + c.last.msg : '') });
@@ -7061,6 +7255,19 @@ function ampQWire(md, ps, send, cx = null) {
 /** Slicer-Seite, Schritt „An den Drucker senden“ (07.12.2026, nur Agent): „Später starten“ + „In die Warteschlange“ wie im Druckdialog.
  *  Aufruf aus viewPrint (Patch in build_web.py), sobald ein Slice-Ergebnis da ist. Die geslicte Datei holt erst der Klick (amp_slice_token):
  *  Zuordnung aus dem Slicer (plan) und Einstellungen (Nivellieren, Kalibrieren) gehen in den geplanten Start; die Warteschlange wählt Fächer selbst. */
+/** Wie viele Slices auf unserem Server heute noch frei sind (20.12.2026; Zahlen nennt der Slicer ab 1.0.23 in jeder Antwort, nur wenn eine Grenze gilt).
+ *  App ohne Agent: ab „noch 1 frei“, dazu der kostenlose Agent, wenn er mehr hat – nie Preis oder Pro (Apple 3.1.1, Google Payments).
+ *  Agent: ab „noch 3 frei“, Pro nur im Browser, nicht in der gekoppelten App. */
+const ampSlAgent = r => agApp() && +r.agent > +r.limit ? ' ' + esc(t('amp_sl_agent', { a: r.agent })) + ` <a href="#agent">${esc(t('amp_sl_more'))}</a>` : '';
+const ampSlPro = r => !window.AMPNative && AMP.agent && r.pro === null;
+function ampSliceLeft(r) {
+  const o = document.getElementById('ampsleft'); if (o) o.remove();
+  const row = document.querySelector('#pf .amp-slrow'); if (!row || !r || typeof r.left !== 'number' || r.left > (agApp() ? 1 : 3)) return;
+  const pro = ampSlPro(r), L2 = ['de', 'en', 'fr', 'es', 'it', 'nl'].includes(LANG) ? LANG : 'en';
+  row.insertAdjacentHTML('afterend', `<p class="hint amp-sleft" id="ampsleft">${esc(t('amp_sl_left' + (r.left > 0 ? '' : '0') + (pro ? '_pro' : ''), { l: r.left, n: r.limit }))}${ampSlAgent(r)}${pro ? ` <a href="https://allmyprinters.com/${L2}/pro/" target="_blank" rel="noopener">${esc(t('amp_sl_pro'))}</a>` : ''}</p>`);
+}
+/** Tagesgrenze erreicht, App ohne Agent: mit den echten Zahlen und dem Agenten; leer = bisheriger Text */
+const ampSliceMany = r => r && r.error === 'too_many' && +r.limit > 0 && ampSlAgent(r) ? esc(t('amp_sl_many', { n: r.limit })) + ampSlAgent(r) + ' ' + esc(t('amp_sl_many2')) : '';
 let ampSlxGen = 0;
 async function ampSliceWire(job, r) {
   const box = document.getElementById('psend');
@@ -7270,7 +7477,9 @@ async function ampRemoteDraw(pair) {
   if (!box) return;
   let s;
   try { s = await AMP.remote('status'); } catch (e) { box.hidden = true; return; }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   await ampFeat('remote');   // Plan für „gehört zu Pro“ (s.plan: 'pair' | 'remote' | null, Agent ab 0.24.29)
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   const when = ms => new Date(ms).toLocaleString(LANG, { dateStyle: 'medium', timeStyle: 'short', ...HC });
   if (s.locked) { box.innerHTML = `<h2>${esc(t('amp_dev_h'))}</h2><div class="note">${esc(t('amp_rm_locked'))}</div>`; return; }
   const stTxt = s.state === 'online' ? t('amp_rm_online') : s.state === 'error' ? t('amp_rm_err') : t('amp_rm_connecting');
@@ -7814,7 +8023,9 @@ async function viewLabels() {
   const chosen = lab.ids.length ? all.filter(s => lab.ids.includes(s.id)) : all.filter(s => !s.archived);
   const SPOOLS = chosen.map(s => ({ id: s.id, brand: s.brand || '', material: s.material, color_name: s.color_name || '', color: s.color || '#888888', net: s.total,
     lot: s.lot_nr || '', location: s.location || '', temps: s.extruder_temp ? s.extruder_temp + ' °C / ' + (s.bed_temp || 0) + ' °C' : '' }));
-  const PAPER = { a4: [210, 297], letter: [215.9, 279.4] };
+  // 4 × 6 in + eigenes Blatt (18.12.2026, Community #100 Chad: mehrere Etiketten auf einem 4×6-Thermoetikett)
+  const PAPER = { a4: [210, 297], letter: [215.9, 279.4], in4x6: [101.6, 152.4] };
+  const paperOf = () => cfg.paper === 'custom' ? [cfg.pw, cfg.ph] : PAPER[cfg.paper] || PAPER.a4;
   const PRESETS = {
     roll_50x30: { name: S.lbl_p_roll + ' 50 × 30 mm', mode: 'roll', w: 50, h: 30 },
     roll_62x29: { name: S.lbl_p_roll + ' 62 × 29 mm (Brother DK-11209)', mode: 'roll', w: 62, h: 29 },
@@ -7823,14 +8034,16 @@ async function viewLabels() {
     a4_l7160: { name: 'A4 · 63,5 × 38,1 mm · 3 × 7 (Avery L7160)', mode: 'sheet', paper: 'a4', w: 63.5, h: 38.1, cols: 3, rows: 7, mt: 15.15, ml: 7.21, gx: 2.54, gy: 0 },
     a4_3657: { name: 'A4 · 48,5 × 25,4 mm · 4 × 10 (Avery Zweckform 3657)', mode: 'sheet', paper: 'a4', w: 48.5, h: 25.4, cols: 4, rows: 10, mt: 21.5, ml: 8, gx: 0, gy: 0 },
     letter_5160: { name: 'Letter · 66,7 × 25,4 mm · 3 × 10 (Avery 5160)', mode: 'sheet', paper: 'letter', w: 66.675, h: 25.4, cols: 3, rows: 10, mt: 12.7, ml: 4.76, gx: 3.175, gy: 0 },
+    in4x6_2x3: { name: '4 × 6 in · 50,8 × 50,8 mm · 2 × 3', mode: 'sheet', paper: 'in4x6', w: 50.8, h: 50.8, cols: 2, rows: 3, mt: 0, ml: 0, gx: 0, gy: 0 },
+    in4x6_2x4: { name: '4 × 6 in · 50,8 × 38,1 mm · 2 × 4', mode: 'sheet', paper: 'in4x6', w: 50.8, h: 38.1, cols: 2, rows: 4, mt: 0, ml: 0, gx: 0, gy: 0 },
     custom: { name: S.lbl_p_custom },
   };
   const FIELDS = [['qr', S.lbl_f_qr], ['brand', S.lbl_f_brand], ['material', S.lbl_f_material], ['color', S.lbl_f_color], ['temps', S.lbl_f_temps],
                   ['net', S.lbl_f_net], ['lot', S.lbl_f_lot], ['location', S.lbl_f_location], ['id', S.lbl_f_id]];
-  const DEF = { preset: 'roll_50x30', mode: 'roll', paper: 'a4', w: 50, h: 30, cols: 3, rows: 8, mt: 10, ml: 10, gx: 2, gy: 2, fields: ['qr', 'brand', 'material', 'color', 'temps', 'id'] };
+  const DEF = { preset: 'roll_50x30', mode: 'roll', paper: 'a4', pw: 101.6, ph: 152.4, w: 50, h: 30, cols: 3, rows: 8, mt: 10, ml: 10, gx: 2, gy: 2, fields: ['qr', 'brand', 'material', 'color', 'temps', 'id'] };
   let saved = null; try { saved = JSON.parse(localStorage.getItem('amp_label') || 'null'); } catch (e) {}
   const cfg = Object.assign({}, DEF, saved || {});
-  const NUMS = ['w', 'h', 'cols', 'rows', 'mt', 'ml', 'gx', 'gy'];
+  const NUMS = ['pw', 'ph', 'w', 'h', 'cols', 'rows', 'mt', 'ml', 'gx', 'gy'];
   NUMS.forEach(k => { const n = Number(cfg[k]); cfg[k] = isFinite(n) ? n : DEF[k]; });
   if (!Array.isArray(cfg.fields)) cfg.fields = DEF.fields;
   const num = (id, lbl, attrs) => `<label class="fld"><span>${esc(lbl)}</span><input class="in num" id="lb_${id}" type="number" ${attrs}></label>`;
@@ -7839,7 +8052,8 @@ async function viewLabels() {
       <div class="amp-lw-top"><button type="button" class="btn sm ghost" id="lbback">← ${esc(t('tab_spools'))}</button><h1>${esc(S.lbl_title)}</h1></div>
       <label class="fld"><span>${esc(S.lbl_preset)}</span><select class="in" id="lb_preset">${Object.keys(PRESETS).map(k => `<option value="${k}">${esc(PRESETS[k].name)}</option>`).join('')}</select></label>
       <div class="amp-lw-g2"><label class="fld"><span>${esc(S.lbl_mode)}</span><select class="in" id="lb_mode"><option value="roll">${esc(S.lbl_mode_roll)}</option><option value="sheet">${esc(S.lbl_mode_sheet)}</option></select></label>
-        <label class="fld" data-sheet><span>${esc(S.lbl_paper)}</span><select class="in" id="lb_paper"><option value="a4">A4</option><option value="letter">Letter</option></select></label></div>
+        <label class="fld" data-sheet><span>${esc(S.lbl_paper)}</span><select class="in" id="lb_paper"><option value="a4">A4</option><option value="letter">Letter</option><option value="in4x6">4 × 6 in (101,6 × 152,4 mm)</option><option value="custom">${esc(t('amp_lbl_pcust'))}</option></select></label></div>
+      <div class="amp-lw-g2" data-sheet data-pcust>${num('pw', t('amp_lbl_pw'), 'min="20" max="500" step="0.1"')}${num('ph', t('amp_lbl_ph'), 'min="20" max="1000" step="0.1"')}</div>
       <div class="amp-lw-g2">${num('w', S.lbl_w, 'min="15" max="200" step="0.1"')}${num('h', S.lbl_h, 'min="10" max="200" step="0.1"')}</div>
       <div class="amp-lw-g2" data-sheet>${num('cols', S.lbl_cols, 'min="1" max="10"')}${num('rows', S.lbl_rows, 'min="1" max="30"')}</div>
       <div class="amp-lw-g2" data-sheet>${num('mt', S.lbl_mt, 'min="0" max="60" step="0.01"')}${num('ml', S.lbl_ml, 'min="0" max="60" step="0.01"')}</div>
@@ -7870,7 +8084,7 @@ async function viewLabels() {
     if (has('brand') && s.brand) lines.push(`<span class="b">${esc(s.brand)}</span>`);
     if (has('material')) lines.push(`<span class="m">${esc(s.material)}</span>`);
     if (has('color')) lines.push(`<span class="c"><i style="background:${esc(s.color)}"></i><span class="cn">${esc(s.color_name)}</span></span>`);
-    if (has('temps') && s.temps) lines.push(`<span>${esc(s.temps)}</span>`);
+    if (has('temps') && s.temps) lines.push(`<span>${esc(s.temps.replace(/ °C/g, '\u00a0°C'))}</span>`);
     if (has('net') && s.net) lines.push(`<span>${esc(s.net >= 1000 ? (s.net / 1000).toLocaleString() + ' kg' : s.net + ' g')}</span>`);
     if (has('location') && s.location) lines.push(`<span>${esc(s.location)}</span>`);
     const foot = [has('id') ? '#' + s.id : '', has('lot') && s.lot ? s.lot : ''].filter(Boolean).join(' · ');
@@ -7881,25 +8095,61 @@ async function viewLabels() {
   };
   const fit = () => {
     const box = view.querySelector('.amp-lw-prev'), pg = document.getElementById('lbpages'); if (!box || !pg) return;
-    pg.style.transform = ''; pg.style.width = '';
+    pg.style.transform = ''; pg.style.width = ''; pg.style.marginBottom = '';
     const first = pg.firstElementChild; if (!first || first.tagName === 'P') return;
     let k = Math.min(1, (box.clientWidth - 24) / first.offsetWidth);
     if (cfg.mode === 'roll') k = Math.min(2.5, (box.clientWidth - 24) / (first.offsetWidth * 2 + 18));
     pg.style.transform = 'scale(' + k + ')'; pg.style.width = (100 / k) + '%';
+    pg.style.marginBottom = Math.round((k - 1) * pg.offsetHeight) + 'px';   // Platz für die skalierte Höhe, sonst endet die Vorschau nach der Hälfte (20.12.2026)
+  };
+  /** Schriftgröße (20.12.2026, Community #100 Burnie): alle Etiketten gleich groß. Passt eine Zeile nicht, bricht sie um und wird nur selbst kleiner;
+   *  der Farbname darf so viele Zeilen nehmen, wie frei sind. Erst wenn ein Etikett in der Höhe überläuft, werden alle kleiner (bis 80 %), darunter
+   *  nur noch das volle Etikett. Je Schritt erst alles messen, dann setzen (39+ Etiketten); Breite über Range, scrollWidth rundet („Inslo…“). */
+  const fitText = fs => {
+    const pg = document.getElementById('lbpages'); pg.style.transform = '';
+    const all = [...pg.querySelectorAll('.lbl .tx')].map(tx => {
+      const l = { tx };
+      l.ln = [...tx.children].map(h => { const cn = h.querySelector('.cn'), rg = document.createRange(); rg.selectNodeContents(cn || h);
+        return { l, h, el: cn || h, rg, col: !!cn, one: h.classList.contains('id'), lo: h.classList.contains('m') ? 0.45 : 0.6 }; });
+      return l;
+    });
+    const wide = x => { const w = x.rg.getBoundingClientRect().width; return w ? x.el.getBoundingClientRect().width / w : 1; };
+    const set = (x, f) => { x.f = f; x.h.style.fontSize = f < 1 ? `calc(${f.toFixed(3)} * var(--k, 1em))` : ''; };
+    const fitW = X => X.map(wide).forEach((r, i) => { if (r < 0.999) set(X[i], Math.max(X[i].lo, X[i].f * (r - 0.015))); });
+    const room = x => Math.max(3, Math.min(8, Math.floor((x.l.tx.clientHeight - x.l.ln.reduce((s, y) => s + (y === x ? 0 : y.h.offsetHeight), 0)) / (parseFloat(getComputedStyle(x.el).lineHeight) || 1))));
+    const lines = L => {
+      const X = L.flatMap(l => l.ln);
+      X.forEach(x => { x.el.classList.remove('wr', 'any'); x.el.style.webkitLineClamp = ''; set(x, 1); });
+      X.map(wide).forEach((r, i) => { X[i].w = r < 0.92 && !X[i].one; });   // knapp zu breit: kaum sichtbar kleiner statt umbrechen
+      const W = X.filter(x => x.w), C = W.filter(x => x.col);
+      W.forEach(x => x.el.classList.add('wr'));
+      fitW(X); fitW(X);   // ein Wort breiter als die Zeile; zweites Mal, weil Schrift nicht genau mitskaliert
+      for (let n = 0; n < 12; n++) {
+        C.map(room).forEach((k, i) => { C[i].el.style.webkitLineClamp = k; });
+        const o = W.filter(x => x.f > x.lo && x.el.scrollHeight > x.el.clientHeight + 1); if (!o.length) break;
+        o.forEach(x => set(x, Math.max(x.lo, x.f - 0.05)));
+      }
+      W.filter(x => wide(x) < 0.999).forEach(x => x.el.classList.add('any'));
+    };
+    const over = l => l.tx.scrollHeight > l.tx.clientHeight + 1;
+    all.forEach(l => { l.tx.style.fontSize = ''; });
+    let f = fs, bad;
+    for (;;) { pg.style.setProperty('--fs', f + 'mm'); lines(all); bad = all.filter(over); if (!bad.length || f <= fs * 0.8 + 0.001) break; f = Math.max(fs * 0.8, f - fs * 0.05); }
+    while (bad.length && f > 1.4) { f = Math.max(1.4, f - 0.15); bad.forEach(l => { l.tx.style.fontSize = f + 'mm'; }); lines(bad); bad = bad.filter(over); }
   };
   const render = () => {
     fromForm();
-    view.querySelectorAll('[data-sheet]').forEach(el => { el.hidden = cfg.mode !== 'sheet'; });
+    view.querySelectorAll('[data-sheet]').forEach(el => { el.hidden = cfg.mode !== 'sheet' || ('pcust' in el.dataset && cfg.paper !== 'custom'); });
     const W = cfg.w, H = cfg.h, fs = Math.max(1.9, Math.min(4.2, H * 0.085));
-    const cell = s => `<div class="lbl${s ? '' : ' blank'}" style="width:${W}mm;height:${H}mm;--fs:${fs}mm">${s ? labelHtml(s) : ''}</div>`;
+    const cell = s => `<div class="lbl${s ? '' : ' blank'}" style="width:${W}mm;height:${H}mm;">${s ? labelHtml(s) : ''}</div>`;
     let html = '', pages = 0;
     if (cfg.mode === 'roll') {
       ps.textContent = `@page { size: ${W}mm ${H}mm; margin: 0; }`;
       SPOOLS.forEach(s => { html += `<div class="pg" style="width:${W}mm;height:${H}mm">${cell(s)}</div>`; });
       pages = SPOOLS.length;
     } else {
-      const P = PAPER[cfg.paper] || PAPER.a4, per = Math.max(1, cfg.cols * cfg.rows), skip = Math.max(0, parseInt($l('skip').value, 10) || 0) % per;
-      ps.textContent = `@page { size: ${cfg.paper === 'letter' ? 'letter' : 'A4'}; margin: 0; }`;
+      const P = paperOf(), per = Math.max(1, cfg.cols * cfg.rows), skip = Math.max(0, parseInt($l('skip').value, 10) || 0) % per;
+      ps.textContent = `@page { size: ${cfg.paper === 'letter' ? 'letter' : cfg.paper === 'a4' ? 'A4' : P[0] + 'mm ' + P[1] + 'mm'}; margin: 0; }`;
       const list = new Array(skip).fill(null).concat(SPOOLS);
       for (let i = 0; i < list.length; i += per) {
         const chunk = list.slice(i, i + per); while (chunk.length < per) chunk.push(null);
@@ -7912,17 +8162,12 @@ async function viewLabels() {
     document.getElementById('lbpages').innerHTML = html;
     document.getElementById('lbinfo').textContent = String(S.lbl_info || '').replace('{n}', SPOOLS.length).replace('{p}', pages);
     if (window.QRCode) view.querySelectorAll('#lbpages .qr').forEach(el => { new QRCode(el, { text: el.dataset.url, width: 256, height: 256, correctLevel: QRCode.CorrectLevel.M }); });
-    view.querySelectorAll('#lbpages .lbl .tx').forEach(tx => {   // lange Farbnamen und volle Etiketten verkleinern (wie label.php)
-      const c = tx.querySelector('.c'), cn = tx.querySelector('.cn'); let cf = 1, f = fs;
-      while (cn && cn.scrollHeight > cn.clientHeight + 1 && cf > 0.7) { cf -= 0.05; c.style.fontSize = cf + 'em'; }
-      const over = () => tx.scrollHeight > tx.clientHeight + 1 || [...tx.querySelectorAll('.tx > span:not(.c)')].some(el => el.scrollWidth > el.clientWidth + 1);
-      while (over() && f > 1.4) { f -= 0.15; tx.style.fontSize = f + 'mm'; }
-    });
+    fitText(fs);
     fit();
   };
   $l('preset').addEventListener('change', function () {
     const p = PRESETS[this.value]; cfg.preset = this.value;
-    if (p && this.value !== 'custom') { ['mode', 'paper', 'w', 'h', 'cols', 'rows', 'mt', 'ml', 'gx', 'gy'].forEach(k => { if (p[k] !== undefined) cfg[k] = p[k]; }); toForm(); }
+    if (p && this.value !== 'custom') { ['mode', 'paper', 'pw', 'ph', 'w', 'h', 'cols', 'rows', 'mt', 'ml', 'gx', 'gy'].forEach(k => { if (p[k] !== undefined) cfg[k] = p[k]; }); toForm(); }
     render();
   });
   view.querySelectorAll('#lbside input, #lb_mode, #lb_paper').forEach(el => el.addEventListener('input', () => {
@@ -7946,6 +8191,7 @@ const ampPct = f => new Intl.NumberFormat(LANG, { minimumFractionDigits: 1, maxi
 async function ampAdjDraw() {
   const box = document.getElementById('sadj'); if (!box) return;
   let d; try { d = await api('amp_adj', {}); } catch (e) { return; }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   const rows = d.printers.filter(p => p.f !== null);
   box.innerHTML = `<label class="chk row"><input type="checkbox" id="sadjon"${d.off ? '' : ' checked'}> ${esc(t('amp_adj_on'))}</label>
     ${rows.length ? `<ul class="amp-adj-l">${rows.map(p => `<li><span><b>${esc(p.name)}</b> ${esc(ampPct(p.f))}<br><span class="hint">${esc(t(p.n === 1 ? 'amp_adj_n1' : 'amp_adj_nn', { n: p.n }))}</span></span>
@@ -7993,7 +8239,7 @@ function ampTubes(prov, p) {
     const mat = empty ? t('amp_tube_empty') : sl.material || (sp && sp.material) || '?';
     // Agent (14.12.2026): andere Spule im Fach (#88) / neu vom Chip (U1) — Antippen öffnet das Fach mit „Spule wechseln“ bzw. „Rückgängig“
     const xd = AMP.agent && sp && !(sl.inuse && going) ? (sl.diff ? 'dif' : sl.chip_new === sp.id ? 'chip' : '') : '';
-    const stx = empty ? '' : sl.inuse && going ? t('amp_tube_run') : xd ? t(xd === 'dif' ? 'amp_tube_diff' : 'amp_tube_chip') : sp ? (low ? t('amp_tube_low', { g: g(sp.left) }) : g(sp.left)) : sl.locked ? '' : t('amp_tube_assign');
+    const stx = empty ? '' : sl.inuse && going ? t('amp_tube_run') : xd ? t(xd === 'dif' ? 'amp_tube_diff' : 'amp_tube_chip') : sp ? (low ? t('amp_tube_low', { g: g(sp.left) }) : g(sp.left)) : sl.locked || naNoSp() ? '' : t('amp_tube_assign');
     const scls = sl.inuse && going ? ' run' : xd ? ' ' + xd : !empty && !sp && !sl.locked ? ' asg' : '';
     // Kachel (24.11.2026): Marke · Farbe der Spule und ein Restbalken (am Handy blendet CSS die Zeile aus)
     const sub = sp ? [ampBrand(sp.brand), sp.color_name].filter(Boolean).join(' · ') : '';
@@ -8023,6 +8269,7 @@ document.addEventListener('click', e => {
 const ampSlotsShut = (() => { try { return JSON.parse(localStorage.getItem('amp_slots_shut') || '{}') || {}; } catch (e) { return {}; } })();
 const ampShutSave = () => { try { localStorage.setItem('amp_slots_shut', JSON.stringify(ampSlotsShut)); } catch (e) {} };
 function ampSlotsWrap(p, inner) {
+  if (naNoSp()) return '';   // ohne Spulenverwaltung gibt es nichts zuzuordnen
   if ((p.slots || []).length < 2) return inner;
   const need = (inner.match(/class="slot needs|slot-out/g) || []).length;
   if (p.id in ampSlotsShut) {
@@ -8372,7 +8619,7 @@ function ampSortDlg() {
 }
 window.ampCtlBlock = (prov, p) => {
   const c = p.ctl || { fans: [], lights: [] }, pw = (p.pwr && p.pwr.devs) || [];
-  if (!p.online || p.locked || (!(c.fans || []).length && !(c.lights || []).length && !c.speed && !pw.length && !(c.outs || []).length && !((p.mac && p.mac.m) || []).length && !(p.heat || []).length && !(p.busy && p.xobj))) return '';
+  if (!p.online || p.locked || (!(c.fans || []).length && !(c.lights || []).length && !c.speed && !pw.length && !(c.outs || []).length && !((p.mac && p.mac.m) || []).length && !(p.heat || []).length && !(p.busy && p.xobj) && !ampFirstOk(p))) return '';
   const pid = esc(p.id);
   const fans = (c.fans || []).map(f => {
     const run = f.pct > 0;
@@ -8382,6 +8629,7 @@ window.ampCtlBlock = (prov, p) => {
   const lights = (c.lights || []).map(l => `<button type="button" class="amp-ct lt${l.on ? ' on' : ''}" role="switch" aria-checked="${l.on ? 'true' : 'false'}" data-amplight="${esc(l.id)}" data-on="${l.on ? 1 : 0}" data-pid="${pid}" aria-label="${esc(ampCtlName(l, true))}">
       <span class="amp-ct-t"><b>${esc(ampCtlName(l, true))}</b><small>${esc(l.on == null ? '–' : t(l.on ? 'amp_ctl_on' : 'amp_ctl_off'))}</small></span><span class="amp-ct-i amp-bulb">${I_BULB}</span></button>`);
   const tiles = fans.concat(lights);
+  const ft = ampFirstTile(p, pid); if (ft) tiles.push(ft);   // Erste Schicht (18.12.2026, nur Agent)
   return `<div class="amp-ctl">${ampXoBtn(p, pid)}${ampSpdBlock(p, pid)}${ampHeatTiles(p, pid)}${tiles.length ? `<div class="amp-ctl-h">${esc(t('amp_ctl_h'))}</div><div class="amp-ct-g">${tiles.join('')}</div>` : ''}${ampMacTiles(p, pid)}${ampPwrTiles(p, pid)}</div>`;
 };
 const ampCtlOf = (pid, kind, id) => { for (const cn of (pv.data && pv.data.connections) || []) for (const p of cn.printers || []) if (String(p.id) === String(pid)) return (((p.ctl || {})[kind]) || []).find(x => String(x.id) === String(id)) || null; return null; };
@@ -8943,7 +9191,7 @@ async function ampShareDlg(pid) {
       ${live.length ? `<h3 class="amp-sh-h">${esc(t('amp_sh_active'))}</h3><ul class="amp-sh-list">${live.map(x => `<li data-sh="${esc(x.id)}">
         <div>${x.title ? `<b class="amp-sh-tt">${esc(x.title)}</b>` : ''}<b>${esc(untilTxt(x))}</b><small>${esc([x.views ? t('amp_sh_views', { n: x.views }) : '', x.now ? t('amp_sh_now', { n: x.now }) : ''].filter(Boolean).join(' · '))}</small></div>
         <span class="amp-sh-act"><button type="button" class="btn sm" data-shcopy="${esc(x.id)}">${esc(t('amp_sh_copy'))}</button><button type="button" class="btn sm ghost" data-shtitle="${esc(x.id)}">${esc(t('amp_sh_title_edit'))}</button><button type="button" class="btn sm ghost bad" data-shend="${esc(x.id)}">${esc(t('amp_sh_end'))}</button></span></li>`).join('')}</ul>` : ''}
-      <p class="hint small">${esc(t('amp_sh_hint'))} <a href="#settings/agent" class="amp-sh-alllnk">${esc(t('amp_sh_all_link'))}</a></p>`}`;
+      <p class="hint small">${esc(t('amp_sh_hint'))} <a href="#settings/shares" class="amp-sh-alllnk">${esc(t('amp_sh_all_link'))}</a></p>`}`;
     const byId = id => live.find(x => x.id === id);
     box.querySelectorAll('.amp-sh-modes input').forEach(i => i.onchange = () => box.querySelectorAll('.amp-sh-modes .chip').forEach(c => c.classList.toggle('on', c.querySelector('input').checked)));
     box.querySelectorAll('[data-shcopy]').forEach(b => b.onclick = () => { const x = byId(b.dataset.shcopy); if (x) copy(x.link, b.dataset.shcopy === fresh ? box.querySelector('#shnew') : null); });
@@ -8991,8 +9239,10 @@ async function ampShareAllDraw() {
   const head = `<h2>${esc(t('amp_sh_all_h'))}</h2><p class="hint">${esc(t('amp_sh_all_p'))}</p>`;
   let r;
   try { r = await AMP.remote('share_list', {}); } catch (e) { box.hidden = true; return; }   // älterer Agent
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   if (!document.getElementById('sshare')) return;
   if (!(await ampFeat('share'))) { box.innerHTML = head + ampProNote('share'); return; }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   const live = (r.shares || []).filter(x => x.alive).sort((a, b) => (b.made || 0) - (a.made || 0));
   const untilTxt = x => x.until ? t('amp_sh_until', { t: new Date(x.until).toLocaleString(LANG, { dateStyle: 'short', timeStyle: 'short' }) }) : t('amp_sh_until_print');
   box.innerHTML = head + (live.length ? `<ul class="amp-sh-list amp-sh-all">${live.map(x => `<li data-sh="${esc(x.id)}">
@@ -9845,7 +10095,7 @@ function drawLib() {
   // Neue Anordnung (20.11.2026, Entwurf „Aufgeräumt“): ein Kopf für Handy und PC — Überschrift ist die Bereichsauswahl, daneben
   // Hochladen (am PC dazu Neue Platte / Auf eine Platte), darunter klein Anzahl und Speicher; das Ablegefeld steht am PC unten, am Handy nur als Knopf
   // Feinschliff 24.11.2026: „Neue Platte“ + „Auf eine Platte“ als EIN Knopf „Platte ▾“ (PC; am Handy über den Editor/Auswählen)
-  const acts = `<details class="smenu amp-lbplm" data-k="lbplm"><summary class="btn">${I_PLATE}<span>${esc(t('amp_ed_plate_pick'))}</span>${I_CHEV}</summary><div class="smenu-l"><button type="button" id="amplbnew">${I_PLATE}<span>${esc(t('amp_ed_new'))}</span></button>${files.some(f => f.ext === 'stl') ? `<button type="button" id="amplbhdplate">${I_SELECT}<span>${esc(t('amp_plate_make'))}</span></button>` : ''}</div></details>`
+  const acts = (naOn() ? `<a class="btn na-lbfind" href="#models">${naI('search', 19)}<span>${esc(t('amp_nav_find'))}</span></a>` : '') + `<details class="smenu amp-lbplm" data-k="lbplm"><summary class="btn">${I_PLATE}<span>${esc(t('amp_ed_plate_pick'))}</span>${I_CHEV}</summary><div class="smenu-l"><button type="button" id="amplbnew">${I_PLATE}<span>${esc(t('amp_ed_new'))}</span></button>${files.some(f => f.ext === 'stl') ? `<button type="button" id="amplbhdplate">${I_SELECT}<span>${esc(t('amp_plate_make'))}</span></button>` : ''}</div></details>`
     + (d.quota > 0 ? `<button type="button" class="btn pri" id="amplbhdadd"${canUp ? '' : ' disabled'}>${I_UPLOAD}<span>${esc(t('amp_lib_up'))}</span></button>` : '');
   const nW = files.filter(f => f.want).length;
   const subl = [t('amp_lib_hd_sub', { n: nM }), nP ? t('amp_lib_hd_p', { n: nP }) : '', nW ? t('amp_lib_hd_w', { n: nW }) : '', `${fsize(d.used)} ${free ? t('lib_used') : t('lib_of', { q: ampBig(d.quota) })}`].filter(Boolean).join(' · ');
@@ -9903,6 +10153,7 @@ function drawLib() {
     crumb = `<nav class="amp-lbcrumb" aria-label="${esc(t('lib_folder'))}"><button type="button" class="lnk" data-f="*">${esc(t('lib_all'))}</button>`
       + segs.map((s, i) => ` › ${i === segs.length - 1 ? `<b>${I_FOLDER} ${esc(s)}</b>` : `<button type="button" class="lnk" data-f="${esc(segs.slice(0, i + 1).join('/'))}">${esc(s)}</button>`}`).join('') + `</nav>`;
   }
+  const ptLink = AMP.agent && AMP.remote ? `<a class="amp-pt-link" href="#parts">${esc(t('amp_pt_h'))} ›</a>` : '';   // Handy/Tablet ohne Seitenleiste
   const tagSel = tks.length ? `<select class="in amp-lbtagsel${lb.tag ? ' on' : ''}" id="amplbtag" aria-label="${esc(t('amp_lib_tags'))}"><option value="">${esc(t('amp_lib_tag_all'))}</option>${tks.sort((a, b) => lbCmp(tags[a].tg, tags[b].tg)).map(k =>
     `<option value="${esc(tags[k].tg)}"${lb.tag && lb.tag.toLowerCase() === k ? ' selected' : ''}>#${esc(tags[k].tg)} (${tags[k].n})</option>`).join('')}</select>` : '';
   const fitSel = beds.length ? `<select class="in amp-lbfit${fitP ? ' on' : ''}" id="amplbfit" aria-label="${esc(t('amp_lib_fit_all'))}"><option value="">${esc(t('amp_lib_fit_all'))}</option>${beds.map(p =>
@@ -9913,14 +10164,14 @@ function drawLib() {
   const rec = lb.view === 'all' && lb.folder === '*' && !q && !lb.tag && !lb.sel && !fitP
     ? files.filter(f => !f.want && f.printed && f.print !== false).sort((a, b) => tsv(b.printed) - tsv(a.printed)).slice(0, 3) : [];
   const I_PRINT_R = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>';
-  const recPic = f => { const p1 = (f.plates || []).find(p => p.thumb); return f.photo ? `<img src="api.php?a=lib_thumb&amp;id=${f.id}&amp;n=0&amp;v=${f.v}" alt="" loading="lazy">`
+  const recPic = f => { if (naHas() && f.remote && f.remote.img && !f.photo && naPicMode() === 'photo') return naLibImg(f); const p1 = (f.plates || []).find(p => p.thumb); return f.photo ? `<img src="api.php?a=lib_thumb&amp;id=${f.id}&amp;n=0&amp;v=${f.v}" alt="" loading="lazy">`
     : p1 ? `<img src="api.php?a=lib_thumb&amp;id=${f.id}&amp;n=${p1.n}&amp;v=${f.v}" alt="" loading="lazy">` : (f.plate ? I_PLATE : lbIsGc(f) ? I_GCODE : I_BOX); };
   const recRow = f => { const l = f.last || {};
     return `<div class="amp-lbrc"><span class="amp-lbrcpic">${recPic(f)}</span><span class="amp-lbrct"><b title="${esc(f.name)}">${esc(f.name)}</b>
       <span class="hint">${esc([f.printed ? ago(f.printed) : '', l.s ? dur(Math.max(1, Math.round(l.s / 60))) : '', l.g ? gUse(l.g) : ''].filter(Boolean).join(' · '))}</span>
       ${l.printer ? `<span class="hint">${esc(l.printer)}</span>` : ''}</span>
       ${ps_ok() ? `<button type="button" class="amp-lbrcgo" data-again="${f.id}" title="${esc(t('amp_lib_again_t'))}" aria-label="${esc(t('amp_lib_again_t') + ': ' + f.name)}">${I_PRINT_R}<span hidden></span></button>` : ''}</div>`; };
-  h += `<div class="amp-lbwrap">${side}<div class="amp-lbmain">${dd}${crumb}
+  h += `<div class="amp-lbwrap">${side}<div class="amp-lbmain">${dd}${ptLink}${crumb}
     <div class="lbbar amp-lbbar"><div class="amp-lbf${lb.fopen ? ' amp-fopen' : ''}"><span class="amp-lbqw"><svg class="amp-lbqi" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="in lbsearch" type="search" id="lbq" placeholder="${esc(t('amp_lib_search_n', { n: files.filter(f => !f.want).length }))}" value="${esc(lb.q)}" aria-label="${esc(t('lib_search'))}">
       <button type="button" class="amp-lbfb${lbFN ? ' on' : ''}" id="amplbfb" aria-expanded="${!!lb.fopen}" aria-controls="amplbfr" aria-label="${esc(t('amp_mf_btn') + (lbFN ? ' (' + lbFN + ')' : ''))}">${I_FILTER2}${lbFN ? `<span class="amp-fcount">${lbFN}</span>` : ''}</button></span>
       <div class="amp-lbf-r" id="amplbfr"><select class="in amp-lbtysel${lb.types.size ? ' on' : ''}" id="amplbtype" aria-label="${esc(t('amp_lib_type_h'))}"><option value="">${esc(t('amp_lib_type_all'))}</option>${LB_TYPES.map(([k, l]) => `<option value="${k}"${lb.types.size === 1 && lb.types.has(k) ? ' selected' : ''}>${l}</option>`).join('')}</select>${fitSel}${tagSel}${lb.view === 'recent' ? '' : `<select class="in" id="lbsort" aria-label="${esc(t('lib_sort'))}">${LB_SORTS.map(s => `<option value="${s}"${lb.sort === s ? ' selected' : ''}>${esc(t('lib_sort_' + s))}</option>`).join('')}</select>`}</div>
@@ -9947,7 +10198,8 @@ function lbChips(n, fitP) {
 function lbCard(f) {
   if (f.want) return ampWantCard(f);
   const p1 = (f.plates || []).find(p => !p.empty);
-  const pic = f.photo ? `<img class="amp-photo" src="api.php?a=lib_thumb&amp;id=${f.id}&amp;n=0&amp;v=${f.v}" alt="" loading="lazy">`
+  const pic = naHas() && (f.photo || (f.remote && f.remote.img && naPicMode() === 'photo')) ? naLibImg(f)   // 20.12.2026: Foto der Plattform oder 3D-Modell (Einstellungen → Aussehen)
+    : f.photo ? `<img class="amp-photo" src="api.php?a=lib_thumb&amp;id=${f.id}&amp;n=0&amp;v=${f.v}" alt="" loading="lazy">`
     : (f.preview === 'ok' || f.thumbs) && (f.mesh || f.thumbs) && p1 && p1.thumb ? `<img src="api.php?a=lib_thumb&amp;id=${f.id}&amp;n=${p1.n}&amp;v=${f.v}" alt="" loading="lazy">`
     : lbPending(f) ? `<span class="lbph"><span class="spin"></span><small>${esc(t('lib_building'))}</small></span>`
     : f.plate ? `<span class="lbph">${I_PLATE}<small>${esc(t('amp_plate_badge'))}</small></span>`
@@ -10761,7 +11013,7 @@ async function viewModels() {
   await Promise.all([msLibLoad(), msContLoad(), need ? (msStart() ? Promise.all([msTrendLoad(), msNewLoad(false)]) : msLoad(false)) : null]);
   if (g_ !== navGen || gen !== ms.gen) return;
   ms.loading = false; msDraw();
-  if (back) requestAnimationFrame(() => { if (g_ === navGen) window.scrollTo(0, y); });
+  if (back || ms.navLast) requestAnimationFrame(() => { if (g_ !== navGen) return; if (back) window.scrollTo(0, y); msNavShow(); });
 }
 // Bibliothek aus der Modellsuche erreichen (13.11.2026, User: „gleich zu den Gemerkten oder zu den Sammlungen“); seit 14.11. als Knopf neben der Suche
 async function msLibLoad() { try { ms.lib = await api('amp_lib_folders'); } catch (e) { ms.lib = null; } }
@@ -11078,7 +11330,7 @@ function msBind() {
   });
   $('#msbody').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.open) { const x = msFind(b.dataset.open); if (x) msOpen(x); }
+    if (b.dataset.open) { const x = msFind(b.dataset.open); if (x) msOpen(x, b.closest('#mstrend') ? 'trend' : b.closest('#msnew') ? 'fresh' : msStart() ? undefined : 'hits'); }
     else if (b.dataset.mark) { const x = msFind(b.dataset.mark); if (x) msMark(x); }
     else if (b.dataset.coll2) { const x = msFind(b.dataset.coll2); if (x) msColl(x, () => { if (dlg.open) dlg.close(); msCardRe(x); }); }
     else if (b.dataset.rq) { inp.value = b.dataset.rq; msRecentAdd(b.dataset.rq); msGo(); }
@@ -11216,14 +11468,125 @@ async function msColl(m, back) {
 // Spur je Bild, Scroll-Snap, Punkte + Zähler, Pfeile nur mit Maus), daneben (breit) bzw. darunter (Handy) Designer/Plattform/Tags/
 // Knöpfe/Beschreibung, darunter Ähnliche. Zurück zur Liste landet an derselben Stelle (ms.listY, viewModels).
 const msSeen = new Map();   // zuletzt geöffnete Treffer: Name und Bild sofort zeigen, bis die Details da sind
-function msOpen(h) {
+/** nav = Liste, aus der geöffnet wurde ('hits', 'trend', 'fresh', 'ct'; undefined = bisherige behalten) → Blättern auf der Modellseite */
+function msOpen(h, nav) {
   if (!h || !h.id) return;
   const id = String(h.id);
   msSeen.delete(id); msSeen.set(id, h);
   if (msSeen.size > 60) msSeen.delete(msSeen.keys().next().value);
   if (location.hash === '#models') ms.listY = window.scrollY;
+  if (nav !== undefined) ms.nav = nav;
+  ms.navLast = null;
   ms.came = true;   // Zurück-Pfeil darf history.back() nehmen; direkt geöffnet (Neuladen) → zur Suche
   location.hash = 'models/' + encodeURIComponent(id);
+}
+// ── Zum nächsten Treffer blättern (18.12.2026, User: „im Modell per Swipe oder Pfeil zum nächsten Treffer, nicht wieder zur Übersicht“):
+// Die Modellseite weiß, aus welcher Liste sie geöffnet wurde (Suche, Gerade beliebt, Neu hinzugekommen, Wettbewerb). Pfeile oben rechts,
+// am PC auch die Tasten ← →, am Handy Wischen (nicht auf der Bildergalerie und den Wischreihen, die wischen selbst). Blättern ersetzt den
+// Verlaufseintrag: Zurück führt gleich zur Liste, dort steht die zuletzt angesehene Karte im Bild. Am Ende der geladenen Treffer wird
+// nachgeladen (ab drei vor Schluss schon im Hintergrund). Ist das Modell in keiner dieser Listen (Ähnliche, Vorschlag, Link), keine Pfeile.
+const MS_NAV = {
+  hits: { list: () => ms.hits, total: () => ms.found, more: () => !ms.err && ms.page < ms.pages, load: () => msLoad(true) },
+  trend: { list: () => ms.trend || [], total: () => (ms.trend || []).length, more: () => false, load: () => false },
+  fresh: { list: () => ms.fresh || [], total: () => 0, more: () => ms.freshPage < ms.freshPages, load: () => msNewLoad(true) },   // ohne Zähler: „neu“ = alle Modelle
+  ct: { list: () => ct.models, total: () => ct.mFound || 0, more: () => !!ct.cid && ct.mPage < ct.mPages, load: () => ctModelsLoad(ct.cid, true) },
+};
+/** Stelle des Modells in der Liste, aus der es geöffnet wurde: { i, tot (0 = Zähler weglassen), prev, next } oder null */
+function msNavAt(id) {
+  const N = ms.nav && MS_NAV[ms.nav]; if (!N) return null;
+  const L = N.list(), i = L.findIndex(z => String(z.id) === String(id));
+  if (i < 0) return null;
+  const tot = N.total() ? Math.max(N.total(), L.length) : 0;
+  return { N, L, i, tot, prev: i > 0, next: i < L.length - 1 || N.more() };
+}
+/** Nächste Seite der Liste laden (teilt sich ms.busy mit dem Nachladen in der Liste, nie zweimal gleichzeitig) */
+async function msNavMore(N) {
+  if (ms.busy || !N.more()) return false;
+  ms.busy = true;
+  try { return !!(await N.load()); } catch (e) { return false; } finally { ms.busy = false; }
+}
+function msNavHtml(id) {
+  const p = msNavAt(id); if (!p) return '';
+  const lp = t('amp_ms_prevm'), ln = t('amp_ms_nextm');
+  return `<div class="amp-mpnav" id="mpnav" role="group" aria-label="${esc(t('amp_ms_nav'))}">
+    <button type="button" class="amp-mpnb" id="mpprev" data-nv="-1" aria-label="${esc(lp)}" title="${esc(lp)} (←)"${p.prev ? '' : ' disabled'}>${I_BACK}</button>
+    ${p.tot ? `<span class="amp-mpnc" aria-label="${esc(t('amp_ms_pos', { i: nfmt(p.i + 1), n: nfmt(p.tot) }))}"><b>${esc(nfmt(p.i + 1))}</b><span aria-hidden="true">/</span>${esc(nfmt(p.tot))}</span>` : ''}
+    <button type="button" class="amp-mpnb" id="mpnext" data-nv="1" aria-label="${esc(ln)}" title="${esc(ln)} (→)"${p.next ? '' : ' disabled'}>${I_FWD}</button></div>`;
+}
+/** Zähler und Knöpfe nach dem Nachladen auffrischen (ohne die Seite neu zu zeichnen) */
+function msNavSync(id) {
+  const box = document.getElementById('mpnav'); if (!box) return;
+  const h = msNavHtml(id); if (h) box.outerHTML = h;
+}
+/** Ein Modell weiter (dir 1) oder zurück (-1) in derselben Liste */
+async function msNavGo(id, dir) {
+  let p = msNavAt(id); if (!p) return;
+  if (p.i + dir < 0) return;
+  if (p.i + dir >= p.L.length) {
+    if (!p.N.more()) return;
+    const b = document.getElementById('mpnext'); if (b) { b.disabled = true; b.classList.add('busy'); }
+    await msNavMore(p.N);
+    if (location.hash !== '#models/' + encodeURIComponent(id)) return;   // inzwischen woanders
+    p = msNavAt(id);
+    if (!p || p.i + dir >= p.L.length) { msNavSync(id); return; }
+  }
+  const x = p.L[p.i + dir], xid = String(x.id);
+  msSeen.delete(xid); msSeen.set(xid, x);
+  ms.navLast = xid; ms.navDir = dir;
+  location.replace('#models/' + encodeURIComponent(xid));
+}
+/** Wischen am Handy: waagrecht über die Seite (nicht vom Bildschirmrand, nicht auf Galerie/Wischreihen) → nächstes/voriges Modell.
+ *  Die Seite folgt dem Finger ein Stück; am Anfang/Ende der Liste federt sie nur. */
+function msSwipeBind(root, id) {
+  let on = false, lock = 0, x0 = 0, y0 = 0, t0 = 0, dx = 0, p = null;
+  const hscroll = el => { for (let e = el; e && e !== root; e = e.parentElement) { if (e.matches('.amp-galtrack, .amp-msstrip, input, textarea, select')) return true; if (e.scrollWidth > e.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(e).overflowX)) return true; } return false; };
+  const reset = () => { root.style.transition = 'transform .18s ease-out'; root.style.transform = ''; setTimeout(() => { root.style.transition = ''; }, 200); };
+  root.addEventListener('touchstart', e => {
+    on = false;
+    if (e.touches.length !== 1) return;
+    const tt = e.touches[0], w = window.innerWidth;
+    if (tt.clientX < 24 || tt.clientX > w - 24 || hscroll(e.target)) return;   // Rand = Zurück-Geste des Systems
+    p = msNavAt(id); if (!p) return;
+    on = true; lock = 0; dx = 0; x0 = tt.clientX; y0 = tt.clientY; t0 = Date.now();
+  }, { passive: true });
+  root.addEventListener('touchmove', e => {
+    if (!on || e.touches.length !== 1) return;
+    const tt = e.touches[0], dy = tt.clientY - y0; dx = tt.clientX - x0;
+    if (!lock) { if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return; lock = Math.abs(dx) > Math.abs(dy) * 1.4 ? 1 : -1; }
+    if (lock < 0) return;
+    // Waagrecht gewischt: der Browser soll daraus kein „Zurück“ machen (Chrome deutet seitliches Überwischen sonst als Verlauf zurück)
+    if (e.cancelable) e.preventDefault();
+    const can = dx < 0 ? p.next : p.prev;
+    root.style.transition = ''; root.style.transform = `translateX(${Math.round(dx * (can ? 0.35 : 0.1))}px)`;
+  }, { passive: false });
+  const end = cancel => {
+    if (!on) return; on = false;
+    reset();
+    if (cancel || lock < 1) return;
+    const w = window.innerWidth, fast = Math.abs(dx) > 40 && Date.now() - t0 < 260;
+    if (Math.abs(dx) >= Math.max(60, w * 0.18) || fast) { const dir = dx < 0 ? 1 : -1; if (dir > 0 ? p.next : p.prev) msNavGo(id, dir); }
+  };
+  root.addEventListener('touchend', () => end(false));
+  root.addEventListener('touchcancel', () => end(true));
+}
+// Tasten ← → auf der Modellseite (nicht in Feldern, nicht in der Galerie, nicht bei offenem Dialog/Blatt/Schnellsuche)
+document.addEventListener('keydown', e => {
+  if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
+  if (!location.hash.startsWith('#models/') || !view.querySelector('.amp-mp')) return;
+  const a = document.activeElement;
+  if (a && a !== document.body && a.closest('input, textarea, select, [contenteditable="true"], .amp-galtrack, dialog, .nx-pal')) return;
+  if (dlg.open || sheet.classList.contains('on') || document.querySelector('dialog[open]')) return;
+  const b = document.getElementById(e.key === 'ArrowLeft' ? 'mpprev' : 'mpnext'); if (!b || b.disabled) return;
+  e.preventDefault(); b.click();
+});
+/** Zurück in der Liste: zuletzt angesehene Karte (nach dem Blättern) ins Bild holen */
+function msNavShow() {
+  const id = ms.navLast; ms.navLast = null; if (!id) return;
+  const b = view.querySelector(`#msbody [data-open="${CSS.escape(id)}"]`), c = b && b.closest('.amp-mcard'); if (!c) return;
+  const r = c.getBoundingClientRect(), top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--amp-toph')) || 0;
+  if (r.top < top + 60 || r.bottom > window.innerHeight - 20) c.scrollIntoView({ block: 'center', inline: 'nearest' });
+  else c.scrollIntoView({ block: 'nearest', inline: 'nearest' });   // Wischreihe „Gerade beliebt“: nur seitlich
+  c.classList.add('amp-navhit'); setTimeout(() => c.classList.remove('amp-navhit'), 1600);
 }
 const I_BACK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
 const I_FWD = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>';
@@ -11304,12 +11667,16 @@ async function viewModel(id) {
   };
   const draw = () => {
     const imgs = [...new Set((m.imgs && m.imgs.length ? m.imgs : [m.img]).filter(Boolean))];
+    const nav = msNavHtml(id);
     view.innerHTML = `<div class="amp-mp">
-      <div class="amp-mphead"><button type="button" class="amp-mpback" id="mpback" aria-label="${esc(t('amp_ms_back'))}" title="${esc(t('amp_ms_back'))}">${I_BACK}</button><h1 class="amp-mph1">${esc(msDec(m.name || ''))}</h1></div>
+      <div class="amp-mphead${nav ? ' has-nav' : ''}"><button type="button" class="amp-mpback" id="mpback" aria-label="${esc(t('amp_ms_back'))}" title="${esc(t('amp_ms_back'))}">${I_BACK}</button><h1 class="amp-mph1">${esc(msDec(m.name || ''))}</h1>${nav}</div>
       ${state === 'err' ? `<div class="note warn-note">${esc(t('amp_models_err'))}</div>` : state === 'load' ? `<div class="loading">${esc(t('loading'))}</div>`
         : `<div class="amp-mphero">${msGal(imgs)}<div class="amp-mpinfo" id="mpinfo"></div></div>
       <section class="amp-msrelw" id="mprelw"><h2>${esc(t('amp_ms_rel'))}</h2><div id="msrel">${relHtml()}</div></section>`}</div>`;
     $('#mpback').onclick = () => { if (ms.came && history.length > 1) history.back(); else location.hash = 'models'; };
+    const mp = view.querySelector('.amp-mp');
+    mp.addEventListener('click', e => { const b = e.target.closest('[data-nv]'); if (b && !b.disabled) msNavGo(id, +b.dataset.nv); });
+    msSwipeBind(mp, id);
     msGalBind(); drawInfo();
     const rb = $('#msrel');
     if (rb) rb.onclick = async e => {
@@ -11320,6 +11687,14 @@ async function viewModel(id) {
     };
   };
   draw(); window.scrollTo(0, 0);
+  // Nach dem Blättern kommt die neue Seite aus der Richtung herein (#view bleibt, auch wenn draw() nach dem Laden neu zeichnet)
+  if (ms.navDir) {
+    const c = ms.navDir > 0 ? 'amp-navin-r' : 'amp-navin-l'; ms.navDir = 0;
+    view.classList.remove('amp-navin-r', 'amp-navin-l'); void view.offsetWidth; view.classList.add(c);
+    setTimeout(() => view.classList.remove(c), 400);
+  }
+  // Kurz vor dem Ende der geladenen Treffer schon die nächste Seite holen, damit „weiter“ nicht warten muss
+  { const p = msNavAt(id); if (p && p.i >= p.L.length - 3 && p.N.more()) msNavMore(p.N).then(ok => { if (ok && live()) msNavSync(id); }); }
   // Laden ohne render() warten zu lassen — render() scrollt danach nach oben, das darf nicht erst nach dem Laden passieren
   (async () => {
     let r = null; try { r = await api('amp_s3d_model', { id }); } catch (e) {}
@@ -11443,7 +11818,7 @@ async function ctModelsLoad(cid, more) {
   if (tok !== ct.dTok || sort !== ct.mSort) return false;
   ct.mLoading = false;
   if (r.error) { ct.mErr = r.error; return false; }
-  ct.mErr = ''; ct.mPage = r.page; ct.mPages = r.pages;
+  ct.mErr = ''; ct.mPage = r.page; ct.mPages = r.pages; ct.mFound = r.found || 0;
   ct.models = more ? ct.models.concat(r.hits.filter(h => !ct.models.some(x => x.id === h.id))) : r.hits;
   return true;
 }
@@ -11453,7 +11828,7 @@ async function viewContest(id) {
   const g_ = navGen, tok = ++ct.dTok, cid = parseInt(id, 10) || 0;
   const live = () => g_ === navGen && tok === ct.dTok && !!view.querySelector('.amp-ctd');
   let c = ct.list.concat(ms.cont ? ms.cont.list : []).find(x => x.id === cid) || null, full = false, err = false, more = false;
-  Object.assign(ct, { models: [], mPage: 0, mPages: 0, mSort: 'likes', mErr: '', mLoading: true });
+  Object.assign(ct, { models: [], mPage: 0, mPages: 0, mFound: 0, mSort: 'likes', mErr: '', mLoading: true, cid });   // cid: Blättern auf der Modellseite lädt hier nach
   const back = `<a href="#contests" class="amp-ctback">${I_BACK}<span>${esc(t('amp_ct_h'))}</span></a>`;
   const drawModels = () => {
     const box = $('#ctm'); if (!box) return;
@@ -11485,7 +11860,7 @@ async function viewContest(id) {
       if (b.id === 'ctfull') { more = true; const p = $('#ctdesc'); if (p) p.classList.remove('amp-clip'); b.remove(); return; }
       if (b.dataset.cms && b.dataset.cms !== ct.mSort) { ct.mSort = b.dataset.cms; ct.models = []; ct.mLoading = true; drawModels(); await ctModelsLoad(cid, false); if (live()) drawModels(); return; }
       if (b.id === 'ctmmore' && !ct.busy) { ct.busy = true; b.disabled = true; b.innerHTML = spin(t('loading')); await ctModelsLoad(cid, true); ct.busy = false; if (live()) { const y = window.scrollY; drawModels(); window.scrollTo(0, y); } return; }
-      if (b.dataset.open) { const x = msFind(b.dataset.open); if (x) msOpen(x); }
+      if (b.dataset.open) { const x = msFind(b.dataset.open); if (x) msOpen(x, 'ct'); }
       else if (b.dataset.mark) { const x = msFind(b.dataset.mark); if (x) { await msMark(x); if (live()) msCardRe(x); } }
       else if (b.dataset.coll2) { const x = msFind(b.dataset.coll2); if (x) msColl(x, () => { if (dlg.open) dlg.close(); if (live()) msCardRe(x); }); }
     });
@@ -11593,6 +11968,7 @@ let ampLibMode = null;
 async function ampLibLocDraw() {
   const box = document.getElementById('slibloc'); if (!box) return;
   const r = await api('amp_lib_loc').catch(() => ({ loc: 'app' }));
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   const mode = ampLibMode || r.loc;
   const seg = `<span class="seg" id="slibmode">${['app', 'dir', 'dav'].map(k => `<button type="button" data-lm="${k}" class="${mode === k ? 'on' : ''}">${esc(t('amp_lib_mode_' + k))}</button>`).join('')}</span>`;
   let body = '';
@@ -11677,6 +12053,7 @@ const ampLowSeg = p => document.querySelectorAll(`#${p}mode [data-lmode]`).forEa
 async function ampCostsDraw() {
   const box = $('#scosts'); if (!box) return;
   let d; try { d = await api('costs'); } catch (e) { box.innerHTML = `<p class="hint">${esc(t('err_generic'))}</p>`; return; }
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   if (!$('#scosts')) return;
   const c = d.cfg || {}, num = v => v === null || v === undefined ? '' : v;
   box.innerHTML = `<form id="fcost"><div class="fgrid">
@@ -11698,6 +12075,7 @@ async function ampCostsDraw() {
 async function ampLowDraw() {
   const box = document.getElementById('slow'); if (!box) return;
   const r = await api('amp_low').catch(() => ({ cfg: { mode: 'g', low: 100, crit: 30 } }));
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   box.innerHTML = ampLowForm('slw', r.cfg) + `<div class="amp-acts"><button type="button" class="btn pri" id="slwsave">${esc(t('save'))}</button></div>`;
   ampLowSeg('slw');
   document.getElementById('slwsave').onclick = async () => {
@@ -11747,6 +12125,7 @@ const PR_TAB_IC = {
   maint: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>' };
 let prHasCam = false;
 function prHead(active, acts) {
+  if (naOn()) return naPrHead(active, acts);   // neue Ansicht (20.12.2026): Reiter stehen im Menü
   // Kamera-Seite (04.12.2026): im Bereichsmenü und als Knopf neben „Drucken“, sobald ein Drucker eine Kamera haben kann
   const hasCam = prHasCam = prHasCam || active === 'cams' || ampCwPrinters().length > 0;   // gemerkt: Reiter springen nicht, solange Unterseiten noch laden
   const tabs = [['overview', '#printers', t('pr_tab_overview')], ...(hasCam ? [['cams', '#cams', t('amp_cw_h')]] : []), ...(AMP.agent && AMP.remote ? [['pqueue', '#pqueue', t('amp_q_h')]] : []), ['jobs', '#jobs', t('pr_tab_jobs')], ['maint', '#maint', t('pr_tab_maint')], ['library', '#library', t('tab_library')], ['connect', '#connect', t('pr_tab_connect')]];
@@ -11848,7 +12227,7 @@ function ampPrTidy() {
   ampPrExtras();
 }
 /** PC-Ansicht ab 1001 px: links die Druckerkarten, rechts „Bald leer“ + „Zuletzt gedruckt“ (ampPrExtras). */
-const ampPcMode = () => window.matchMedia('(min-width: 1001px)').matches;
+const ampPcMode = () => !naOn() && window.matchMedia('(min-width: 1001px)').matches;   // neue Ansicht: keine rechte Spalte
 /** „Stand: gerade eben“ + „Jetzt abfragen“ (eigene Zeile über den Karten) in die Kopfzeile neben die Überschrift. Steht dort etwas
  *  anderes (Fehler, Hinweise), bleibt die Zeile, wie sie ist. */
 function ampStandHead() {
@@ -11883,8 +12262,13 @@ function ampPrMenu(card, pid) {
     const v = document.createElement('button'); v.type = 'button'; v.dataset.amptl = pid; v.textContent = t('amp_tl_menu');
     const rm = l.querySelector('.bad'); if (rm) { rm.before(f); rm.before(v); } else l.append(f, v);
   }
-  // Filament entladen je Kopf (Snapmaker U1, 27.11.2026) — vor „Entfernen“
-  if (pr && pr.unload) {
+  // Filament laden/entladen (18.12.2026, nur Agent: ein Eintrag für alle Drucker, ersetzt „Filament entladen“) — vor „Entfernen“
+  if (pr && pr.fil) {
+    const u = document.createElement('button'); u.type = 'button'; u.dataset.ampfil = pid; u.textContent = t('amp_fil_menu');
+    const rm = l.querySelector('.bad'); if (rm) rm.before(u); else l.append(u);
+  }
+  // Filament entladen je Kopf (Snapmaker U1, 27.11.2026; App ohne Agent) — vor „Entfernen“
+  else if (pr && pr.unload) {
     const u = document.createElement('button'); u.type = 'button'; u.dataset.ampunl = pid; u.textContent = t('amp_unl_menu');
     const rm = l.querySelector('.bad'); if (rm) rm.before(u); else l.append(u);
   }
@@ -11992,6 +12376,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') document.que
 /** Spulen (viewSpools von /filament, Haken in build_web.py): „+ Spule“ neben die Überschrift, Filter ins Suchfeld,
  *  Etiketten und Scannen in die Filterleiste, Überschrift „Alle Spulen · n Spulen · x kg“ über der Liste. */
 window.ampSpoolsTidy = () => {
+  if (naOn()) return naSpoolsTidy();
   const h1 = view.querySelector(':scope > h1'), add = $('#add');
   if (h1 && add) {
     const row = document.createElement('div'); row.className = 'ph-row amp-ph amp-sph';
@@ -12165,7 +12550,10 @@ async function ampPfDlg(pid) {
     <div class="dlg-b"><div id="amppfl">${spin(t('amp_dpf_load'))}</div></div></form>`;
   dlg.querySelector('[data-x]').onclick = () => dlg.close();
   if (!dlg.open) dlg.showModal();
-  const box = document.getElementById('amppfl');
+  return ampPfFill(document.getElementById('amppfl'), pid, pr, () => dlg.close());
+}
+/** Dateiliste eines Druckers in box (Dialog oder Druckerseite der neuen Ansicht); done = nach dem Start */
+async function ampPfFill(box, pid, pr, done) {
   let r;
   try { r = await api('print_pfiles', { printer: pid }); }
   catch (er) { box.innerHTML = `<p class="hint bad">${esc(er.message === 'offline' ? t('amp_dpf_offline') : t('amp_dpf_err'))}</p>`; return; }
@@ -12211,7 +12599,7 @@ async function ampPfDlg(pid) {
         b.dataset.force = '1'; b.textContent = t('amp_dpf_anyway');
         return;
       }
-      dlg.close(); toast(t('amp_dpf_started')); pv.data = null;
+      done(); toast(t('amp_dpf_started')); pv.data = null;
       if (location.hash === '#printers' || location.hash === '') viewPrinters(); else location.hash = 'printers';
     } catch (er) {
       const m = er.message || '';
@@ -12363,6 +12751,212 @@ document.addEventListener('click', e => {
   const d = b.closest('details'); if (d) d.open = false;
   ampUnlDlg(b.dataset.ampunl);
 });
+// ── Kern 18.12.2026 (SimplyPrint-Vergleich; User: „Ja mach alles“ — kompakt, „zusammenfassen in eine Position“). Nur mit Agent: backend.js
+// setzt p.perr / p.first / p.fil nur dort. 1. Druckerfehler mit den Knöpfen des Herstellers als kleine Karte in der Druckerkarte,
+// 2. Kachel „Erste Schicht“ unter Steuern (Z-Versatz im Druck + Bettnetz), 3. EIN Eintrag „Filament“ im ⋯-Menü (Laden und Entladen je Fach/Kopf).
+const ampPr = pid => ((pv.data && pv.data.connections) || []).flatMap(c => c.printers || []).find(x => String(x.id) === String(pid)) || {};
+const ampRedraw = (ms) => setTimeout(async () => { try { await loadPrinters(false); if (!dlg.open && view.querySelector('.pcard')) drawPrinters(); } catch (e) {} }, ms || 900);
+let AMP_NF2 = null;
+const ampMm = (v, sign) => {
+  AMP_NF2 = AMP_NF2 || new Intl.NumberFormat(LANG, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (v === null || v === undefined || !Number.isFinite(+v)) return '–';
+  const s = AMP_NF2.format(Math.abs(+v));
+  return sign === false ? (+v < 0 ? '−' : '') + s : (+v > 0.0005 ? '+' : +v < -0.0005 ? '−' : '±') + s;
+};
+
+// 1. Druckerfehler (Bambu: print_error + HMS). Text und Knöpfe holt printer_perr in der Sprache der Oberfläche (der Agent lädt sie von Bambu);
+// bis dahin steht der Code da. „Abbrechen“ fragt einmal nach. Weitere Hinweise zugeklappt (bleibt beim Neuzeichnen offen, wenn geöffnet).
+const AMP_PERR = {}, AMP_PERR_OPEN = new Set();
+let AMP_PERR_SURE = null;
+const I_PERR = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>';
+function ampPerrLoad(pid, key) {
+  const c = AMP_PERR[pid];
+  const o = AMP_PERR[pid] = { key, lang: LANG, busy: true, d: c && c.key === key && c.lang === LANG ? c.d : null, at: Date.now() };
+  api('printer_perr', { printer: pid, lang: LANG }).then(d => { o.d = d && !d.none ? d : null; }, () => { o.err = true; })
+    .then(() => { o.busy = false; o.at = Date.now(); if (AMP_PERR[pid] === o && o.d && !dlg.open && view.querySelector('.pcard')) drawPrinters(); });
+}
+window.ampPerrHtml = (prov, p) => {
+  const e = p.perr;
+  if (!e || !p.online || p.locked) return '';
+  const pid = String(p.id), c = AMP_PERR[pid];
+  if (!c || c.key !== e.key || c.lang !== LANG || (!c.busy && !c.d && Date.now() - c.at > 30000)) ampPerrLoad(pid, e.key);
+  const d = c && c.key === e.key && c.lang === LANG ? c.d : null, txt = d && d.text ? String(d.text) : '';
+  // Bambu liefert einen Absatz: erster Satz fett als Titel, der Rest darunter
+  const m = /^(.{8,120}?[.!?。])\s+(\S[\s\S]*)$/.exec(txt);
+  const head = m ? m[1] : txt && txt.length <= 120 ? txt : t('amp_perr_h');
+  const body = m ? m[2] : txt.length > 120 ? txt : txt ? '' : t(d || (c && c.err) ? 'amp_perr_generic' : 'amp_perr_loading');
+  const acts = (d && d.acts) || [], more = (d && d.more) || [];
+  const sure = AMP_PERR_SURE && AMP_PERR_SURE.pid === pid && Date.now() - AMP_PERR_SURE.at < 6000;
+  return `<div class="amp-perr" data-pid="${esc(pid)}" data-key="${esc(e.key)}">
+    <div class="amp-perr-h"><span class="amp-perr-i">${I_PERR}</span><div><b>${esc(head)}</b><span class="amp-perr-c">${esc(e.code)}</span></div></div>
+    ${body ? `<p>${esc(body)}</p>` : ''}
+    <div class="amp-perr-b">${acts.map((a, i) => `<button type="button" class="btn sm${a === 'stop' ? (sure ? ' danger-fill' : ' amp-perr-stop') : i === 0 ? ' pri' : ''}" data-ampperr="${esc(a)}">${esc(t(a === 'stop' && sure ? 'amp_perr_sure' : 'amp_perr_a_' + a))}</button>`).join('')}<a class="btn sm amp-perr-l" href="${esc((d && d.url) || 'https://wiki.bambulab.com/en/hms/home')}" target="_blank" rel="noopener">${esc(t('amp_perr_help'))} ${I_EXT}</a></div>
+    ${more.length ? `<details class="amp-perr-m"${AMP_PERR_OPEN.has(pid) ? ' open' : ''}><summary>${esc(t(more.length === 1 ? 'amp_perr_more1' : 'amp_perr_more', { n: more.length }))}</summary><ul>${more.map(x => `<li><code>${esc(x.code)}</code>${x.text ? ' ' + esc(x.text) : ''}</li>`).join('')}</ul></details>` : ''}</div>`;
+};
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('[data-ampperr]');
+  if (!b) return;
+  e.stopPropagation();
+  const box = b.closest('.amp-perr'), pid = box.dataset.pid, key = box.dataset.key, act = b.dataset.ampperr;
+  if (act === 'stop' && !(AMP_PERR_SURE && AMP_PERR_SURE.pid === pid && Date.now() - AMP_PERR_SURE.at < 6000)) {
+    AMP_PERR_SURE = { pid, at: Date.now() };
+    b.textContent = t('amp_perr_sure'); b.classList.remove('amp-perr-stop'); b.classList.add('danger-fill');
+    return;
+  }
+  AMP_PERR_SURE = null;
+  box.querySelectorAll('button').forEach(x => { x.disabled = true; });
+  try { await api('printer_cmd', { printer: pid, cmd: 'perr', act, key }); toast(t('amp_perr_sent')); }
+  catch (er) { toast(t(String((er && er.message) || '') === 'perr_gone' ? 'amp_perr_gone' : 'amp_ctl_err')); box.querySelectorAll('button').forEach(x => { x.disabled = false; }); }
+  ampRedraw(1200);
+});
+document.addEventListener('toggle', e => {
+  const d = e.target;
+  if (!d || !d.classList || !d.classList.contains('amp-perr-m')) return;
+  const pid = (d.closest('.amp-perr') || {}).dataset.pid;
+  if (d.open) AMP_PERR_OPEN.add(pid); else AMP_PERR_OPEN.delete(pid);
+}, true);
+
+// 2. Erste Schicht: Kachel unter Steuern (im Druck mit Z-Versatz; ohne Druck nur, wenn es ein Bettnetz gibt) und Dialog.
+// Z: ±0,01/±0,05 mm je Tipp, sofort wirksam (MOVE=1), gilt bis zum Ende dieses Drucks; „Zurücksetzen“ = Wert vor dem ersten Tipp.
+// Bettnetz: Farben um den Mittelwert (blau tiefer, rot höher), oben = hinten. „Neu messen“ bewusst nicht (fährt den Drucker).
+const I_FIRST = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18h18"/><path d="M5 14.5h14" opacity=".55"/><path d="M12 3v7M9 7l3 3 3-3"/></svg>';
+const ampFirstOk = p => !!(p.first && ((p.busy && p.first.z) || p.first.mesh));
+const ampFirstTile = (p, pid) => !ampFirstOk(p) ? '' : `<button type="button" class="amp-ct" data-ampfirst data-pid="${pid}" aria-label="${esc(t('amp_first_h'))}"><span class="amp-ct-t"><b>${esc(t('amp_first_h'))}</b><small>${esc(t(p.busy && p.first.z ? (p.first.mesh ? 'amp_first_s_zm' : 'amp_first_s_z') : 'amp_first_s_m'))}</small></span><span class="amp-ct-i amp-first-i">${I_FIRST}</span></button>`;
+function ampMeshHtml(M) {
+  const rows = M.g.slice().reverse(), cols = Math.max(...rows.map(r => r.length)), all = M.g.flat().filter(v => v !== null);
+  const mean = all.reduce((a, b) => a + b, 0) / all.length, span = Math.max(0.05, ...all.map(v => Math.abs(v - mean)));
+  const col = v => {
+    if (v === null) return 'transparent';
+    const x = Math.max(-1, Math.min(1, (v - mean) / span)), mix = (a, b) => Math.round(a + (b - a) * Math.abs(x));
+    return x < 0 ? `rgb(${mix(232, 59)},${mix(243, 130)},${mix(239, 246)})` : `rgb(${mix(232, 239)},${mix(243, 68)},${mix(239, 68)})`;
+  };
+  const num = cols <= 9;
+  const q = M.range <= 0.2 ? 'good' : M.range <= 0.4 ? 'ok' : 'bad';
+  return `<div class="amp-mesh" style="--c:${cols}">${rows.map(r => r.map(v => `<i style="background:${col(v)}" title="${esc(ampMm(v))} mm">${num && v !== null ? esc(ampMm(v)) : ''}</i>`).join('')).join('')}</div>
+    <div class="amp-mesh-leg"><span>${esc(ampMm(M.lo))}</span><span class="amp-mesh-bar"></span><span>${esc(ampMm(M.hi))} mm</span></div>
+    <p class="hint amp-mesh-q">${esc(t('amp_first_mesh_range', { v: ampMm(M.range, false) }))} <b class="amp-q-${q}">${esc(t('amp_first_q_' + q))}</b><br>${esc(t('amp_first_mesh_hint'))}</p>`;
+}
+async function ampFirstDlg(pid) {
+  const pr = ampPr(pid), cap = pr.first || {};
+  dlg.innerHTML = `<form method="dialog" class="amp-pf amp-first"><div class="dlg-h"><b>${esc(t('amp_first_h'))}${pr.name ? `<small class="amp-pf-sub">${esc(pr.name)}</small>` : ''}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b" id="ampfirstb">${spin(t('loading'))}</div></form>`;
+  dlg.querySelector('[data-x]').onclick = () => dlg.close();
+  if (!dlg.open) dlg.showModal();
+  const box = dlg.querySelector('#ampfirstb');
+  let r = null, sending = false;
+  const draw = () => {
+    let h = '';
+    if (cap.z) {
+      const off = !r.zok || sending ? ' disabled' : '';
+      h += `<p class="hint">${esc(t('amp_first_z_hint'))}</p>
+        <div class="amp-z">${[-0.05, -0.01].map(d => `<button type="button" class="btn" data-zd="${d}"${off}>${esc(ampMm(d))}</button>`).join('')}<div class="amp-z-v">${esc(ampMm(r.z))}<small>mm</small></div>${[0.01, 0.05].map(d => `<button type="button" class="btn" data-zd="${d}"${off}>${esc(ampMm(d))}</button>`).join('')}</div>
+        <div class="amp-z-row"><span>${esc(t(r.zok ? 'amp_first_z_until' : 'amp_first_z_print'))}</span>${r.zok && r.base !== null && r.z !== null && Math.abs(r.z - r.base) > 0.0005 ? `<button type="button" class="btn sm" data-zreset${sending ? ' disabled' : ''}>${esc(t('amp_first_z_reset', { v: ampMm(r.base) }))}</button>` : ''}</div>`;
+    }
+    if (r.mok) h += `<div class="amp-first-sec"><h4>${esc(t('amp_first_mesh_h'))}${r.mesh && r.mesh.name ? ` <small>${esc(t('amp_first_mesh_prof', { n: r.mesh.name }))}</small>` : ''}</h4>${r.mesh ? ampMeshHtml(r.mesh) : `<p class="hint">${esc(t('amp_first_mesh_none'))}</p>`}</div>`;
+    box.innerHTML = h || `<p class="hint">${esc(t('amp_first_z_print'))}</p>`;
+  };
+  try { r = await api('printer_cmd', { printer: pid, cmd: 'first' }); draw(); }
+  catch (er) { box.innerHTML = `<p class="hint bad">${esc(String((er && er.message) || '') === 'offline' ? t('amp_dpf_offline') : t('amp_first_err'))}</p>`; return; }
+  box.onclick = async e => {
+    const b = e.target.closest('[data-zd],[data-zreset]');
+    if (!b || b.disabled || sending) return;
+    sending = true; draw();
+    try {
+      const x = await api('printer_cmd', b.dataset.zd ? { printer: pid, cmd: 'zoff', d: +b.dataset.zd } : { printer: pid, cmd: 'zoff', reset: true });
+      r.z = x.z; r.base = x.base;
+    } catch (er) {
+      const m = String((er && er.message) || '');
+      toast(t(m === 'print_only' ? 'amp_first_print_only' : m === 'z_range' ? 'amp_first_z_range' : 'amp_ctl_err'));
+      if (m === 'print_only') r.zok = false;
+    }
+    sending = false;
+    if (dlg.open && box.isConnected) draw();
+  };
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-ampfirst]');
+  if (b) ampFirstDlg(b.dataset.pid);
+});
+
+// 3. Filament: ein Dialog für Laden und Entladen (ersetzt im Agenten „Filament entladen“). Je Fach/Kopf EIN Knopf — steckt es im Kopf
+// „Entladen“, sonst „Laden“ (wo der Drucker das nicht meldet, beide). Erster Tipp fragt nach, zweiter startet; Fortschritt „Schritt x von n“,
+// Bambu externe Spule: „Fertig“, sobald das Filament eingeschoben ist; Flashforge: Abbrechen. backend printer_fil alle 2 s, solange offen.
+async function ampFilDlg(pid) {
+  const pr = ampPr(pid);
+  dlg.innerHTML = `<form method="dialog" class="amp-pf amp-fil"><div class="dlg-h"><b>${esc(t('amp_fil_h'))}${pr.name ? `<small class="amp-pf-sub">${esc(pr.name)}</small>` : ''}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b"><div id="ampfill">${spin(t('loading'))}</div></div></form>`;
+  const form = dlg.querySelector('.amp-fil');
+  let r = null, sure = null, sureAt = 0, msg = '', tm = 0, sending = false;
+  const stop = () => { clearTimeout(tm); tm = 0; };
+  dlg.querySelector('[data-x]').onclick = () => { stop(); dlg.close(); };
+  dlg.addEventListener('close', stop, { once: true });
+  if (!dlg.open) dlg.showModal();
+  const box = document.getElementById('ampfill');
+  const draw = () => {
+    if (!r) return;
+    const R = r.run, off = r.busy || (R && ['start', 'run'].includes(R.st)) || sending;
+    if (sure !== null && Date.now() - sureAt > 8000) sure = null;
+    const rowHtml = x => {
+      const me = R && R.i === x.i, tag = x.head ? `<span class="amp-fil-tag">${esc(t('amp_fil_inhead'))}</span>` : '';
+      const sub = x.material ? x.material : x.why === 'empty' ? t('amp_fil_empty') : x.ext ? t('amp_fil_ext') : '';
+      const why = x.why && x.why !== 'empty' ? `<small class="warn-t">${esc(t('amp_fil_why_' + x.why))}</small>` : '';
+      const btns = x.acts.map(a => {
+        const k = x.i + '|' + a, s = sure === k;
+        return `<button type="button" class="btn sm ${s ? 'danger-fill' : a === 'load' ? 'pri' : ''}" data-fil="${esc(a)}" data-i="${esc(x.i)}"${off ? ' disabled' : ''}>${esc(s ? t('amp_fil_sure') : t('amp_fil_' + a))}</button>`;
+      }).join('');
+      let st = '';
+      if (me) {
+        const n = Math.max(R.steps || 0, R.step || 0), stepTxt = R.need === 'done' ? t('amp_fil_need_done') : R.need === 'insert' ? t('amp_fil_need_insert')
+          : R.st === 'start' ? t('amp_fil_start') : R.st === 'run' ? (n ? t('amp_fil_step', { a: Math.max(1, R.step), b: n }) + (R.ph ? ': ' + t('amp_fil_ph_' + R.ph) : '') : t('amp_fil_ph_run'))
+          : R.st === 'done' ? t(R.act === 'load' ? 'amp_fil_ok_load' : 'amp_fil_ok_unload') : R.st === 'fail' ? t('amp_fil_fail', { e: R.err || '?' }) : R.st === 'noresp' ? t('amp_fil_noresp') : '';
+        const cls = R.st === 'done' ? 'ok-t' : R.st === 'fail' ? 'bad' : R.st === 'noresp' ? 'warn-t' : 'amp-fil-st';
+        st = `${['start', 'run'].includes(R.st) && n ? `<div class="amp-fil-steps">${Array.from({ length: n }, (_, k) => `<span class="${k + 1 < R.step ? 'd' : k + 1 === R.step ? 'c' : ''}"></span>`).join('')}</div>` : ''}
+          <small class="amp-fil-msg ${cls}">${['start', 'run'].includes(R.st) && !R.need ? '<span class="amp-spin" aria-hidden="true"></span>' : ''}${esc(stepTxt)}</small>
+          ${R.need === 'done' ? `<button type="button" class="btn sm pri amp-fil-done" data-fildone>${esc(t('amp_fil_done_btn'))}</button>` : ''}`;
+      }
+      const cancel = me && r.cancel ? `<button type="button" class="btn sm" data-filcancel>${esc(t('amp_fil_cancel'))}</button>` : '';
+      return `<li class="amp-pf-r amp-fil-r${me && ['start', 'run'].includes(R.st) ? ' run' : ''}"><span class="amp-unl-dot${x.color ? '' : ' none'}"${x.color ? ` style="background:${esc(x.color)}"` : ''}></span>
+        <span class="amp-pf-t"><b>${esc(x.ext && x.label === 'Ext' ? t('amp_fil_ext') : x.label)}${tag}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${why}</span>
+        <span class="amp-tl-b">${me && ['start', 'run'].includes(R.st) ? cancel : btns}</span>${st ? `<div class="amp-fil-run">${st}</div>` : ''}
+        ${sure && sure.startsWith(x.i + '|') ? `<div class="amp-pf-msg"><span class="hint">${esc(t(sure.endsWith('|load') ? 'amp_fil_sure_load' : 'amp_fil_sure_unload'))}</span></div>` : ''}</li>`;
+    };
+    box.innerHTML = `<p class="hint" style="margin-top:0">${esc(t(r.kind === 'bambu' ? 'amp_fil_hint_bb' : 'amp_fil_hint'))}</p>`
+      + (r.busy ? `<p class="amp-pf-busy">${esc(t('amp_fil_busy'))}</p>` : '') + (msg ? `<p class="hint bad">${esc(msg)}</p>` : '')
+      + `<ul class="amp-pf-l amp-fil-l">${r.rows.map(rowHtml).join('')}</ul>`;
+  };
+  const poll = async () => {
+    tm = 0;
+    if (!dlg.open || !form.isConnected) return;
+    try { r = await api('printer_fil', { printer: pid }); draw(); }
+    catch (er) { if (!r) { box.innerHTML = `<p class="hint bad">${esc(String((er && er.message) || '') === 'offline' ? t('amp_dpf_offline') : t('amp_fil_err_load'))}</p>`; return; } }
+    if (dlg.open && form.isConnected) tm = setTimeout(poll, 2000);
+  };
+  const send = async body => {
+    sending = true; msg = ''; draw();
+    try { await api('printer_cmd', Object.assign({ printer: pid, cmd: 'fil' }, body)); }
+    catch (er) {
+      const m = String((er && er.message) || '');
+      msg = m === 'printer_busy' ? t('amp_fil_busy') : m === 'fil_running' ? t('amp_fil_running') : m === 'offline' ? t('amp_dpf_offline') : t('amp_fil_fail', { e: m });
+    }
+    sending = false; stop(); poll();
+  };
+  box.onclick = e => {
+    if (e.target.closest('[data-fildone]')) { send({ act: 'done' }); return; }
+    if (e.target.closest('[data-filcancel]')) { send({ act: 'cancel' }); return; }
+    const b = e.target.closest('[data-fil]');
+    if (!b || b.disabled) return;
+    const k = b.dataset.i + '|' + b.dataset.fil;
+    if (sure !== k) { sure = k; sureAt = Date.now(); draw(); return; }
+    sure = null; send({ act: b.dataset.fil, i: b.dataset.i });
+  };
+  poll();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-ampfil]');
+  if (!b) return;
+  const d = b.closest('details'); if (d) d.open = false;
+  ampFilDlg(b.dataset.ampfil);
+});
 // ── Display des Snapmaker U1 (12.12.2026, paxx12 Remote Screen, kostenlos, nur Agent). backend amp_screen: ohne x/y = PNG des Bildschirms,
 // mit x/y = dort tippen (Bildpunkte des Displays, aus der Klickstelle auf die echte Bildgröße umgerechnet). Neues Bild erst, wenn das letzte da
 // ist, höchstens ~3×/s (paxx12 zeigt ~2 Hz); nach einem Tipp sofort nachladen. Offen nur, solange der Dialog offen ist.
@@ -12438,12 +13032,25 @@ document.addEventListener('click', async e => {
     replaceSpool(d.spool); toast(`${t('amp_fdel_done')} · ${t('f_left')} ${g(d.spool.left)}`); showSpool(+b.dataset.hsp);
   } catch (er) { b.disabled = false; toast(t('amp_fdel_err', { e: er.message || '' })); }
 });
-// Zweite Farbe beim manuellen Anlegen einer Spule (Community #56): Feld im Formular (build_web.py, Spulen-Dialog), Häkchen schaltet die Farbe frei
+// Weitere Farben beim manuellen Anlegen einer Spule (Community #56: zweite, #100 Burnie: dritte …): Feld im Formular (build_web.py, Spulen-Dialog).
+// Die Farben stehen gesammelt in colors_more, weil das Formular je Name nur einen Wert schickt.
+const CM_MAX = 7;
+const ampCmOne = c => `<span class="amp-cm1"><input class="in" type="color" value="${esc(c)}" aria-label="${esc(t('amp_cm_l'))}"><button type="button" data-cmrm aria-label="${esc(t('amp_cm_rm'))}" title="${esc(t('amp_cm_rm'))}">×</button></span>`;
 window.ampColor2 = s => {
-  const c2 = s && !s.fm_filament_id && s.colors && s.colors.length > 1 ? s.colors[1] : '';
-  return `<label class="fld amp-c2"><span>${esc(t('amp_color2'))}</span><span class="amp-c2w"><input type="checkbox" name="color2_on" value="1"${c2 ? ' checked' : ''} aria-label="${esc(t('amp_color2'))}"
-    onchange="this.nextElementSibling.disabled=!this.checked"><input class="in" name="color2" type="color" value="${esc(c2 || '#ffffff')}" style="padding:4px"${c2 ? '' : ' disabled'}></span></label>`;
+  const cs = ((s && s.colors) || []).slice(1);
+  return `<div class="fld amp-cm"><span>${esc(t('amp_cm_l'))}</span><div class="amp-cmw">${cs.map(ampCmOne).join('')}<button type="button" class="btn sm" data-cmadd aria-label="${esc(t('amp_cm_add'))}" title="${esc(t('amp_cm_add'))}"${cs.length >= CM_MAX ? ' hidden' : ''}>+</button></div>
+    <input type="hidden" name="colors_more" value="${esc(cs.join(','))}"></div>`;
 };
+const ampCmSync = w => {
+  const v = [...w.querySelectorAll('input[type=color]')].map(i => i.value);
+  w.querySelector('[name=colors_more]').value = v.join(','); w.querySelector('[data-cmadd]').hidden = v.length >= CM_MAX;
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-cmadd],[data-cmrm]'), w = b && b.closest('.amp-cm'); if (!w) return;
+  if ('cmrm' in b.dataset) b.parentElement.remove(); else b.insertAdjacentHTML('beforebegin', ampCmOne('#ffffff'));
+  ampCmSync(w);
+});
+document.addEventListener('input', e => { const w = e.target.type === 'color' && e.target.closest('.amp-cm'); if (w) ampCmSync(w); });
 
 // ── Experten-Einstellungen neu angeordnet (27.11.2026, User: „besser anordnen, intuitiver machen, aktuell sehr unübersichtlich“ →
 // Leinwand FEwxAgkDBgEtk7WxMBVYgf, „Variante A ist gut“). Nur App/Agent — /filament auf 3DSEARCH bleibt unverändert. Die Felder sind
@@ -12496,7 +13103,7 @@ function ampXSumOf(box, g) {
   } else if (g === 'adhesion') out.push(P('brim_type'), P('brim_width', 'amp_xs_brimw', true), P('skirt_loops', 'amp_xs_skirt'));
   else if (g === 'temp') out.push(P('nozzle'), P('nozzle_temperature', 'amp_xs_nt'), P('bed_temperature', 'amp_xs_bt'));
   else if (g === 'plate') {
-    out.push(P('scale'), P('print_sequence'), P('enable_prime_tower', 'amp_xs_tower'));
+    out.push(P('scale'), P('print_sequence'), P('enable_prime_tower', 'amp_xs_tower'), P('flush_multiplier', 'amp_xs_flush', true));
     const pz = ampXEl(box, 'pause'); if (pz && pz.value.trim()) out.push({ s: t('amp_xs_pause', { v: pz.value.trim() }), chg: true });
     ['orient', 'rot'].forEach(k => { const x = V(k); if (x.chg) out.push({ s: ampXLab(k), chg: true }); });
   }
@@ -12730,11 +13337,17 @@ async function viewLocations() {
   prs.forEach(p => p.ss.sort((a, b) => (a.slots[0].index || 0) - (b.slots[0].index || 0)));
   const sum = ss => t(ss.length === 1 ? 'amp_loc_n1' : 'amp_loc_n', { n: ss.length, kg: kg(ss.reduce((a, s) => a + s.left, 0)) });
   const gCls = s => s.left <= 0 || isLow(s) ? ' bad' : s.total > 0 && s.left / s.total < 0.2 ? ' warn' : '';
-  const row = (s, pr) => `<div class="amp-lrow lchip" ${pr ? '' : 'draggable="true" '}data-id="${s.id}" tabindex="0">${pr ? '' : `<span class="amp-lgrip" aria-hidden="true">${I_GRIP}</span>`}${ring(s)}
+  const row = (s, pr) => `<div class="amp-lrow lchip" ${pr ? '' : 'draggable="true" '}data-id="${s.id}" tabindex="0">${pr ? '' : `<span class="amp-lgrip" aria-hidden="true">${I_GRIP}</span>`}${ampSpool(s)}
       <span class="amp-lrt"><b>${esc(ampSpName(s))}</b><small>${esc(pr ? [s.slots[0].slot === 'ext' ? t('slot_ext') : t('amp_loc_slot', { n: s.slots[0].slot }), s.color_name].filter(Boolean).join(' · ') : s.color_name || s.material || '')}</small></span>
       <b class="amp-lg${gCls(s)}">${esc(g(s.left))}</b></div>`;
-  const list = (k, ss, pr) => { const open = locOpen.has(k), show = open ? ss : ss.slice(0, LOC_MAX);
-    return show.map(s => row(s, pr)).join('') + (ss.length > LOC_MAX ? `<button type="button" class="amp-lmore" data-lmore="${esc(k)}">${esc(open ? t('amp_loc_less') : t('amp_loc_more', { n: ss.length - LOC_MAX }))}</button>` : ''); };
+  // Neue Ansicht (20.12.2026, User: „mehr die Seite füllen mit den Filamenten“): alle Spulen als Kacheln über die ganze Breite, darüber Zahl je Material
+  const na = naOn(), MAX = na && innerWidth >= 768 ? 1e4 : LOC_MAX;
+  const lsum = ss => { if (!na || ss.length < 2) return ''; const m = {}; ss.forEach(s => { const k = s.material || '?'; m[k] = (m[k] || 0) + 1; }); const low = ss.filter(isLow).length;
+    return `<p class="na-lsum">${Object.keys(m).sort((a, b) => m[b] - m[a]).slice(0, 6).map(k => `<span>${esc(k)} <b>${m[k]}</b></span>`).join('')}${low ? `<span class="na-bad">${esc(t(low === 1 ? 'na_low_1' : 'na_low_n', { n: low }))}</span>` : ''}</p>`; };
+  const all_ = cols.map(c => at(c.name).length).concat(prs.map(p => p.ss.length)), odd = all_.filter(n => n <= 6).length % 2 ? all_.map(n => n <= 6).lastIndexOf(true) : -1;   // schmale Karten stehen zu zweit, eine übrige wird breit
+  const big = i => na && (all_[i] > 6 || i === odd) ? ' na-lbig' : '';
+  const list = (k, ss, pr) => { const open = locOpen.has(k), show = open ? ss : ss.slice(0, MAX);
+    return lsum(ss) + show.map(s => row(s, pr)).join('') + (ss.length > MAX ? `<button type="button" class="amp-lmore" data-lmore="${esc(k)}">${esc(open ? t('amp_loc_less') : t('amp_loc_more', { n: ss.length - LOC_MAX }))}</button>` : ''); };
   const menu = (c, i) => `<details class="smenu amp-lmenu" data-k="lm${c.id}"><summary class="amp-lic" aria-label="${esc(t('amp_loc_menu', { l: c.name }))}" title="${esc(t('amp_loc_menu', { l: c.name }))}">${I_LDOTS}</summary><div class="smenu-l">
       <button type="button" data-lren="${c.id}">${esc(t('rename'))}</button>
       <button type="button" data-lphoto="${c.id}">${esc(t(c.img ? 'amp_loc_photo_chg' : 'amp_loc_photo_add'))}</button>
@@ -12748,9 +13361,9 @@ async function viewLocations() {
         <span class="amp-lht"><b>${esc(c.name)}</b><small>${esc(sum(ss))}</small></span>
         ${c.img ? `<button type="button" class="amp-lic amp-lcam" data-lphoto="${c.id}" aria-label="${esc(t('amp_loc_photo_chg'))}" title="${esc(t('amp_loc_photo_chg'))}">${I_CAM_S}</button>` : ''}${menu(c, i)}</header>`
       : `<header class="amp-lhd amp-lh0"><span class="amp-lht"><b>${esc(t('no_location'))}</b><small>${esc(sum(ss))}</small></span></header>`;
-    return `<section class="lcol amp-lcol" data-loc="${esc(c.name)}" data-lid="${c.id}" data-drop="${esc(t('amp_loc_drop'))}">${head}<div class="ldrop">${list(k, ss) || `<p class="hint amp-l0">${esc(t('loc_empty'))}</p>`}</div></section>`;
+    return `<section class="lcol amp-lcol${big(i)}" data-loc="${esc(c.name)}" data-lid="${c.id}" data-drop="${esc(t('amp_loc_drop'))}">${head}<div class="ldrop">${list(k, ss) || `<p class="hint amp-l0">${esc(t('loc_empty'))}</p>`}</div></section>`;
   };
-  const prCol = p => `<section class="amp-lcol amp-lpr"><header class="amp-lhd amp-lh0"><span class="amp-lpri">${I_PRINTER}</span><span class="amp-lht"><b>${esc(t('amp_loc_inpr', { p: p.name }))}</b><small>${esc(sum(p.ss) + ' · ' + t('amp_loc_auto'))}</small></span></header>
+  const prCol = (p, i) => `<section class="amp-lcol amp-lpr${big(cols.length + i)}"><header class="amp-lhd amp-lh0"><span class="amp-lpri">${I_PRINTER}</span><span class="amp-lht"><b>${esc(t('amp_loc_inpr', { p: p.name }))}</b><small>${esc(sum(p.ss) + ' · ' + t('amp_loc_auto'))}</small></span></header>
       <div class="ldrop">${list('p' + p.pid, p.ss, true)}</div></section>`;
   const y = window.scrollY;
   view.innerHTML = `<h1>${t('spools_h')}</h1>${spoolTabs('locations')}
@@ -12936,6 +13549,7 @@ async function ampXNav(force) {
     if (!sm && on && sheet) { sm = mk(k, ''); const st = sheet.querySelector('[data-v="stats"]'); sheet.insertBefore(sm, st ? st.nextSibling : sheet.firstChild); }
     if (sm) { sm.hidden = !on; sm.innerHTML = AMP_X_IC[k].replace('<svg ', '<svg width="22" height="22" ') + `<span>${esc(t('amp_x_nav_' + k))}</span>` + (k === 'orders' && d.orders.n ? `<b class="amp-xn">${d.orders.n}</b>` : ''); }
   }
+  if (naOn() && document.getElementById('naRail')) naSyncSoon();
   if (NX.on && document.getElementById('ampSide')) nxBadges();   // Seitenleiste/Tablet-Leiste (0.28.0)
 }
 setTimeout(() => { if (AMP.agent && AMP.remote) ampXNav(true); }, 1800);
@@ -12956,6 +13570,7 @@ async function ampXGate(k) {
 async function ampXDraw() {
   const box = document.getElementById('sxtra'); if (!box) return;
   const d = await ampXGet(true); if (!document.getElementById('sxtra')) return;
+  if (!box.isConnected) return;   // Seite inzwischen verlassen
   if (!d) { box.innerHTML = `<p class="hint">${esc(t('err_generic'))}</p>`; return; }
   box.innerHTML = `<p class="hint">${esc(t('amp_x_lead'))}</p>` + AMP_X.map(k => {
     const x = d[k] || {};
@@ -13021,6 +13636,8 @@ async function ampLibCat(f) {
   if (!r || !r.ok || !document.getElementById('amplbcat')) return;
   box.hidden = false;
   // Titel + Foto je Eintrag (15.12.2026, Community #285 Chad): nur bei angebotenen Einträgen, Foto nur je Platte (ganzes Modell: Foto unten)
+  // Ganzes Modell als ein Artikel (18.12.2026, Community #318 Chad): bei mehreren Platten Eintrag pl 0 statt je Platte
+  const whole = r.multi && r.sel.length === 1 && r.sel[0] === 0;
   const on = n => r.sel.includes(n) || (r.multi && r.sel.includes(0));
   const tiIn = (n, v, ph) => `<input class="in" type="text" data-catti="${n}" maxlength="80" value="${esc(v || '')}" placeholder="${esc(ph)}" aria-label="${esc(t('amp_lib_cat_ti'))}">`;
   const plDef = p => f.name + ' · ' + t('amp_or_plate', { n: p.n }) + (p.name ? ' · ' + p.name : '');
@@ -13029,7 +13646,11 @@ async function ampLibCat(f) {
     <label class="chk row"><input type="checkbox" id="amplbcaton"${r.sel.length ? ' checked' : ''}> ${esc(t('amp_lib_cat_on'))}</label>
     <div class="amp-lbcat-one amp-lbcat-fo" id="amplbcatfo"${r.sel.length ? '' : ' hidden'}><label class="fld"><span>${esc(t('amp_lib_cat_fo'))}</span><input class="in" type="text" id="amplbcatfoi" list="amplbcatfol" maxlength="160" value="${esc(r.fo || '')}" placeholder="${esc((r.lfo || '').replace(/\//g, ' › ') || t('amp_lib_cat_fo_none'))}"></label>
       <datalist id="amplbcatfol">${(r.fos || []).map(o => `<option value="${esc(o)}">`).join('')}</datalist><p class="hint">${esc(t('amp_lib_cat_fo_p'))}</p></div>
-    ${r.multi ? `<div class="amp-lbcatpl" id="amplbcatpl"${r.sel.length ? '' : ' hidden'}><p class="hint">${esc(t('amp_lib_cat_pl'))}</p>${r.plates.map(p => `<div class="amp-lbcat-it">
+    ${r.multi ? `<div class="amp-lbcat-md" id="amplbcatmd"${r.sel.length ? '' : ' hidden'}>
+        <label class="chk row"><input type="radio" name="amplbcatmd" value="one"${whole ? ' checked' : ''}> ${esc(t('amp_lib_cat_one', { n: r.plates.length }))}</label>
+        <label class="chk row"><input type="radio" name="amplbcatmd" value="pl"${whole ? '' : ' checked'}> ${esc(t('amp_lib_cat_each'))}</label></div>
+      <div class="amp-lbcat-one" data-cated="0" data-catwhole${r.sel.length && whole ? '' : ' hidden'}><label class="fld"><span>${esc(t('amp_lib_cat_ti'))}</span>${tiIn(0, r.ti, f.name)}</label></div>` : ''}
+    ${r.multi ? `<div class="amp-lbcatpl" id="amplbcatpl"${r.sel.length && !whole ? '' : ' hidden'}><p class="hint">${esc(t('amp_lib_cat_pl'))}</p>${r.plates.map(p => `<div class="amp-lbcat-it">
         <label class="chk row"><input type="checkbox" data-catpl="${p.n}"${on(p.n) ? ' checked' : ''}> ${esc(t('amp_or_plate', { n: p.n }))}${p.name ? ' · ' + esc(p.name) : ''}</label>
         <div class="amp-lbcat-ed" data-cated="${p.n}"${on(p.n) ? '' : ' hidden'}><span class="amp-lbcat-im">${plImg(p)}</span><div class="amp-lbcat-f">${tiIn(p.n, p.ti, plDef(p))}
           <div class="amp-lbcat-b"><label class="btn sm ghost"><input type="file" accept="image/*" hidden data-catph="${p.n}">${esc(t(p.pp ? 'amp_lib_cat_pph_chg' : 'amp_lib_cat_pph_add'))}</label>${p.pp ? `<button type="button" class="btn sm ghost" data-catphdel="${p.n}">${esc(t('amp_lib_cat_pph_del'))}</button>` : ''}</div></div></div></div>`).join('')}
@@ -13040,18 +13661,21 @@ async function ampLibCat(f) {
   // Beschreibung, Preis, Bilder, Material (Editor unter Anfragen → Katalog)
   box.querySelectorAll('[data-catfull]').forEach(b => b.onclick = () => { ampOrC.openEd = { lib: f.id, pl: +b.dataset.catfull }; if (dlg.open) dlg.close(); location.hash = '#requests/cat'; });
   const main = box.querySelector('#amplbcaton'), pp = box.querySelector('#amplbcatpl'), fob = box.querySelector('#amplbcatfo');
-  const shown = () => box.querySelectorAll('[data-cated]').forEach(d => { const n = +d.dataset.cated, c = box.querySelector(`[data-catpl="${n}"]`); d.hidden = !main.checked || (c ? !c.checked : false); });
+  const md = () => { const x = box.querySelector('input[name="amplbcatmd"]:checked'); return x ? x.value : ''; };
+  const shown = () => box.querySelectorAll('[data-cated]').forEach(d => { const n = +d.dataset.cated, c = box.querySelector(`[data-catpl="${n}"]`);
+    d.hidden = !main.checked || ('catwhole' in d.dataset ? md() !== 'one' : (c ? !c.checked : false)); });
   const save = async fromMain => {
     let pl = [];
     if (main.checked) {
-      if (!r.multi) pl = [0];
+      if (!r.multi || md() === 'one') pl = [0];
       else {
         if (fromMain) box.querySelectorAll('[data-catpl]').forEach(i => { i.checked = true; });
         pl = [...box.querySelectorAll('[data-catpl]:checked')].map(i => +i.dataset.catpl);
         if (!pl.length) main.checked = false;
       }
     }
-    if (pp) pp.hidden = !main.checked;
+    if (pp) pp.hidden = !main.checked || md() === 'one';
+    const mdb = box.querySelector('#amplbcatmd'); if (mdb) mdb.hidden = !main.checked;
     fob.hidden = !main.checked;
     shown();
     try { const q = await AMP.remote('orders_cat_set', { lib: f.id, pl }); r.sel = q.sel || pl; toast(t(pl.length ? 'amp_lib_cat_ok' : 'amp_lib_cat_off')); ampLibCat(f); }
@@ -13063,6 +13687,7 @@ async function ampLibCat(f) {
   };
   main.onchange = () => save(true);
   box.querySelectorAll('[data-catpl]').forEach(i => { i.onchange = () => save(false); });
+  box.querySelectorAll('input[name="amplbcatmd"]').forEach(i => { i.onchange = () => save(true); });
   box.querySelectorAll('[data-catti]').forEach(i => { i.onchange = () => meta(+i.dataset.catti, { ti: i.value.trim() }); });
   box.querySelector('#amplbcatfoi').onchange = e => meta(0, { fo: e.target.value.trim() });
   box.querySelectorAll('[data-catph]').forEach(i => { i.onchange = async () => {
@@ -13086,6 +13711,7 @@ const AMP_PG_IC = {
   shield: '<path d="M12 3 5 6v5c0 5 3 8.5 7 10 4-1.5 7-5 7-10V6z"/>',
   share: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6"/>',
   flow: '<path d="M4 7h11M4 12h16M4 17h8"/><path d="m17 4 3 3-3 3"/>',
+  wallet: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/>',
 };
 const ampPgIc = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${AMP_PG_IC[k]}</svg>`;
 /** Kopf aller vier Reiter: Titel + Stand, Kurzadresse kopieren, „Seite öffnen“ */
@@ -13146,6 +13772,7 @@ async function ampOrPage(g) {
         ${card('list', 'amp_pg_what', 'amp_pg_what_p', `${row('m_cat', 'amp_pg_m_cat', t('amp_pg_m_cat_p'))}${row('m_file', 'amp_pg_m_file', t('amp_pg_m_file_p'))}${row('m_link', 'amp_pg_m_link', t('amp_pg_m_link_p'))}${row('cart', 'amp_pg_cart', t('amp_pg_cart_p'))}`)}
         ${card('truck', 'amp_pg_del', '', `${row('pick_on', 'amp_pg_pick', t('amp_pg_pick_p'))}${txt('pick', 'amp_pg_pick_t', t('amp_pg_pick_ph'), 100)}
           ${row('ship_on', 'amp_pg_ship', t('amp_pg_ship_p'))}<div class="amp-pg-2"><label class="fld"><span>${esc(t('amp_or_ship_c', { c: CSYM }))}</span>${money('ship')}</label><label class="fld"><span>${esc(t('amp_pg_ship_free'))}</span>${money('ship_free')}</label></div>`)}
+        ${card('wallet', 'amp_pg_ib', 'amp_pg_ib_p', '<div id="pgib"></div>')}
         ${card('flow', 'amp_pg_flow', '', `${row('open', 'amp_or_b_open', t('amp_or_b_open_p'))}
           <div class="amp-pg-row"><span><b>${esc(t('amp_or_f_max'))}</b><small>${esc(t('amp_or_f_max_p'))}</small></span><input class="in num amp-pg-n" data-pk="max" data-pn="1" type="number" min="1" max="100" value="${+c.max || 10}"></div>
           ${row('cam', 'amp_or_b_cam', t('amp_or_b_cam_p'))}${row('drop', 'amp_or_b_drop', t('amp_or_b_drop_p'))}${row('mail', 'amp_or_b_mail', t('amp_or_b_mail_p') + (d.mail ? '' : ' ' + t('amp_or_b_mail_no')))}${row('note', 'amp_or_b_note', t('amp_or_b_note_p'))}`)}
@@ -13167,7 +13794,7 @@ async function ampOrPage(g) {
         ${card('share', 'amp_pg_share', '', `${url ? `<div class="amp-or-lk"><div class="amp-or-qr" id="pgqr"></div><div class="amp-acts amp-pg-sh"><button type="button" class="btn sm pri" id="pgcopy">${esc(t('amp_or_copy'))}</button><button type="button" class="btn sm" id="pgprint">${esc(t('amp_or_qr_print'))}</button><button type="button" class="btn sm ghost" id="pgnew">${esc(t('amp_or_newlink'))}</button></div></div>` : `<p class="hint">${esc(t(c.locked ? 'amp_or_locked' : 'amp_or_nolink'))}</p>`}
           <label class="fld"><span>${esc(t('amp_or_f_slug'))}</span><span class="amp-or-slug"><i>allmyprinters.com/r/</i><input class="in" id="pgslug" maxlength="40" autocapitalize="off" spellcheck="false" value="${esc(c.slug || '')}" placeholder="${esc(t('amp_or_f_slug_ph'))}"><button type="button" class="btn sm" id="pgslugb">${esc(t('save'))}</button></span>
             <small class="hint">${esc(c.slug && c.box && c.box.slug === c.slug ? t('amp_or_slug_ok') : c.box && /slug_taken/.test(c.box.err || '') ? t('amp_or_slug_taken') : t('amp_or_f_slug_p'))}</small></label>
-          ${url ? `<div class="fld"><span>${esc(t('amp_pg_embed'))}</span><pre class="amp-pg-code" id="pgemb">${esc(`<iframe src="${ampOrEmbedUrl(url)}" width="100%" height="900" style="border:0" loading="lazy" title="${c.name || 'AllMyPrinters'}"></iframe>`)}</pre><div class="amp-acts"><button type="button" class="btn sm" id="pgembc">${esc(t('amp_pg_embed_copy'))}</button></div><small class="hint">${esc(t('amp_pg_embed_p'))}</small></div>` : ''}`)}
+          ${url ? `<div class="fld"><span>${esc(t('amp_pg_embed'))}</span><pre class="amp-pg-code" id="pgemb">${esc(`<iframe src="${ampOrEmbedUrl(url)}" width="100%" height="900" style="border:0" loading="lazy" title="${c.name || 'AllMyPrinters'}"></iframe>\n<script src="https://allmyprinters.com/r/embed.js" async></script>`)}</pre><div class="amp-acts"><button type="button" class="btn sm" id="pgembc">${esc(t('amp_pg_embed_copy'))}</button></div><small class="hint">${esc(t('amp_pg_embed_p'))}</small></div>` : ''}`)}
       </div>
       <aside class="amp-pg-prev"><div class="amp-pg-ph"><b>${esc(t('amp_pg_prev'))}</b><span class="seg"${url && !pvOk ? ' hidden' : ''}><button type="button" data-pv="m" class="on">${esc(t('amp_pg_prev_m'))}</button><button type="button" data-pv="d">${esc(t('amp_pg_prev_d'))}</button></span></div>
         ${url && !pvOk ? `<div class="amp-pg-nopv" id="pgnopv"><b>${esc(t('amp_pg_prev_no_h'))}</b><p>${esc(t('amp_pg_prev_no_p'))}</p><a class="btn pri" href="${esc(url)}" target="_blank" rel="noopener">${esc(t('amp_pg_open'))} ↗</a></div>`
@@ -13209,6 +13836,7 @@ async function ampOrPage(g) {
     v = !m ? [] : v.includes(m) ? v.filter(x => x !== m) : v.concat(m);
     if (await save({ mats: v })) mats.querySelectorAll('[data-mat]').forEach(x => x.classList.toggle('on', x.dataset.mat ? (c.mats || []).includes(x.dataset.mat) : !(c.mats || []).length));
   });
+  ampOrInfoEd(view.querySelector('#pgib'), c, save);
   // Logo + Titelbild
   view.querySelectorAll('[data-pimg]').forEach(i => i.onchange = async () => {
     const file = i.files && i.files[0], k = i.dataset.pimg; i.value = ''; if (!file) return;
@@ -13229,6 +13857,48 @@ async function ampOrPage(g) {
     if (sl && !/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(sl)) { toast(t('amp_or_slug_bad')); return; }
     if (await save({ slug: sl })) setTimeout(() => { if (g === navGen && ampOrC.pg === 'page') ampOrPage(g); }, 2500);
   };
+}
+
+// ── Freie Infoblöcke der Anfrage-Seite (18.12.2026, Community #319 Chad): Block (Titel) mit Einträgen (Name, Text, Link, Bild z. B. QR-Code).
+// Kunden klappen die Blöcke auf. Alles speichert sofort (ganze Liste); ids entstehen hier, damit ein neuer Eintrag gleich ein Bild bekommen kann.
+const AMP_IB_B = 4, AMP_IB_E = 6;
+const ampIbId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), x => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
+function ampOrInfoEd(box, c, save) {
+  if (!box) return;
+  const ib = JSON.parse(JSON.stringify(c.info || []));
+  const push = () => { const go = async () => { const ok = await save({ info: ib }); if (ok) (c.info || []).forEach((b, i) => (b.e || []).forEach((e, j) => { if (ib[i] && ib[i].e[j] && ib[i].e[j].id === e.id) ib[i].e[j].im = e.im; })); return ok; }; return go(); };
+  const draw = () => {
+    box.innerHTML = `${ib.map((b, i) => `<div class="amp-ib" data-ib="${i}">
+        <div class="amp-ib-h"><input class="in" data-ibt maxlength="60" value="${esc(b.t || '')}" placeholder="${esc(t('amp_pg_ib_t_ph'))}" aria-label="${esc(t('amp_pg_ib_t'))}">
+          <button type="button" class="btn sm ghost" data-ibx title="${esc(t('amp_pg_ib_del'))}" aria-label="${esc(t('amp_pg_ib_del'))}">×</button></div>
+        ${(b.e || []).map((e, j) => `<div class="amp-ib-e" data-ie="${j}">
+          <div class="amp-ib-im">${e.im ? `<img src="orders/p/i${esc(e.id)}?v=${+e.im}" alt="">` : '<i></i>'}
+            <span><label class="btn sm ghost"><input type="file" accept="image/png,image/jpeg,image/webp" hidden data-iei>${esc(t(e.im ? 'amp_pg_ib_im_chg' : 'amp_pg_ib_im_add'))}</label>${e.im ? `<button type="button" class="btn sm ghost" data-ieix>${esc(t('amp_pg_img_rm'))}</button>` : ''}</span></div>
+          <div class="amp-ib-f"><input class="in" data-ien maxlength="60" value="${esc(e.n || '')}" placeholder="${esc(t('amp_pg_ib_n_ph'))}" aria-label="${esc(t('amp_pg_ib_n'))}">
+            <textarea class="in" data-iex maxlength="600" rows="2" placeholder="${esc(t('amp_pg_ib_x_ph'))}" aria-label="${esc(t('amp_pg_ib_x'))}">${esc(e.x || '')}</textarea>
+            <input class="in" data-ieu type="url" maxlength="300" inputmode="url" spellcheck="false" autocapitalize="off" value="${esc(e.u || '')}" placeholder="${esc(t('amp_pg_ib_u_ph'))}" aria-label="${esc(t('amp_pg_ib_u'))}"></div>
+          <button type="button" class="btn sm ghost amp-ib-ex" data-iex2 title="${esc(t('amp_pg_ib_e_del'))}" aria-label="${esc(t('amp_pg_ib_e_del'))}">×</button></div>`).join('')}
+        ${(b.e || []).length < AMP_IB_E ? `<button type="button" class="btn sm" data-iea>+ ${esc(t('amp_pg_ib_e_add'))}</button>` : ''}</div>`).join('')}
+      ${ib.length < AMP_IB_B ? `<button type="button" class="btn sm${ib.length ? '' : ' pri'}" id="pgiba">+ ${esc(t('amp_pg_ib_add'))}</button>` : ''}`;
+    const at = el => { const bi = +el.closest('[data-ib]').dataset.ib, ee = el.closest('[data-ie]'); return { b: ib[bi], bi, e: ee ? ib[bi].e[+ee.dataset.ie] : null, ei: ee ? +ee.dataset.ie : -1 }; };
+    box.querySelectorAll('[data-ibt]').forEach(i => i.onchange = () => { at(i).b.t = i.value.trim(); push(); });
+    box.querySelectorAll('[data-ien]').forEach(i => i.onchange = () => { at(i).e.n = i.value.trim(); push(); });
+    box.querySelectorAll('[data-iex]').forEach(i => i.onchange = () => { at(i).e.x = i.value.trim(); push(); });
+    box.querySelectorAll('[data-ieu]').forEach(i => i.onchange = async () => { const a = at(i); a.e.u = i.value.trim(); if (await push() === true) i.value = (((c.info || [])[a.bi] || {}).e || [])[a.ei] ? c.info[a.bi].e[a.ei].u : i.value; });
+    box.querySelectorAll('[data-ibx]').forEach(b => b.onclick = async () => { const a = at(b); if ((a.b.t || a.b.e.length) && !confirm(t('amp_pg_ib_del_q'))) return; ib.splice(a.bi, 1); await push(); draw(); });
+    box.querySelectorAll('[data-iex2]').forEach(b => b.onclick = async () => { const a = at(b); a.b.e.splice(a.ei, 1); await push(); draw(); });
+    box.querySelectorAll('[data-iea]').forEach(b => b.onclick = async () => { const a = at(b); a.b.e.push({ id: ampIbId(), n: '', x: '', u: '', im: 0 }); await push(); draw(); const f = box.querySelector(`[data-ib="${a.bi}"] [data-ie="${a.b.e.length - 1}"] [data-ien]`); if (f) f.focus(); });
+    const add = box.querySelector('#pgiba'); if (add) add.onclick = async () => { ib.push({ id: ampIbId(), t: '', e: [{ id: ampIbId(), n: '', x: '', u: '', im: 0 }] }); await push(); draw(); const f = box.querySelector(`[data-ib="${ib.length - 1}"] [data-ibt]`); if (f) f.focus(); };
+    box.querySelectorAll('[data-iei]').forEach(i => i.onchange = async () => {
+      const a = at(i), file = i.files && i.files[0]; i.value = ''; if (!file) return;
+      let b64; try { b64 = await ampImgShrink(file, 800, true); } catch (e) { toast(t('amp_lib_photo_err')); return; }
+      if (!(await push())) return;
+      try { const r = await AMP.remote('orders_page_img', { k: 'i' + a.e.id, b64 }); Object.assign(c, r.cfg); a.e.im = (((r.cfg.info || [])[a.bi] || {}).e || [])[a.ei] ? r.cfg.info[a.bi].e[a.ei].im : Date.now(); toast(t('amp_saved')); draw(); }
+      catch (e) { toast(t(/bad_file/.test(e && e.message) ? 'amp_lib_photo_err' : 'err_generic')); }
+    });
+    box.querySelectorAll('[data-ieix]').forEach(b => b.onclick = async () => { const a = at(b); b.disabled = true; try { await AMP.remote('orders_page_img', { k: 'i' + a.e.id, remove: true }); a.e.im = 0; draw(); } catch (e) { toast(t('err_generic')); b.disabled = false; } });
+  };
+  draw();
 }
 
 // ── Preise & Rechnung: Kalkulation für Angebote (Filament, Strom, Maschinenstunde, Aufschlag) ──
@@ -13732,7 +14402,8 @@ const ampTlSub = x => [x.state === 'rec' ? t('amp_tl_s_rec') : x.state === 'rend
 // und Modelle auf 3DSEARCH. Nur im Agenten (Apps bekommen nur noch Fehlerbehebungen, 10.12.2026).
 // Die Unterreiter der Seiten (Drucker-Reiter, Spulen-Reiter, Bibliotheks-Leiste) bleiben im Code: die Seitenleiste zeigt eigene Links
 // bzw. spiegelt die Knöpfe der Bibliothek (ein Klick löst das Original aus), CSS blendet die Originale nur am PC aus.
-const NX = { on: !!AMP.agent,   // auch in der gekoppelten Handy-App (15.12.2026) — dort nur das Suchfeld, Leisten der App bleiben (html.amp-nxapp)
+const NX = { on: !!AMP.agent && !naOn(),   // 20.12.2026: nur in der bisherigen Ansicht — die neue baut amp-na.js (naBuild)
+    // auch in der gekoppelten Handy-App (15.12.2026) — dort nur das Suchfeld, Leisten der App bleiben (html.amp-nxapp)
   key: '', v: '', sig: '', libSig: '', pal: null, q: '', sel: 0, flt: 'all', rows: [], msGen: 0, ms: null, msQ: '', msT: 0, ver: '', pro: false, spLoad: false, prLoad: 0, last: null };
 const NX_P = {
   printer: '<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7"/>',
@@ -13775,7 +14446,7 @@ const nxKbd = () => nxMac() ? '⌘ K' : t('amp_nx_ctrl') + ' K';
 /** Aktiver Bereich aus der Route (app.js route(), um amp-views erweitert) */
 function nxKeyOf(r) {
   const v = r.v, s = r.sub;
-  if (v === 'printers' && s === 'library') return 'library';
+  if ((v === 'printers' && s === 'library') || v === 'parts') return 'library';
   if (v === 'printers') return 'printers';
   if (['print', 'edit', 'gcode'].includes(v)) return 'print';
   if (['spools', 'locations', 'catalog', 'labels'].includes(v)) return 'spools';
@@ -13904,9 +14575,9 @@ function nxSubs(key, r) {
   if (lbx) {
     // Bibliothek: Ansichten + Ordner aus ihrer eigenen Leiste (.amp-lbside) — Knöpfe gespiegelt, ein Klick löst das Original aus
     const side = key === 'library' ? view.querySelector('.amp-lbside') : null;
-    const sig = side ? side.innerHTML : '';
-    if (sig !== NX.libSig || (!side && lbx.firstChild)) {
-      NX.libSig = sig; lbx.innerHTML = '';
+    const onPt = key === 'library' && r.v === 'parts', sig = side ? side.innerHTML : onPt ? 'parts' : '';
+    if (sig !== NX.libSig || (!side && !onPt && lbx.firstChild)) {
+      NX.libSig = sig; lbx.innerHTML = onPt ? L('#library', t('amp_pt_allm'), false) + L('#parts', t('amp_pt_h'), true) : '';
       if (side) for (const sec of ['views', 'folders']) {
         const s = side.querySelector(`[data-sec="${sec}"]`); if (!s) continue;
         s.querySelectorAll('button').forEach((b, i) => {
@@ -13919,6 +14590,7 @@ function nxSubs(key, r) {
           c.onclick = () => nxOrigClick('.amp-lbside', `[data-sec="${sec}"]`, i);
           lbx.appendChild(c);
         });
+        if (sec === 'views' && AMP.agent && AMP.remote) lbx.insertAdjacentHTML('beforeend', L('#parts', t('amp_pt_h'), false));   // KI-Teile (19.12.2026)
       }
     }
     if (side) nxLibChips(side);
@@ -14037,7 +14709,7 @@ function nxLibChips(side) {
     const h = document.createElement('span'); h.className = 'nx-lbh'; h.textContent = p.lbl; row.appendChild(h);
     p.bs.forEach((b, j) => {
       const c = document.createElement('button');
-      c.type = 'button'; c.className = 'nx-chip' + (b.classList.contains('on') ? ' on' : '') + (b.classList.contains('lnk') ? ' nx-chipl' : '');
+      c.type = 'button'; c.className = 'nx-chip' + (b.classList.contains('on') ? ' on' : '') + (p.sec === 'fit' && !j ? ' nx-def' : '') + (b.classList.contains('lnk') ? ' nx-chipl' : '');
       const n = b.querySelector('b');
       c.innerHTML = `<span>${esc(nxLabel(b))}</span>${n && n.textContent ? `<b>${esc(n.textContent)}</b>` : ''}`;
       c.onclick = () => nxOrigClick('.amp-lbside', `[data-sec="${p.sec}"]`, j);
@@ -14092,6 +14764,7 @@ function nxCmds() {
     { ic: 'plus', l: t('add_spool'), kw: 'new spool neue spule anlegen filament', act: () => { location.hash = 'spools'; setTimeout(() => editSpool(null), 350); }, q: 1 },
     { ic: 'printer', l: t('tab_printers'), kw: 'printers drucker übersicht overview', act: go('printers') },
     ...(hasCam ? [{ ic: 'cam', l: t('amp_cw_h'), kw: 'cameras kamera webcam live', act: go('cams'), q: 1 }] : []),
+    ...(AMP.agent && AMP.remote ? [{ ic: 'box', l: t('amp_pt_h'), kw: 'ai parts ki teile claude chatgpt openscad', act: go('parts') }] : []),
     ...(AMP.remote ? [{ ic: 'list', l: t('amp_q_h'), kw: 'queue warteschlange', act: go('pqueue'), q: 1 }] : []),
     { ic: 'clock', l: t('pr_tab_jobs'), kw: 'jobs druckaufträge prints', act: go('jobs') },
     { ic: 'wrench', l: t('pr_tab_maint'), kw: 'maintenance wartung', act: go('maint') },
@@ -14106,7 +14779,7 @@ function nxCmds() {
     { ic: 'clock', l: t('tab_history'), kw: 'history verlauf', act: go('history') },
     { ic: 'chart', l: t('tab_stats'), kw: 'statistics statistik', act: go('stats') },
     { ic: 'gear', l: t('tab_settings'), kw: 'settings einstellungen', act: go('settings'), q: 1 },
-    ...['general', 'print', 'spools', 'alerts', 'agent', 'extras', 'data'].map(g => ({ ic: 'gear', l: t('tab_settings') + ' › ' + t('amp_sg_' + g), kw: 'settings einstellungen ' + g, act: go('settings/' + g) })),
+    ...(naOn() ? naSetList().flatMap(([g, ps]) => ps.map(p => ({ ic: 'gear', l: t('tab_settings') + ' › ' + t('na_s_' + p), kw: 'settings einstellungen ' + p + ' ' + t('na_sg_' + g), act: go('settings/' + p) }))) : ['general', 'print', 'spools', 'alerts', 'agent', 'extras', 'data'].map(g => ({ ic: 'gear', l: t('tab_settings') + ' › ' + t('amp_sg_' + g), kw: 'settings einstellungen ' + g, act: go('settings/' + g) }))),
     { ic: 'bell', l: t('amp_news_h'), kw: 'news neuigkeiten', act: go('news') },
     { ic: 'scan', l: t('scan_btn'), kw: 'scan qr code scannen', act: () => { const s = document.getElementById('fmScan'); if (s) s.click(); } },
     { ic: document.documentElement.getAttribute('data-theme') === 'dark' ? 'sun' : 'moon', l: t(document.documentElement.getAttribute('data-theme') === 'dark' ? 'amp_nx_light_mode' : 'amp_nx_dark_mode'), kw: 'theme dark light dunkel hell design',
@@ -17273,5 +17946,857 @@ function edXToolBind(cur, box) {
   if (cur.tool === 'cut') edCutBind(cur, box);
 }
 const edXTool = cur => edX(cur) && (cur.tool === 'measure' || cur.tool === 'cut');
+
+// ═══ Neue Ansicht (20.12.2026, Entwurf A „Nach Bereichen“, User: „gefällt mir gut“ → grün) ═══════════════════════════════════════════
+// Im Agenten und in den Apps (seit 0.35.3 auch ohne Agent). Links die Bereiche (Drucken, Drucker, Modelle, Filament, Werkstatt, Einstellungen), daneben
+// das Menü des Bereichs, oben Suche + Werkzeuge; am Handy Kopf mit Seitenname (Antippen = Menü des Bereichs) und untere Leiste.
+// Die bisherige Ansicht (nxBuild in amp-views.js) bleibt vollständig: Einstellungen → Aussehen → Oberfläche (localStorage amp_view = 'old').
+// Funktionen statt const, wo app.js sie beim Zeichnen braucht (wird weiter oben ausgewertet als dieser Teil).
+function naHas() { return !!(AMP.agent || window.AMPNative); }   // seit 0.35.3 auch in den Apps ohne Agent (User 20.12.2026: „in den apps das design auch anpassen“)
+function naOn() { try { return naHas() && localStorage.getItem('amp_view') !== 'old'; } catch (e) { return naHas(); } }
+/** Spulenverwaltung aus (gilt für alle Geräte am Agenten, db.settings.amp_spools_off; kommt mit settings_get/printers/spools) */
+function naNoSp() { if (!naHas()) return false; if (NA) return !!NA.noSp; try { return localStorage.getItem('amp_nosp') === '1'; } catch (e) { return false; } }
+var NA = { area: '', menu: '', bar: '', sheet: '', lib: null, libAt: 0, libBusy: false, jobs: null, jobsAt: 0, jobsBusy: false, noSp: (() => { try { return localStorage.getItem('amp_nosp') === '1'; } catch (e) { return false; } })(),
+  camOff: new Set(), camOn: new Set(), setOpen: null, nav: null, ver: '', pro: false, raf: 0, pic: null };
+const NA_P = {
+  print: 'M8 3h8v6l-4 5-4-5zM12 14v3M4 21h16', printers: 'M4 21V4h16v17M4 8h16M10 8v3l2 2 2-2V8M8 17h8M2 21h20', models: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
+  spools: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', workshop: 'M4 20V10M10 20V4M16 20v-7M21 20H3', settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
+  more: 'M4 7h16M4 12h16M4 17h16', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16', bell: 'M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4',
+  moon: 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z', sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6L19 19M5 19l1.4-1.4M17.6 6.4L19 5',
+  help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01', down: 'M6 9l6 6 6-6', up: 'M6 15l6-6 6 6', right: 'M9 6l6 6-6 6', plus: 'M12 5v14M5 12h14', cam: 'M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
+  // 0.35.1: Kacheln und Zeilen (Mehr-Menü, Einstellungen)
+  jobs: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.5 2', costs: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15 9a3 3 0 0 0-2.6-1.4c-3.3 0-4.2 2.2-4.2 4.4s.9 4.4 4.2 4.4A3 3 0 0 0 15 15M7 11h5M7 13h5', studio: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01', requests: 'M4 13l2.5-8h11L20 13v6H4zM4 13h5l1.2 2.5h3.6L15 13h5',
+  phone: 'M7 2.5h10v19H7zM11 18.5h2', screen: 'M3 5h18v12H3zM9 21h6M12 17v4', link: 'M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7L12 17', agent: 'M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01',
+  news: 'M4 10v4h3l8 5V5l-8 5zM18.5 9a4 4 0 0 1 0 6', guide: 'M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14', chat: 'M4 5h16v11H11l-5 4v-4H4z', flag: 'M5 21V4h11l-1.5 4L16 12H5', cup: 'M5 9h12v6a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5zM17 10h2a2 2 0 0 1 0 5h-2M9 3v3M13 3v3',
+  trophy: 'M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 4.5 3.4 5M17 6h3c0 3-1 4.5-3.4 5M12 14v4M8 20h8', globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18', slice: 'M12 3l8 4-8 4-8-4zM4 12l8 4 8-4M4 17l8 4 8-4', send: 'M3 11l18-7-7 18-3-8zM11 14l10-10', low: 'M12 4L2.5 20h19zM12 10v4M12 17h.01',
+  scale: 'M4 20h16M6 20l1-9h10l1 9M12 11V6M8 6h8', chip: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4', eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', house: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', spark: 'M12 3l2 6.5L20.5 12 14 14l-2 7-2-7-6.5-2L10 9.5z',
+  share: 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', save: 'M12 3v12M7 10l5 5 5-5M5 21h14' };
+const NA_PI = { general: 'globe', look: 'sun', print: 'slice', orca: 'send', cost: 'costs', spools: 'spools', low: 'low', usage: 'scale', slots: 'chip', alerts: 'bell', watch: 'eye', devices: 'phone', ha: 'house', mcp: 'spark', shares: 'share', about: 'info', extras: 'grid', password: 'lock', data: 'save' };
+const NA_GI = { device: 'phone', print: 'print', filament: 'spools', alerts: 'bell', connect: 'link', agent: 'agent' };
+const naI = (k, w = 22) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="${w < 18 ? 2.4 : 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${NA_P[k]}"/></svg>`;
+/** Einstellungsnamen: App ohne Agent hat für ein paar Seiten eigene Wörter (…_app), sonst stünde dort „Agent“ oder etwas, das nur der Agent kann */
+const naTa = k => { if (agApp()) { const v = t(k + '_app'); if (v !== k + '_app') return v; } return t(k); };
+const naPhone = () => window.matchMedia('(max-width: 767px)').matches;
+const naWide = () => window.matchMedia('(min-width: 1100px)').matches;
+const naAllP = () => ((pv.data && pv.data.connections) || []).flatMap(c => (c.printers || []).map(p => ({ prov: c.provider, p })));
+/** Genau ein Drucker (0.35.3, User: „ist es mühsam jedes mal drucker übersicht … direkt zu seinem drucker“): „Drucker“ öffnet gleich seine Seite.
+ *  Ab dem zweiten Drucker wieder die Übersicht. Gesperrt (Tarif) oder noch nicht geladen: null */
+const naSolo = () => { if (!naOn()) return null; const L = naAllP(); return L.length === 1 && !L[0].p.locked ? L[0] : null; };
+const naXOn = k => { const d = ampXState && ampXState.d; return !!(d && d[k] && d[k].on); };
+const naRoute = () => { try { return route(); } catch (e) { return { v: 'printers' }; } };
+/** Bereich einer Seite */
+function naArea(r) {
+  const v = r.v, s = r.sub;
+  if (v === 'printers') return s === 'library' ? 'models' : s === 'jobs' ? 'workshop' : 'printers';
+  if (['print', 'edit', 'gcode'].includes(v)) return 'print';
+  if (['models', 'model', 'contests', 'contest', 'parts'].includes(v)) return 'models';
+  if (['spools', 'low', 'locations', 'catalog', 'labels', 'import', 'history'].includes(v)) return 'spools';
+  if (['stats', 'costs', 'studio', 'requests'].includes(v)) return 'workshop';
+  if (v === 'settings') return 'settings';
+  return 'help';   // Anleitung, Neuigkeiten
+}
+const naHome = { print: '#print', printers: '#printers', models: '#library', spools: '#spools', workshop: '#jobs', settings: '#settings', help: '#guide' };
+const naAreaT = a => t({ print: 'tab_print', printers: 'tab_printers', models: 'amp_nav_models', spools: 'na_filament', workshop: 'amp_nx_workshop', settings: 'tab_settings', help: 'amp_nx_help_s', more: 'amp_more' }[a]);
+
+// ── Einstellungen: Seiten je Gruppe; og = Gruppe der bisherigen Ansicht (alte Links gehen in beiden) ──
+const NA_SET = [
+  ['device', ['general', 'look']], ['print', ['print', 'orca', 'cost']], ['filament', ['spools', 'low', 'usage', 'slots']], ['alerts', ['alerts', 'watch']],
+  ['connect', ['devices', 'ha', 'mcp', 'shares']], ['agent', ['about', 'extras', 'password', 'data']] ];
+const NA_OG = { look: 'general', orca: 'print', cost: 'print', low: 'spools', usage: 'spools', slots: 'spools', watch: 'alerts', devices: 'agent', ha: 'agent', mcp: 'print', shares: 'agent', password: 'agent', about: 'general' };
+/** Ziel eines Links #settings/<x> in der neuen Ansicht; „agent“ hieß bisher die Gruppe mit „Gerät koppeln“ (Anleitungen, Lesezeichen) */
+function naSetTo(g) { if (g === 'agent') return naSetList().some(x => x[1].includes('devices')) ? 'devices' : 'about'; return naSetPage(g) ? g : ''; }
+function naSetPage(g) { return NA_SET.some(x => x[1].includes(g)); }
+function naOldGroup(g) { return NA_OG[g] || g; }
+
+// ── Menü eines Bereichs: [{ h, items: [{ l, href | act, on, n, warn, cls }] }] ──
+function naMenuOf(area, r) {
+  const it = (href, l, on, n, x) => Object.assign({ href, l, on: !!on, n: n || n === 0 ? String(n) : '' }, x || {});
+  const G = [];
+  if (area === 'printers') {
+    const s = r.v === 'printers' && !r.one ? r.sub || 'overview' : '', L = naAllP(), cams = ampCwPrinters().length;
+    const qn = ampQC.d && ampQC.d.on ? ampQC.d.jobs.filter(j => j.state === 'wait').length : 0;
+    const due = ((pv.data && pv.data.maint) || []).filter(x => x.state === 'due').length;
+    const solo = naSolo(), own = solo && (s === 'overview' || r.one === String(solo.p.id));
+    if (solo) { G.push({ items: [it('#printers', solo.p.name, own, naPShort(solo.p)), ...(s === 'cams' ? [it('#cams', t('amp_cw_h'), true)] : []), ...(AMP.remote ? [it('#pqueue', t('amp_q_h'), s === 'pqueue', qn || '')] : []),
+      it('#maint', t('pr_tab_maint'), s === 'maint', due || ''), it('#connect', t('pr_tab_connect'), s === 'connect')] }); return G; }
+    G.push({ items: [it('#printers', t('pr_tab_overview'), s === 'overview'), ...(cams > 1 || s === 'cams' ? [it('#cams', t('amp_cw_h'), s === 'cams')] : []),
+      ...(AMP.remote ? [it('#pqueue', t('amp_q_h'), s === 'pqueue', qn || '')] : []), it('#maint', t('pr_tab_maint'), s === 'maint', due || '')] });
+    G.push({ h: t('na_my_printers'), items: [...L.map(({ p }) => it('#printer/' + encodeURIComponent(p.id), p.name, r.one === String(p.id), naPShort(p))), it('#connect', t('pr_tab_connect'), s === 'connect')] });
+  } else if (area === 'models') {
+    naLibLoad();
+    const L = naLibMenu(), here = r.v === 'printers' && r.sub === 'library', V = (v, f) => here && (f !== undefined ? lb.folder === f : lb.folder === '*' && lb.view === v);
+    const lib = (l, v, f, n, x) => Object.assign({ l, n: n === undefined ? '' : String(n), on: V(v, f), act: () => naLibGo(v, f) }, x || {});
+    G.push({ find: 1, items: [it('#models', t('amp_nav_find'), r.v === 'models' || r.v === 'model', '', { ic: 'search', big: t('na_find_p') }), it('#contests', t('amp_ct_h'), r.v === 'contests' || r.v === 'contest', '', { ic: 'trophy' })] });
+    G.push({ h: t('tab_library'), items: [...L.views.map(x => lib(x.v === 'all' ? t('na_all_models') : lbViewTxt(x.v), x.v, undefined, x.n)), ...(AMP.remote ? [it('#parts', t('amp_pt_h'), r.v === 'parts')] : [])] });
+    if (L.folders.length || here) G.push({ h: t('na_folders'), items: [...L.folders.map(x => lib(lbFolderTxt(x.p), 'all', x.p, x.n, { dep: x.dep })),
+      ...(here ? [{ l: t('amp_lib_newf'), plus: 1, act: () => { const b = view.querySelector('.amp-lbside [data-newf]'); if (b) b.click(); } }] : [])] });
+    if (here && naPhone()) for (const [sec, lbl] of [['types', t('amp_lib_type_h')], ['fit', t('amp_lib_fit_h')], ['tags', t('amp_lt_h')]]) {
+      const bs = [...view.querySelectorAll(`.amp-lbside [data-sec="${sec}"] button`)]; if (bs.length < 2 && sec !== 'tags') continue;
+      G.push({ h: lbl, items: bs.map((b, i) => ({ l: nxLabel(b), n: (b.querySelector('b') || {}).textContent || '', on: b.classList.contains('on') && i > 0, act: () => nxOrigClick('.amp-lbside', `[data-sec="${sec}"]`, i) })) });
+    }
+  } else if (area === 'spools') {
+    const a = (st.spools || []).filter(s => !s.archived), low = a.filter(isLow).length;
+    if (!naNoSp()) {
+      G.push({ h: t('na_stock'), items: [it('#spools', t('amp_nx_allsp'), r.v === 'spools', a.length || ''), it('#low', t('na_low'), r.v === 'low', low || ''), it('#locations', t('tab_locations'), r.v === 'locations', (st.locations || []).length || ''),
+        it('#history', t('na_bookings'), r.v === 'history')] });
+      G.push({ h: t('na_tools'), items: [{ l: t('na_labels'), on: r.v === 'labels', act: () => ampLabels(a.map(s => s.id)) }, it('#catalog', t('tab_catalog'), r.v === 'catalog'), it('#import', t('na_import'), r.v === 'import')] });
+    } else G.push({ items: [it('#settings/spools', t('na_sp_h'), false)] });
+  } else if (area === 'workshop') {
+    G.push({ h: t('na_review'), items: [it('#jobs', t('tab_history'), r.v === 'printers' && r.sub === 'jobs'), it('#stats', t('tab_stats'), r.v === 'stats')] });
+    if (AMP.remote) {
+      const xs = [['costs', 'costs'], ['studio', 'studio'], ['requests', 'orders']].filter(([v, k]) => naXOn(k) || r.v === v);
+      G.push({ h: t('amp_sg_extras'), items: [...xs.map(([v, k]) => it('#' + v, t('amp_x_nav_' + k), r.v === v, k === 'orders' && ampXState && ampXState.d && ampXState.d.orders ? ampXState.d.orders.n || '' : '')),
+        ...(xs.length < 3 ? [it('#settings/extras', t('na_x_more'), false)] : [])] });
+    }
+  } else if (area === 'settings') {
+    const cur = naSetCur(r);
+    G.push({ items: [it('#settings', t('na_set_all'), r.v === 'settings' && !cur, '', { ic: 'grid' })] });
+    for (const [g, ps] of naSetList()) G.push({ h: naTa('na_sg_' + g), fold: g, open: NA.setOpen ? NA.setOpen === g : ps.includes(cur), items: ps.map(p => it('#settings/' + p, naTa('na_s_' + p), p === cur)) });
+  } else if (area === 'print') {
+    G.push({ items: naPrintSteps(r) });
+    G.push({ h: t('na_direct'), items: [it('#gcode', t('na_gcode'), r.v === 'gcode'), it('#edit', t('na_editor'), r.v === 'edit')] });
+  } else if (area === 'help') {
+    G.push({ items: [it('#guide', t('amp_guide_link'), r.v === 'guide'), it('#news', t('amp_news_h'), r.v === 'news'), ...(agApp() ? [it('#agent', t('amp_gt_tile'), r.v === 'agent')] : []), it(`https://allmyprinters.com/${LANG}/community/`, t('amp_cm_link'), false, '', { ext: 1 }), it('#printers', t('amp_rep_btn'), false, '', { rep: 1 }),
+      ...(window.AMPNative ? [] : [it(`https://allmyprinters.com/${LANG}/donate/`, t('amp_coffee'), false, '', { ext: 1 })])] });
+  } else if (area === 'more') {
+    const W = naMenuOf('workshop', r).flatMap(g => g.items).filter(x => !(naNoSp() && x.href === '#jobs')), ic = { '#jobs': 'jobs', '#stats': 'workshop', '#costs': 'costs', '#studio': 'studio', '#requests': 'requests' };
+    G.push({ look: 'tiles', h: t('amp_nx_workshop'), items: W.map(x => ic[x.href] ? Object.assign(x, { ic: ic[x.href] }) : Object.assign(x, { ic: 'plus', l: t('na_m_more'), quiet: 1 })) });
+    G.push({ look: 'list', h: t('tab_settings'), items: naSetList().map(([g, ps]) => ({ l: naTa('na_sg_' + g), ic: NA_GI[g], d: naGrpTxt(g, ps), act: () => naSheet('set:' + g), keep: 1, on: r.v === 'settings' && ps.includes(naSetCur(r)), next: 1 })) });
+    G.push({ look: 'tiles', h: t('na_m_help'), items: [it('#guide', t('na_m_guide'), r.v === 'guide', '', { ic: 'guide' }), it('#news', t('amp_news_h'), r.v === 'news', '', { ic: 'news', cls: 'nx-news' }), ...(agApp() ? [it('#agent', t('amp_gt_tile'), r.v === 'agent', '', { ic: 'agent' })] : []),
+      it(`https://allmyprinters.com/${LANG}/community/`, t('amp_cm_link'), false, '', { ext: 1, ic: 'chat' }), it('#printers', t('na_m_report'), false, '', { rep: 1, ic: 'flag' })] });
+    G.push({ look: 'list', items: [{ l: t('amp_nx_dark_mode'), ic: 'moon', act: naTheme, keep: 1, sw: document.documentElement.getAttribute('data-theme') === 'dark' },
+      ...(window.AMPNative ? [] : [it(`https://allmyprinters.com/${LANG}/donate/`, t('amp_coffee'), false, '', { ext: 1, ic: 'cup' })])] });
+  } else if (area.startsWith('set:')) {
+    const g = naSetList().find(x => x[0] === area.slice(4));
+    if (g) G.push({ look: 'list', big: NA_GI[g[0]], h: naTa('na_sg_' + g[0]), items: g[1].map(p => it('#settings/' + p, naTa('na_s_' + p), r.v === 'settings' && naSetCur(r) === p, '', { ic: NA_PI[p], d: naTa('na_d_' + p), next: 1 })) });
+  }
+  return G;
+}
+/** gewählte Einstellungsseite; leer = Übersicht mit allen Kacheln (#io = Sicherung) */
+function naSetCur(r) { return r.group && naSetPage(r.group) ? r.group : r.anchor === 'io' ? 'data' : ''; }
+/** Was in einer Gruppe steckt: kurzer Satz, sonst (Seiten fehlen auf diesem Gerät) die Namen der Seiten */
+function naGrpTxt(g, ps) { return ps.length === NA_SET.find(x => x[0] === g)[1].length ? naTa('na_gd_' + g) : ps.map(p => naTa('na_s_' + p)).join(', '); }
+/** Seiten, die es auf diesem Gerät gibt (ohne Steuerleitung oder im iPhone-Fenster fehlen welche) */
+function naSetList() {
+  const rm = !!AMP.remote, hide = new Set([...(rm ? [] : [...(agApp() ? ['orca', 'mcp'] : ['orca', 'mcp', 'devices']), 'ha', 'shares', 'password', 'extras']), ...(naNoSp() ? ['low', 'usage', 'slots'] : [])]);
+  return NA_SET.map(([g, ps]) => [g, ps.filter(p => !hide.has(p))]).filter(x => x[1].length);
+}
+function naPShort(p) { return !p.online ? t('st_offline') : p.job ? Math.max(0, Math.min(100, p.job.progress || 0)) + ' %' : p.busy ? t('st_printing') : ''; }
+/** Druckseite: die Schritte als Sprungmarken mit dem, was gerade gewählt ist */
+/** Druckseite: Fächer mit Spule und Rest statt nur Material, Modellfeld mit Bild (nur ergänzen, die Logik bleibt in viewPrint) */
+function naPrintDress(f) {
+  // PC und Tablet: die zwei Direktwege als Knöpfe neben der Überschrift (stehen nicht mehr im Menü); der Editor nimmt das gewählte Modell mit
+  const h1 = view.querySelector(':scope > h1');
+  if (h1 && !view.querySelector('.na-pdir')) { const w = document.createElement('nav'); w.className = 'na-pdir'; w.setAttribute('aria-label', t('na_direct')); w.innerHTML = `<a class="btn" href="#gcode">${esc(t('na_gcode'))}</a><button type="button" class="btn">${esc(t('na_editor'))}</button>`; w.querySelector('button').onclick = () => { const b = document.getElementById('ampedopen'); if (b) b.click(); else location.hash = 'edit'; }; h1.before(w); }
+  const pi = f.querySelector('input[name=printer]:checked'), x = pi && naAllP().find(y => y.prov + ':' + y.p.id === pi.value);
+  if (x && naNoSp()) f.querySelectorAll('#pslots label.pick').forEach(l => {
+    const i = l.querySelector('input[name=slot]'), sl = i && (x.p.slots || []).find(s => String(s.index) === i.value), b = l.querySelector('.t b'), h = l.querySelector('.t .hint'), c = sl && sl.color ? naColTxt(sl.color) : '';
+    if (!c || !b || !h || l.dataset.nak === c + sl.material) return;
+    if (l.dataset.nah === undefined) l.dataset.nah = h.textContent;
+    l.dataset.nak = c + sl.material; b.textContent = c; h.textContent = [l.dataset.nah, sl.material].filter(Boolean).join(', ');
+  });
+  if (x && !naNoSp()) f.querySelectorAll('#pslots label.pick').forEach(l => {
+    const i = l.querySelector('input[name=slot]'), sl = i && (x.p.slots || []).find(s => String(s.index) === i.value), sp = sl && naSp(sl), b = l.querySelector('.t b'), h = l.querySelector('.t .hint'), k = sp ? sp.id + '|' + sp.left : '';
+    if (!sp || !b || !h || l.dataset.nak === k) return;
+    if (l.dataset.nah === undefined) l.dataset.nah = h.textContent;
+    l.dataset.nak = k; b.textContent = naSpN(sp); h.textContent = [l.dataset.nah, sp.material, g(sp.left)].filter(Boolean).join(', '); h.classList.toggle('na-bad', isLow(sp));
+  });
+  naPrint3d(f);
+}
+/** Druckseite: das gewählte Modell in 3D zum Drehen, nie ein Foto (User 20.12.2026). Aus der Bibliothek kommt das fertige Netz, sonst wird die Datei
+ *  hier im Browser gelesen; geht beides nicht (zu groß, kein WebGL), bleibt das aus der Datei gezeichnete Plattenbild. */
+const NA3 = { key: '', box: null, v: null, url: '', run: 0, file: null, plates: null };
+function na3Stop() { if (NA3.v) { try { NA3.v.destroy(); } catch (e) {} } if (NA3.url) URL.revokeObjectURL(NA3.url); if (NA3.box) NA3.box.remove(); Object.assign(NA3, { key: '', box: null, v: null, url: '' }); NA3.run++; }
+function naPrint3d(f) {
+  const d = f.querySelector('#pdrop'), inp = f.querySelector('#pfile'); if (!d || !inp) return;
+  const many = ps.stls && ps.stls.length > 1, file = many ? null : ps.stls && ps.stls.length ? ps.stls[0].file : inp.files && inp.files[0], ext = file ? (/\.(stl|3mf)$/i.exec(file.name) || [, ''])[1].toLowerCase() : '';
+  const id = ps.lib && ps.lib.id, fl = id && ((lb.d && lb.d.files) || (NA.lib && NA.lib.files) || []).find(q => q.id === id), pl = f.querySelector('#pplates input[name=plate]:checked'), n = +(pl && pl.value) || +ps.wantPlate || 1;
+  const key = fl ? ['l', id, fl.v, n, fl.preview].join('-') : ext ? ['f', file.name, file.size, file.lastModified, n].join('-') : '';
+  if (NA3.key === key && (!key || (NA3.box && NA3.box.isConnected))) return;
+  na3Stop(); NA3.key = key; d.classList.toggle('na-has3', !!key); if (!key) return;
+  const box = NA3.box = document.createElement('div'); box.className = 'na-3d'; box.id = 'na3d'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', t('na_3d_h')); box.title = t('na_3d_hint');
+  box.innerHTML = `<div class="na-3dv"></div><div class="na-3dt">${Object.keys(LB_VIEWS).map(k => `<button type="button" class="icon-btn" data-view="${k}" title="${esc(t('lib_v_' + k))}" aria-label="${esc(t('lib_v_' + k))}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LB_VIEWS[k]}</svg></button>`).join('')}</div><span class="na-3dw"><span class="spin"></span></span>`;
+  d.before(box);
+  // Mausrad scrollt die Seite; erst nach einem Klick ins Modell zoomt es (bis die Maus das Bild verlässt)
+  let hot = false; box.addEventListener('pointerdown', () => { hot = true; }); box.addEventListener('pointerleave', () => { hot = false; }); box.addEventListener('wheel', e => { if (!hot) e.stopPropagation(); }, true);
+  box.addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b && NA3.v) NA3.v.view(b.dataset.view); });
+  const run = NA3.run, here = () => run === NA3.run && box.isConnected;
+  const flat = () => { if (!here()) return; if (NA3.v) { try { NA3.v.destroy(); } catch (e) {} NA3.v = null; } const p = fl && ((fl.plates || []).find(q => q.n === n && !q.empty && q.thumb) || (fl.plates || []).find(q => !q.empty && q.thumb)), k = fl ? (p && p.n) || fl.thumb : 0;
+    if (!k) { box.hidden = true; d.classList.remove('na-has3'); return; } box.classList.add('na-3df'); box.innerHTML = `<img src="api.php?a=lib_thumb&amp;id=${fl.id}&amp;n=${k}&amp;v=${fl.v}" alt="">`; };
+  (async () => {
+    let url = '';
+    if (fl && fl.mesh && fl.preview === 'ok' && (fl.plates || []).some(p => p.n === n && !p.empty)) url = `api.php?a=lib_mesh&id=${fl.id}&n=${n}&v=${fl.v}`;
+    else {
+      if (!ext || !window.AMPMesh || file.size > (naPhone() ? 25 : 80) * 1048576) return flat();
+      await new Promise(z => setTimeout(z, 30)); if (!here()) return;   // erst zeichnen, dann rechnen
+      const fk = [file.name, file.size, file.lastModified].join('|'), P = NA3.file === fk ? NA3.plates : (await AMPMesh.build(file, ext)).plates; if (!here()) return;
+      NA3.file = fk; NA3.plates = P; const p = P.find(q => q.n === n && !q.empty) || P.find(q => !q.empty); if (!p || !p.gz) return flat();
+      url = NA3.url = URL.createObjectURL(new Blob([p.gz]));
+    }
+    if (!window.FMLibView) return flat();
+    NA3.v = window.FMLibView(box.querySelector('.na-3dv')); await NA3.v.load(url); if (here()) box.classList.add('na-3dok');
+  })().catch(e => { console.warn('3D', e && e.message); flat(); });
+}
+function naPrintSteps(r) {
+  const on = r.v === 'print', f = on && view.querySelector('#pf'); if (f) naPrintDress(f); if (!f) return [{ l: t('tab_print'), href: '#print', on }];
+  const tx = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : '', jump = sel => () => { const e = view.querySelector(sel); if (e) e.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
+  const S1 = [...f.querySelectorAll(':scope > .step')], at = (l, el, sub) => el && !el.hidden ? { l, sub, act: jump('[data-nastep="' + (el.dataset.nastep = el.dataset.nastep || 's' + (++naPrintSteps.n)) + '"]') } : null;
+  const pr = f.querySelector('input[name=printer]:checked'), sl = f.querySelector('input[name=slot]:checked'), fn = f.querySelector('#pfname');
+  const sn = sl && sl.closest('label') ? tx(sl.closest('label').querySelector('.t b, b')) : '';
+  const file = ps.lib || ps.src || ps.file || (view.querySelector('#pfile') || {}).value ? tx(fn) : '';
+  const t1 = view.querySelector('#ptime'), tm = t1 && !view.querySelector('#pprev').hidden ? tx(t1) : '';
+  return [at(t('na_st_printer'), S1[0], pr ? tx(pr.closest('label').querySelector('.t b')) : ''), at(t('na_st_model'), S1[1], file), at(t('na_filament'), S1[2], sn), at(t('na_st_pre'), f.querySelector('#ppre'), ''),
+    at(t('na_st_prev'), view.querySelector('#pprev'), tm), at(t('na_st_go'), view.querySelector('#psend').hidden ? f.querySelector('#pslice') && f.querySelector('.amp-slrow') : view.querySelector('#psend'), '')].filter(Boolean);
+}
+naPrintSteps.n = 0;
+
+// ── Bibliothek im Menü: Ansichten und Ordner auch, wenn eine andere Seite offen ist ──
+function naLibLoad(force) {
+  if (lb.d && lb.d.files) { NA.lib = lb.d; return; }
+  if (NA.libBusy || (!force && NA.lib && Date.now() - NA.libAt < 120000)) return;
+  NA.libBusy = true; NA.libAt = Date.now();
+  api('lib_list').then(d => { NA.lib = d; naSyncSoon(); }).catch(() => {}).finally(() => { NA.libBusy = false; });
+}
+function naLibMenu() {
+  const files = ((NA.lib && NA.lib.files) || []).filter(f => !f.parent);
+  const views = LB_LISTV.map(v => ({ v, n: files.filter(f => lbViewOk(f, v)).length })).filter(x => x.v === 'all' || x.n);
+  const paths = lbPaths(files), noF = files.filter(f => !f.folder).length;
+  return { views, folders: paths.map(p => ({ p, dep: lbSegs(p).length - 1, n: files.filter(f => lbInF(f, p)).length })).concat(paths.length && noF ? [{ p: '', dep: 0, n: noF }] : []) };
+}
+function naLibGo(v, f) {
+  if (f !== undefined) pref('lib_f', f); else pref('lib_f', '*');
+  if (naRoute().sub === 'library' && lb.d) { lb.view = f !== undefined ? 'all' : v; lb.folder = f !== undefined ? f : '*'; lb.tag = null; lb.q = ''; drawLib(); window.scrollTo(0, 0); naSync(); }
+  else { NA.libWant = f !== undefined ? 'all' : v; location.hash = 'library'; }
+}
+/** von viewLib (build_web.py): die im Menü gewählte Ansicht gleich öffnen */
+function naLibView() { const v = NA.libWant; NA.libWant = null; if (v && lb.view !== v) lb.view = v; }
+
+// ── Aufbau ──
+function naTheme() { AMP_THEME.set(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); setTimeout(naSync, 0); if (NA.sheet) naSheetDraw(); }
+function naBuild() {
+  const H = document.documentElement; H.classList.add('amp-na');
+  const areas = [['print', 1], ['printers'], ['models'], ['spools'], ['workshop'], ['settings', 2], ['help']];   // Hilfe nur am PC und nur, solange sie offen ist
+  const rail = document.createElement('nav'); rail.id = 'naRail'; rail.className = 'na-rail'; rail.setAttribute('aria-label', t('na_areas'));
+  rail.innerHTML = `<a class="na-logo" href="#printers" aria-label="AllMyPrinters"><span><i></i><i></i><i></i></span><strong>AllMyPrinters</strong></a>` + areas.map(([k, x]) => `<div class="na-ar" data-nar="${k}"><a href="${naHome[k]}" data-na="${k}"${x === 1 ? ' class="na-go"' : x === 2 ? ' class="na-last"' : ''}>${naI(k, 24)}<span>${esc(naAreaT(k))}</span><b data-nan="${k}" hidden></b></a>${x === 1 ? '' : `<button type="button" class="na-ex" data-nax="${k}" aria-expanded="false" aria-controls="naMenu" aria-label="${esc(naAreaT(k) + ', ' + t('na_pages'))}">${naI('down', 16)}</button>`}</div>`).join('');
+  rail.addEventListener('click', naNavClick);
+  const menu = document.createElement('nav'); menu.id = 'naMenu'; menu.className = 'na-menu';
+  const top = document.createElement('header'); top.id = 'naTop'; top.className = 'na-top';
+  top.innerHTML = `<button type="button" class="na-title" id="naTitle" aria-expanded="false" aria-controls="naSheet"><span></span>${naI('down', 16)}</button>
+    <button type="button" class="na-search" id="naSearch" aria-haspopup="dialog">${naI('search', 18)}<span>${esc(t('na_search'))}</span><kbd>${esc(nxKbd())}</kbd></button><span class="na-grow"></span>
+    <div class="na-tools"><button type="button" data-nat="search" class="na-only-s" aria-label="${esc(t('na_search'))}" title="${esc(t('na_search'))}">${naI('search')}</button>
+      <button type="button" data-nat="scan" aria-label="${esc(t('scan_btn'))}" title="${esc(t('scan_btn'))}">${naI('scan')}</button>
+      <a href="#news" class="na-not-p nx-news" aria-label="${esc(t('amp_news_h'))}" title="${esc(t('amp_news_h'))}">${naI('bell')}<i></i></a>
+      <button type="button" data-nat="theme" class="na-not-p" aria-label="${esc(t('theme_toggle'))}" title="${esc(t('theme_toggle'))}"><span class="nx-moon">${naI('moon')}</span><span class="nx-sun">${naI('sun')}</span></button>
+      <a href="#guide" class="na-not-p" aria-label="${esc(t('amp_nx_help'))}" title="${esc(t('amp_nx_help'))}">${naI('help')}</a></div>`;
+  const bar = document.createElement('nav'); bar.id = 'naBar'; bar.className = 'na-bar'; bar.setAttribute('aria-label', t('na_areas'));
+  const sh = document.createElement('div'); sh.id = 'naSheet'; sh.className = 'na-sheet'; sh.hidden = true;
+  document.body.insertBefore(rail, document.body.firstChild); rail.append(menu);   // ein Menü (0.35.2): die Seiten des offenen Bereichs stehen in der Leiste unter seinem Namen
+  const main = document.getElementById('view'); main.parentNode.insertBefore(top, main); document.body.append(sh, bar);
+  bar.addEventListener('click', e => { const b = e.target.closest('[data-nabar]'); if (!b) return; if (b.dataset.nabar === 'more') { e.preventDefault(); naSheet(NA.sheet === 'more' ? '' : 'more'); } else naSheet(''); });
+  top.querySelector('#naTitle').onclick = () => naSheet(NA.sheet ? '' : NA.area || 'printers');
+  top.querySelector('#naSearch').onclick = () => nxOpen();
+  top.addEventListener('click', e => { const b = e.target.closest('[data-nat]'); if (!b) return;
+    if (b.dataset.nat === 'search') nxOpen(); else if (b.dataset.nat === 'theme') naTheme(); else { const s = document.getElementById('fmScan'); if (s) s.click(); } });
+  const click = e => {
+    const b = e.target.closest('[data-nami]'); if (!b) return;
+    const it = (b.closest('#naSheet') ? naSheetDraw.items : naMenuDraw.items)[+b.dataset.nami]; if (!it) return;
+    if (it.fold) { NA.setOpen = it.open ? '-' : it.fold; NA.menu = ''; naSync(); return; }
+    if (it.act) { e.preventDefault(); if (!it.keep) naSheet(''); it.act(); } else naSheet('');
+  };
+  menu.addEventListener('click', click); sh.addEventListener('click', click);
+  // Zurück-Taste (App) und Esc schließen das Menü; die alte „Mehr“-Leiste gibt es hier nicht
+  window.AMP_moreClose = () => { const o = !!NA.sheet; naSheet(''); return o; };
+  document.addEventListener('keydown', e => {
+    const typing = e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) && !(NX.pal && !NX.pal.open && NX.pal.contains(e.target));
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); if (nxOpenQ()) nxClose(); else nxOpen(); return; }
+    if (e.key === 'Escape' && NA.sheet && !nxOpenQ() && !dlg.open) { naSheet(''); const b = document.getElementById('naTitle'); if (b) b.focus(); return; }
+    if (typing || e.ctrlKey || e.metaKey || e.altKey || dlg.open || nxOpenQ()) return;
+    if (e.key === '/') { e.preventDefault(); nxOpen(); } else if ((e.key === 'd' || e.key === 'D') && !e.shiftKey && ps_ok()) { e.preventDefault(); location.hash = 'print'; }
+  });
+  new MutationObserver(naSyncSoon).observe(view, { childList: true, subtree: true });
+  window.addEventListener('hashchange', () => { NA.setOpen = null; NA.nav = null; naSheet(''); setTimeout(naSync, 0); });
+  let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (NA.sheet && naWide()) naSheet(''); if (NA.area === 'settings') naSetShow(naSetCur(naRoute())); naSync(); }, 150); });
+  AMP.native('info', {}).then(i => { NX.ver = (i && i.version) || ''; }).catch(() => {});
+  if (!(st.spools || []).length) loadSpools().then(naSyncSoon).catch(() => {});
+  if (!pv.data && (naRoute().v !== 'printers' || naRoute().sub)) loadPrinters(false).then(naSyncSoon).catch(() => {});
+  setInterval(() => { if (document.visibilityState !== 'visible') return; const r = naRoute(); if (r.v !== 'printers' || ['pqueue', 'maint', 'jobs', 'connect'].includes(r.sub)) loadPrinters(false).then(naSyncSoon).catch(() => {}); }, 30000);
+  naSync();
+}
+function naNoSpSet(v) {
+  if (NA.noSp === v) return; NA.noSp = v;
+  try { if (v) localStorage.setItem('amp_nosp', '1'); else localStorage.removeItem('amp_nosp'); } catch (e) {}
+  document.documentElement.classList.toggle('amp-nosp', v); if (naOn()) { NA.menu = ''; naSync(); }
+  if (NA_SPR.includes(naRoute().v) && !dlg.open) render();   // Seite rund um Spulen offen: Hinweis bzw. Liste zeigen
+}
+const NA_SPR = ['spools', 'low', 'locations', 'labels', 'history'];
+function naSyncSoon() { if (!naOn() || NA.raf) return; NA.raf = requestAnimationFrame(() => { NA.raf = 0; naSync(); }); }
+const naItem = (it, i, sheet) => {
+  const a = it.href ? `a href="${esc(it.href)}"${it.ext ? ' target="_blank" rel="noopener"' : ''}${it.rep ? ' data-report=""' : ''}` : 'button type="button"', tag = it.href ? 'a' : 'button';
+  return `<${a} class="na-mi${it.big ? ' na-mbig' : ''}${it.on ? ' on' : ''}${it.sub !== undefined ? ' na-sb' : ''}" data-nami="${i}"${it.on ? ' aria-current="page"' : ''}${it.dep ? ` style="padding-left:${10 + it.dep * 14}px"` : ''}>${it.plus ? naI('plus', 15) : it.ic ? naI(it.ic, it.big ? 24 : 19) : ''}<span>${esc(it.l)}${it.big ? `<small>${esc(it.big)}</small>` : ''}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.n !== '' && it.n !== undefined ? `<em>${esc(it.n)}</em>` : ''}${it.ext ? '<em aria-hidden="true">↗</em>' : ''}${it.next && sheet ? naI('right', 16) : ''}</${tag}>`;
+};
+/** Kachel (Symbol über dem Namen) und Zeile (Symbol, Name, kurzer Satz) für „Mehr“ und die Einstellungen */
+const naTag = it => it.href ? ['a', `href="${esc(it.href)}"${it.ext ? ' target="_blank" rel="noopener"' : ''}${it.rep ? ' data-report=""' : ''}`] : ['button', 'type="button"'];
+const naTile = (it, i) => { const [tag, at] = naTag(it); return `<${tag} ${at} class="na-tl${it.on ? ' on' : ''}${it.quiet ? ' na-tq' : ''}${it.cls ? ' ' + it.cls : ''}" data-nami="${i}"${it.on ? ' aria-current="page"' : ''}>${naI(it.ic, 23)}${it.n ? `<em>${esc(it.n)}</em>` : it.cls ? '<i></i>' : ''}<span>${esc(it.l)}</span></${tag}>`; };
+const naLine = (it, i) => { const [tag, at] = naTag(it); return `<${tag} ${at} class="na-ln${it.on ? ' on' : ''}" data-nami="${i}"${it.on ? ' aria-current="page"' : ''}${it.sw !== undefined ? ` role="switch" aria-checked="${it.sw}"` : ''}>${naI(it.ic, 23)}<span><b>${esc(it.l)}</b>${it.d ? `<small>${esc(it.d)}</small>` : ''}</span>${it.sw !== undefined ? '<u class="na-swi" aria-hidden="true"></u>' : it.ext ? '<em aria-hidden="true">↗</em>' : naI('right', 16)}</${tag}>`; };
+function naGroups(G, store, sheet) {
+  store.items = [];
+  return G.map(g => {
+    if (!g.items.length) return '';
+    if (g.look) {
+      const n = g.items.length, h = g.h ? g.big ? `<p class="na-mh na-mhb">${naI(g.big, 26)}${esc(g.h)}</p>` : `<p class="na-mh">${esc(g.h)}</p>` : '';
+      return `<div class="na-mg">${h}<div class="${g.look === 'tiles' ? 'na-tls' : 'na-lns'}"${g.look === 'tiles' ? ` style="--n:${n > 4 ? 3 : n}"` : ''}>${g.items.map(it => (g.look === 'tiles' ? naTile : naLine)(it, store.items.push(it) - 1)).join('')}</div></div>`;
+    }
+    let h = `<div class="na-mg${g.find ? ' na-find' : ''}">`;
+    if (g.fold && !sheet) { const i = store.items.push({ fold: g.fold, open: g.open }) - 1; h += `<button type="button" class="na-mf" data-nami="${i}" aria-expanded="${g.open}"><span>${esc(g.h)}</span>${naI(g.open ? 'up' : 'down', 16)}</button>`; if (!g.open) return h + '</div>'; }
+    else if (g.h) h += `<p class="na-mh">${esc(g.h)}</p>`;
+    return h + g.items.map(it => naItem(it, store.items.push(it) - 1, sheet)).join('') + '</div>';
+  }).join('');
+}
+/** Aufgeklappter Bereich der Leiste am PC: der offene Bereich, außer ein anderer wurde mit dem Pfeil auf- oder dieser zugeklappt ('' = keiner) */
+const naNavOpen = () => { const k = NA.nav === null ? NA.area : NA.nav; return k === 'print' ? '' : k; };
+function naMenuDraw(r) {
+  const el = document.getElementById('naMenu'); if (!el) return;
+  const k = naNavOpen(), row = k && document.querySelector(`#naRail [data-nar="${k}"]`);
+  document.querySelectorAll('#naRail [data-nax]').forEach(b => { const o = b.dataset.nax === k; if (b.getAttribute('aria-expanded') !== String(o)) b.setAttribute('aria-expanded', String(o)); });
+  el.hidden = !row || row.hidden; if (el.hidden) { NA.menu = ''; NA.menuA = ''; el.innerHTML = ''; naMenuDraw.items = []; return; }
+  if (row.nextElementSibling !== el) row.after(el);
+  const h = naGroups(naMenuOf(k, r), naMenuDraw);
+  if (h !== NA.menu) {
+    const y = el.scrollTop, ch = NA.menuA === k; NA.menu = h; NA.menuA = k; el.innerHTML = h; el.setAttribute('aria-label', naAreaT(k)); el.scrollTop = ch ? y : 0;
+    const on = el.querySelector('.na-mi.on'); if (on && on.offsetTop + on.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = on.offsetTop - el.clientHeight / 2;   // viele Ordner oder Drucker: der offene Punkt ist zu sehen
+  }
+}
+/** PC: Pfeil klappt einen Bereich auf oder zu, ohne die Seite zu wechseln; der Name des Bereichs öffnet ihn, auf seiner ersten Seite klappt er um */
+function naNavClick(e) {
+  const x = e.target.closest('[data-nax]'), a = !x && e.target.closest('a[data-na]'), k = x ? x.dataset.nax : a ? a.dataset.na : '';
+  if (!k || (a && (e.ctrlKey || e.metaKey || e.shiftKey))) return;
+  if (x || (location.hash || '#printers') === a.getAttribute('href')) { NA.nav = naNavOpen() === k ? '' : k; NA.setOpen = null; naSync(); } else NA.nav = null;
+}
+/** Handy (ganzer Bildschirm) und Tablet (Fläche neben der Leiste): Menü des Bereichs, „Mehr“, Einstellungsgruppen */
+function naSheet(what) {
+  const el = document.getElementById('naSheet'); if (!el || NA.sheet === what) return;
+  NA.sheet = what; el.hidden = !what; document.documentElement.classList.toggle('na-open', !!what);
+  if (what) { naSheetDraw(); el.scrollTop = 0; } naSync();
+}
+function naSheetDraw() {
+  const el = document.getElementById('naSheet'); if (!el || !NA.sheet) return;
+  const back = NA.sheet.startsWith('set:');
+  el.innerHTML = (back ? `<button type="button" class="na-back">${naI('right', 16)}<span>${esc(t('amp_more'))}</span></button>` : '') + naGroups(naMenuOf(NA.sheet, naRoute()), naSheetDraw, true);
+  if (back) el.querySelector('.na-back').onclick = () => naSheet('more');
+}
+/** Name der offenen Seite (Handy-Kopf) */
+function naTitle(r) {
+  if (NA.sheet) return naAreaT(NA.sheet.startsWith('set:') ? 'settings' : NA.sheet);
+  if (r.one) { const x = naAllP().find(y => String(y.p.id) === r.one); if (x) return x.p.name; }
+  const on = naMenuOf(NA.area, r).flatMap(g => g.items).find(x => x.on);
+  return NA.area === 'printers' && (r.sub || 'overview') === 'overview' ? (naSolo() ? naSolo().p.name : naAreaT('printers')) : NA.area === 'settings' && !naSetCur(r) ? naAreaT('settings') : NA.area === 'print' && r.v === 'print' ? naAreaT('print') : on ? on.l : naAreaT(NA.area);
+}
+function naSync() {
+  if (!naOn() || !document.getElementById('naRail')) return;
+  const r = naRoute(), H = document.documentElement; NA.area = naArea(r);
+  if (NA3.box && !NA3.box.isConnected) na3Stop();   // Druckseite verlassen: WebGL freigeben
+  H.dataset.na = NA.area; H.dataset.nav = r.one || (r.v === 'printers' && !r.sub && naSolo()) ? 'printer' : r.sub || r.v; H.classList.toggle('amp-nosp', naNoSp());
+  document.querySelectorAll('#naRail [data-na]').forEach(a => { const on = a.dataset.na === NA.area; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); if (a.dataset.na === 'spools') a.hidden = a.parentNode.hidden = naNoSp(); });
+  const low = naNoSp() ? 0 : (st.spools || []).filter(s => !s.archived && isLow(s)).length, nO = naXOn('orders') ? +ampXState.d.orders.n || 0 : 0;
+  document.querySelectorAll('#naRail [data-nan]').forEach(b => { const n = b.dataset.nan === 'spools' ? low : b.dataset.nan === 'workshop' ? nO : 0; b.hidden = !n; const s = n > 99 ? '99+' : String(n || ''); if (b.textContent !== s) b.textContent = s; });
+  naMenuDraw(r);
+  const ti = document.querySelector('#naTitle'), tx = naTitle(r), sp = ti.querySelector('span'); if (sp.textContent !== tx) sp.textContent = tx;
+  ti.setAttribute('aria-expanded', String(!!NA.sheet)); ti.setAttribute('aria-label', tx + ', ' + t('na_pages'));
+  const items = [['printers', naHome.printers], ['models', naHome.models], ['print', naHome.print], naNoSp() ? ['jobs', '#jobs'] : ['spools', naHome.spools], ['more', '#']];
+  const act = NA.sheet === 'more' || NA.sheet.startsWith('set:') ? 'more' : naNoSp() && r.sub === 'jobs' ? 'jobs' : ['workshop', 'settings', 'help'].includes(NA.area) ? 'more' : NA.area;
+  const bh = items.map(([k, href]) => `<a href="${href}" data-nabar="${k}" class="${k === 'print' ? 'na-go' : ''}${k === act ? ' on' : ''}"${k === act ? ' aria-current="page"' : ''}${k === 'more' ? ' role="button"' : ''}>${naI(k === 'jobs' ? 'workshop' : k, 23)}<span>${esc(k === 'jobs' ? t('tab_history') : naAreaT(k))}</span>${k === 'spools' && low ? `<b>${low}</b>` : k === 'more' && nO ? `<b>${nO}</b>` : ''}</a>`).join('');
+  if (bh !== NA.bar) { NA.bar = bh; document.getElementById('naBar').innerHTML = bh; }
+  document.title = tx === 'AllMyPrinters' ? tx : tx + ' – AllMyPrinters';
+  if (NA.area === 'models') naLibAfter();
+  // Seiten, die in der bisherigen Ansicht eine gemeinsame Überschrift hatten, heißen wie ihr Menüpunkt
+  const hk = { catalog: 'tab_catalog', locations: 'tab_locations', history: 'na_bookings', gcode: 'na_gcode' }[r.v], h1 = hk && view.querySelector(':scope > h1, :scope > .ph-row h1');
+  if (h1 && h1.textContent !== t(hk)) h1.textContent = t(hk);
+}
+
+// ═══ Bausteine ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+const naMs = s => new Date(String(s).replace(' ', 'T') + (String(s).includes('T') || String(s).length <= 10 ? '' : 'Z')).getTime();
+const naDiff = ms => { const a = new Date(), b = new Date(ms); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); return Math.round((b - a) / 864e5); };
+const naClock = ms => new Date(ms).toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit', ...HC });
+const naCap = s => s ? s.charAt(0).toLocaleUpperCase(LANG) + s.slice(1) : s;
+/** Tag in Worten: heute, gestern, Wochentag (bis 6 Tage zurück), sonst Datum */
+function naDayTxt(ms, long) {
+  const d = naDiff(ms);
+  if (d === 0) return t('na_today'); if (d === -1) return t('na_yesterday');
+  if (d < 0 && d > -7 && !long) return naCap(new Date(ms).toLocaleDateString(LANG, { weekday: 'long' }));
+  return naCap(new Date(ms).toLocaleDateString(LANG, Object.assign({ weekday: 'long', day: 'numeric', month: 'long' }, Math.abs(d) > 300 ? { year: 'numeric' } : {})));
+}
+function naDone(min) {
+  const ms = Date.now() + min * 60000, d = naDiff(ms), c = naClock(ms);
+  return d === 0 ? t('na_done_0', { t: c }) : d === 1 ? t('na_done_1', { t: c }) : t('na_done_n', { d: new Date(ms).toLocaleDateString(LANG, { weekday: 'long' }), t: c });
+}
+const naDur = m => m >= 60 ? (m % 60 ? t('na_dur_hm', { h: nf.format(Math.floor(m / 60)), m: m % 60 }) : t('na_dur_h', { h: nf.format(Math.floor(m / 60)) })) : t('na_dur_m', { m: Math.max(1, Math.round(m)) });
+const naList = a => { const x = a.filter(Boolean); return x.length < 2 ? x.join('') : x.slice(0, -1).join(', ') + ' ' + t('na_and') + ' ' + x[x.length - 1]; };
+/** Farbname eines Hex-Werts in Worten (Fächer ohne Spule) */
+function naColTxt(h) {
+  const m = /^#?([0-9a-f]{6})/i.exec(h || ''); if (!m) return '';
+  const n = parseInt(m[1], 16), r = (n >> 16) / 255, g_ = ((n >> 8) & 255) / 255, b = (n & 255) / 255, mx = Math.max(r, g_, b), mn = Math.min(r, g_, b), l = (mx + mn) / 2, d = mx - mn;
+  const flat = l > 0.85 ? 'white' : l < 0.18 ? 'black' : 'grey'; let k = flat;
+  if (d >= 0.08 && (l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn)) >= 0.15) {
+    let H = mx === r ? 60 * (((g_ - b) / d) % 6) : mx === g_ ? 60 * ((b - r) / d + 2) : 60 * ((r - g_) / d + 4); if (H < 0) H += 360;
+    k = l < 0.4 && H >= 15 && H < 45 ? 'brown' : H < 15 || H >= 340 ? 'red' : H < 45 ? 'orange' : H < 70 ? 'yellow' : H < 165 ? 'green' : H < 250 ? 'blue' : H < 290 ? 'purple' : 'pink';
+  }
+  return t('fam_' + k);
+}
+/** Spule von vorn: Wickel so groß wie der Rest (Ring = Flansch, Mitte = Nabe) */
+function naReel(s, w = 88, full) {
+  const cs = s.colors && s.colors.length > 1 ? s.colors : [s.color || '#888888'], f = full ? 1 : Math.max(0, Math.min(100, +s.pct || 0)) / 100;
+  const hub = 13.2, rim = 40.5, rf = Math.sqrt(hub * hub + f * (rim * rim - hub * hub)), rm = (hub + rf) / 2, sw = rf - hub, C = 2 * Math.PI * rm, seg = C / cs.length;
+  const wind = f > 0.002 ? cs.map((c, i) => `<circle cx="44" cy="44" r="${rm.toFixed(2)}" fill="none" stroke="${esc(c)}" stroke-width="${sw.toFixed(2)}"${cs.length > 1 ? ` stroke-dasharray="${seg.toFixed(2)} ${(C - seg).toFixed(2)}" stroke-dashoffset="${(-i * seg).toFixed(2)}"` : ''}/>`).join('')
+    + `<circle cx="44" cy="44" r="${rf.toFixed(2)}" fill="none" stroke="var(--na-ring)" stroke-width="1"/>` : '';
+  return `<svg class="na-reel" viewBox="0 0 88 88" width="${w}" height="${w}" aria-hidden="true"><circle cx="44" cy="44" r="43" fill="var(--bg)" stroke="var(--na-ring)" stroke-width="2"/>${wind}<circle cx="44" cy="44" r="13.2" fill="var(--bg)" stroke="var(--na-ring)" stroke-width="2"/></svg>`;
+}
+/** Kleine Farbscheibe eines Fachs */
+const naDisc = (cs, empty) => `<span class="na-disc${empty ? ' na-empty' : ''}" aria-hidden="true"${empty ? '' : ` style="background:${cs.length > 1 ? `conic-gradient(${cs.map((c, i) => `${esc(c)} ${(i / cs.length * 360).toFixed(0)}deg ${((i + 1) / cs.length * 360).toFixed(0)}deg`).join(',')})` : esc(cs[0])}"`}><i></i></span>`;
+// Schichtenbild: der Umriss kommt aus dem Vorschaubild des Drucks (durchsichtiger Hintergrund), sonst eine schlichte Form
+const naShapes = new Map(), NA_FORM = Array.from({ length: 30 }, (_, i) => { const q = i / 29, w = 0.54 + 0.4 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(2 * q - 1), 5)), 0.5); return [(1 - w) / 2, w]; });
+function naShape(img) {
+  if (!img) return NA_FORM; const k = img.length + ':' + img.slice(-40); if (naShapes.has(k)) return naShapes.get(k) || NA_FORM;
+  naShapes.set(k, null); if (naShapes.size > 30) naShapes.delete(naShapes.keys().next().value);
+  const im = new Image(); im.onload = () => { try {
+    const s = Math.min(1, 120 / Math.max(im.width, im.height)), W = Math.max(1, Math.round(im.width * s)), H = Math.max(1, Math.round(im.height * s)), c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, W, H); const d = x.getImageData(0, 0, W, H).data, on = (a, b) => d[(b * W + a) * 4 + 3] > 60, rows = [];
+    for (let y = 0; y < H; y++) { let a = -1, b = -1; for (let q = 0; q < W; q++) if (on(q, y)) { if (a < 0) a = q; b = q; } rows.push(a < 0 ? null : [a, b]); }
+    const ys = rows.map((r, i) => r ? i : -1).filter(i => i >= 0), L = Math.min(...rows.filter(Boolean).map(r => r[0])), R = Math.max(...rows.filter(Boolean).map(r => r[1]));
+    if (ys.length < 8 || (ys.length === H && rows.every(r => r && r[0] === 0 && r[1] === W - 1))) return;   // Foto ohne Durchsicht: kein Umriss
+    const y0 = ys[0], y1 = ys[ys.length - 1], span = Math.max(R - L + 1, (y1 - y0 + 1) * 0.9), off = (span - (R - L + 1)) / 2;
+    naShapes.set(k, Array.from({ length: 30 }, (_, i) => { const r = rows[Math.round(y0 + (y1 - y0) * i / 29)] || [L, L]; return [(r[0] - L + off) / span, Math.max(0.03, (r[1] - r[0] + 1) / span)]; }));
+    if (view.querySelector('.na-fig')) naRefresh();
+  } catch (e) {} };
+  im.src = img; return NA_FORM;
+}
+/** Druckfortschritt als Schichten: unten beginnend, gefüllt bis pct (mindestens zwei, sobald gedruckt wird) */
+function naFig(pct, img) {
+  const S = naShape(img), n = S.length, full = pct >= 100 ? n : Math.max(pct > 0 ? 2 : 0, Math.round(n * pct / 100));
+  return `<span class="na-fig" aria-hidden="true">${S.map(([l, w], i) => `<i${n - i <= full ? ' class="on"' : ''} style="margin-left:${(l * 100).toFixed(1)}%;width:${(w * 100).toFixed(1)}%"></i>`).join('')}<b></b></span>`;
+}
+// Bilder der Bibliothek: eigenes Foto immer zuerst, dann nach Einstellung Foto der Plattform oder 3D-Modell (Einstellungen → Aussehen)
+function naPicMode() { try { return localStorage.getItem('amp_lib_pic') === '3d' ? '3d' : 'photo'; } catch (e) { return 'photo'; } }
+window.naPicErr = im => { const f = im.dataset.fb; if (f) { im.removeAttribute('data-fb'); im.classList.remove('amp-photo'); im.src = f; } else { im.style.visibility = 'hidden'; } };
+/** <img> für Platten-/Plattformbild einer Bibliotheksdatei; leer = kein Bild */
+function naLibImg(f, cls) {
+  const own = n => `api.php?a=lib_thumb&id=${f.id}&n=${n}&v=${f.v}`, p1 = (f.plates || []).find(p => !p.empty && p.thumb), n1 = f.thumb || (p1 && p1.n) || 0, c = x => [cls, x].filter(Boolean).join(' ');
+  if (f.photo) return `<img class="${c('amp-photo')}" src="${esc(own(0))}" alt="" loading="lazy">`;
+  const r = naHas() && f.remote && f.remote.img && naPicMode() === 'photo' ? f.remote.img : '';
+  if (r) return `<img class="${c('amp-photo')}" src="${esc(r)}"${n1 ? ` data-fb="${esc(own(n1))}"` : ''} alt="" loading="lazy" referrerpolicy="no-referrer" onerror="naPicErr(this)">`;
+  return n1 ? `<img${cls ? ` class="${cls}"` : ''} src="${esc(own(n1))}" alt="" loading="lazy">` : '';
+}
+/** Bild eines Drucks (jobs[].pic), sonst Schichten-Platzhalter */
+function naJobPic(p, cls) {
+  const i = p && p.id ? naLibImg(p) : p && p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy">` : '';
+  return `<span class="na-pic${cls ? ' ' + cls : ''}">${i || naFig(0, '')}</span>`;
+}
+const naHead = (h, sub_, acts) => `<div class="ph-row na-ph"><div class="na-pht"><h1>${esc(h)}</h1>${sub_ ? `<p class="na-sub">${sub_}</p>` : ''}</div>${acts ? `<div class="ph-acts">${acts}</div>` : ''}</div>`;
+/** Kopf der Drucker-Seiten (amp-views prHead ruft hierher): Reiter stehen links im Menü */
+function naPrHead(active, acts) {
+  const T = { overview: t('pr_tab_overview'), cams: t('amp_cw_h'), pqueue: t('amp_q_h'), jobs: t('tab_history'), maint: t('pr_tab_maint'), connect: t('pr_tab_connect') };
+  if (active === 'overview') { const x = naSolo(); return x ? naPrTop(x, '') : `<h1 class="na-sr">${esc(T.overview)}</h1>`; }
+  if (active === 'library') return naHead(lb.folder !== '*' && lb.folder !== undefined && lb.folder !== null ? lbFolderTxt(lb.folder) : lb.view && lb.view !== 'all' ? lbViewTxt(lb.view) : t('na_all_models'), '', acts || '');
+  return naHead(T[active] || t('pr_h'), '', acts || '');
+}
+
+// ═══ Drucker: Übersicht ═════════════════════════════════════════════════════════════════════════════════════════════════════════════
+const naState = p => !p.online ? (p.pwr && p.pwr.off ? t('amp_pwr_st_off') : t('st_offline')) : p.job && p.job.paused ? t('paused') : p.busy ? t('st_printing') : t('st_ready');
+const naCtl = (prov, p) => (prov === 'anycubic' || prov === 'moonraker' || prov === 'prusaconnect') && !p.ro;
+const naPUrl = (p, tab) => !tab && naSolo() ? '#printers' : '#printer/' + encodeURIComponent(p.id) + (tab ? '/' + tab : '');
+const naSp = sl => sl.spool_id ? st.spools.find(x => x.id === sl.spool_id) : null;
+/** Farbe + Name + Rest je Fach; ohne Spule gleich zuordnen, sonst zur Seite „Fächer“ */
+function naSlots(p) {
+  const L = p.slots || []; if (!L.length || p.locked) return '';
+  return `<div class="na-slots${L.length > 4 ? ' na-many' : ''}">${L.map(sl => {
+    const sp = naSp(sl), unk = !!sl.unknown && !sl.material, empty = !sp && (!sl.material || !sl.color) && !unk, low = sp && !sp.archived && isLow(sp);
+    const lab = sl.label === 'Ext' ? t('slot_ext') : t('slot_n', { s: sl.label ?? String(sl.index + 1) }) + (!sp && sl.material ? ', ' + sl.material : '');
+    const name = empty ? t('slot_empty') : sp ? sp.color_name || sp.name || sp.material : naColTxt(sl.color) || sl.material || lab;
+    const info = empty ? (sl.locked ? '' : t(naNoSp() ? 'na_nothing' : 'slot_assign')) : sp ? g(sp.left) : naNoSp() ? sl.material || '' : t('slot_assign');
+    const ask = !naNoSp() && sp && window.ampSlotX && ampSlotX(p, sl, sp);
+    const inner = `<span class="na-dw">${naDisc(sp ? (sp.colors && sp.colors.length > 1 ? sp.colors : [sp.color]) : [sl.color || '#888888'], empty)}${ask ? `<em class="na-q" title="${esc(t('na_slot_ask'))}">?</em>` : ''}</span><span class="na-slt"><b>${esc(name)}</b><small${low ? ' class="na-bad"' : ''}>${esc(info)}</small></span>`;
+    const cls = `na-slot${sl.inuse && p.busy ? ' na-run' : ''}`, tip = esc(lab + ': ' + [name, info, ask ? t('na_slot_ask') : ''].filter(Boolean).join(', '));
+    return !sp && !sl.locked && !naNoSp() ? `<button type="button" class="${cls}" data-act="assign" ${slotAttrs(p, sl)} aria-label="${tip}">${inner}</button>` : `<a class="${cls}" href="${naPUrl(p, 'slots')}" aria-label="${tip}">${inner}</a>`;
+  }).join('')}</div>`;
+}
+/** Gelber Streifen: das Filament im Fach reicht für den laufenden Druck nicht */
+function naShort(p) {
+  if (p.job && p.job.paused) return '';   // pausiert: dann steht schon „ist die Spule leer?“ da
+  return ((p.job && p.job.short) || []).map(x => {
+    const sl = (p.slots || []).find(s => s.index === x.index);
+    return `<div class="na-strip"><p><b>${esc(t('na_short_h', { s: x.spool }))}</b> ${esc(t('na_short_p', { n: x.slot, l: nf.format(x.left), g: nf.format(x.need) }))}</p>${sl ? `<button type="button" class="btn pri" data-act="assign" data-empty="1" ${slotAttrs(p, sl)}>${esc(t('na_short_btn'))}</button>` : ''}</div>`;
+  }).join('');
+}
+/** Hinweise aus der bisherigen Karte (Fehler, Agent still, Klipper, Wartung, Nachlegen, Strom …) — eine Quelle für beide Ansichten */
+function naNotes(prov, p) {
+  const tmp = document.createElement('div'); tmp.innerHTML = printerCard(prov, p, false); const c = tmp.firstElementChild; if (!c) return '';
+  try { ampPwrCard(c, p); } catch (e) {}
+  return [...c.querySelectorAll(':scope > .note:not(.orphan), :scope > .amp-perr, :scope > .amp-ur')].map(x => x.outerHTML).join('');
+}
+/** Kamera: im Druck von selbst an (abschaltbar: „Live-Bild ausblenden“ merkt sich der Browser bis zum Neuladen). Ohne Live-Bild immer der Drucker selbst
+ *  (User 20.12.2026: „nicht das bild vom modell“): eigenes Foto bzw. Bild vom Hersteller, sonst unsere Zeichnung — beim Drucken bewegt. */
+function naCam(prov, p) {
+  const scr = AMP.agent && p.scr && p.online ? `<button type="button" class="btn na-camd" data-ampscr="${esc(p.id)}">${naI('screen', 18)}<span>${esc(t('na_screen'))}</span></button>` : '';
+  if (p.cam && p.online) {
+    if (!NA.camOff.has(p.id) && (p.busy || NA.camOn.has(p.id)) && !cam.open.has(p.id)) { cam.open.add(p.id); NA.camGo = true; }
+    if (cam.open.has(p.id)) { const pick = ampCamPick(p); return `<div class="na-cam${(cam.stale || {})[p.id] ? ' na-stale' : ''}">${camBlock(p).replace(pick, '')}${pick || scr ? `<div class="na-camx">${pick}${scr}</div>` : ''}</div>`; }
+  }
+  const j = p.online ? p.job : null, art = printerArt(p.model || p.name, j ? { busy: true, paused: !!j.paused, p: j.progress || 0, color: ((p.slots || []).find(s => s.inuse) || {}).color } : { off: p.online === false });
+  const pic = p.img ? `<img${p.img_own ? ' class="own"' : ''} src="${esc(p.img)}" alt="" onerror="this.remove()">` : '', on = p.cam && p.online ? `<button type="button" class="btn" data-act="cam" data-pid="${esc(p.id)}">${I_CAM}<span>${esc(t('amp_cam_on'))}</span></button>` : '';
+  return `<div class="na-cam na-nocam"><span class="na-ppic">${pic}<span class="na-part">${art}</span></span>${on || scr ? `<div class="na-camx">${on}${scr}</div>` : ''}</div>`;
+}
+function naProg(p) {
+  const j = p.job, pct = Math.max(0, Math.min(100, j.progress || 0));
+  const lines = [j.paused ? t('paused') : j.remain_min > 0 ? naDone(j.remain_min) : t('st_printing'), !j.paused && j.remain_min > 0 ? t('na_left', { d: naDur(j.remain_min) }) : '', j.layers ? t('na_layer', { a: nf.format(j.layer || 0), b: nf.format(j.layers) }) : ''].filter(Boolean);
+  return `<div class="na-prog">${naFig(pct, j.img && j.img_render !== false ? j.img : '')}<div><b class="na-pct">${pct}&nbsp;%</b><span class="na-l1">${esc(lines[0])}</span>${lines.slice(1).map(x => `<span>${esc(x)}</span>`).join('')}</div></div>`;
+}
+/** Große Karte: druckender Drucker (bzw. der einzige) */
+function naHero(prov, p, page) {
+  const j = p.job, pid = esc(p.id), k = esc(prov + ':' + p.id), ctl = j && naCtl(prov, p), dn = doneNow(p), off = !p.online;
+  const ttl = off ? t('na_h_off', { n: p.name }) : j ? t(j.paused ? 'na_h_pause' : 'na_h_print', { n: p.name }) : p.busy ? t('na_h_print', { n: p.name }) : dn ? t('na_h_done', { n: p.name }) : t('na_h_ready', { n: p.name });
+  const subt = j ? j.title || j.name : dn ? [p.last.title, ago(p.last.end)].join(', ') : p.last ? t(p.last.status === 3 ? 'pr_last_fail' : 'pr_last_done', { n: p.last.title, t: ago(p.last.end) }) : p.model && p.model !== p.name ? p.model : '';
+  const temps = !j && p.temps && !off ? `<p class="na-temps">${esc([t('m_nozzle') + ' ' + p.temps.nozzle + ' °C', t('m_bed') + ' ' + p.temps.bed + ' °C'].join(', '))}</p>` : '';
+  const acts = [ctl ? pauseBtn(p, j, pid).replace('class="btn sm"', 'class="btn pri"') : '', !j && !off && !p.busy && ps_ok() && PS_PROVS.includes(prov) ? `<a class="btn pri" href="#print" data-pkey="${k}">${esc(t('tab_print'))}</a>` : '',
+    page ? (ctl ? `<button type="button" class="btn na-stop" data-act="cmd" data-cmd="stop" data-pid="${pid}">${esc(t('na_stop'))}</button>` : '') : `<a class="btn" href="${naPUrl(p, off ? '' : 'control')}">${esc(t(off ? 'na_details' : 'amp_pa_ctl'))}</a>`].join('');
+  return `<section class="na-hero${j ? '' : ' na-idle'}" data-nap="${pid}">${naCam(prov, p)}<div class="na-hb"><div class="na-ht"><h2>${page ? esc(ttl) : `<a href="${naPUrl(p)}">${esc(ttl)}</a>`}</h2>${subt ? `<p>${esc(subt)}</p>` : ''}</div>${j ? naProg(p) : temps}${naSlots(p)}${acts ? `<div class="na-acts">${acts}</div>` : ''}</div></section>`;
+}
+/** Zeile: weitere Drucker */
+function naRow(prov, p) {
+  const j = p.online ? p.job : null, k = esc(prov + ':' + p.id), pct = j ? Math.max(0, Math.min(100, j.progress || 0)) : 0;
+  const txt = j ? [naState(p), j.title || j.name, !j.paused && j.remain_min > 0 ? naDone(j.remain_min) : ''].filter(Boolean).join(', ') : [naState(p), p.last ? t(p.last.status === 3 ? 'pr_last_fail' : 'pr_last_done', { n: p.last.title, t: ago(p.last.end) }) : ''].filter(Boolean).join(', ');
+  const dots = (p.slots || []).filter(sl => sl.material && sl.color && !sl.locked).slice(0, 8).map(sl => { const s = naSp(sl); return `<i style="background:${esc((s && s.color) || sl.color)}"></i>`; }).join('');
+  return `<section class="na-row${p.online ? '' : ' na-off'}" data-nap="${esc(p.id)}"><a class="na-rl" href="${naPUrl(p)}"><span class="na-rp">${printerPic(p) || printerArt(p.model || p.name, {})}</span><span class="na-rt"><b>${esc(p.name)}</b><small>${esc(txt)}</small>${j ? `<span class="na-pb"><i style="width:${pct}%"></i></span>` : ''}</span></a>
+    ${j ? `<b class="na-rpct">${pct} %</b>` : dots ? `<span class="na-dots" aria-hidden="true">${dots}</span>` : ''}${!j && p.online && !p.busy && ps_ok() && PS_PROVS.includes(prov) ? `<a class="btn sm" href="#print" data-pkey="${k}">${esc(t('tab_print'))}</a>` : ''}${!p.online && !p.locked && !p.ro && p.host && p.amp_err === 'unreach' ? `<button type="button" class="btn sm" data-ampdoc="${esc(p.id)}">${esc(t('amp_doc_btn'))}</button>` : ''}</section>`;
+}
+/** Ersetzt die Kartenliste in drawPrinters (build_web.py). all = sortiert wie eingestellt */
+function naCards(all) {
+  if (naSolo()) { const { prov, p } = all[0], D = naDueHtml(); return `<div class="na-page" data-k="${esc(p.id)}/">${naStand(prov, p, D)}</div>`; }
+  const compact = !!ampHomeOpt('compact'), busy = all.filter(x => x.p.online && x.p.job);
+  let open = false;   // schmale Karten hintereinander stehen in einem Raster (breite Bildschirme: nebeneinander)
+  return all.map(({ prov, p }, i) => {
+    const big = !p.locked && (all.length === 1 || (!compact && p.online && p.job && (busy.length <= 2 || busy[0].p === p)) || (p.online && p.job && p.job.paused));
+    const notes = !p.locked && (all.length === 1 || p.busy || pUrgent(p) || p.perr || (p.amp_err && p.amp_err !== 'unreach')) ? naNotes(prov, p) : '';
+    const gh = window.ampGrpHead ? ampGrpHead(all, i) : '', rest = (p.locked ? '' : naShort(p)) + (notes ? `<div class="na-notes" data-nap="${esc(p.id)}">${notes}</div>` : '');
+    const pre = open && (big || gh) ? '</div>' : '', post = i === all.length - 1 && !big ? '</div>' : ''; const start = !big && (!open || gh) ? '<div class="na-rows">' : ''; open = !big;
+    return pre + gh + start + (big ? naHero(prov, p) + rest : `<div class="na-cell">${naRow(prov, p)}${rest}</div>`) + post;
+  }).join('') + `<div class="na-two" id="naHome">${naHome2()}</div>`;
+}
+/** „Zuletzt gedruckt“ und „Bald fällig“ */
+function naHome2() {
+  naJobsLoad();
+  const J = (NA.jobs || []).filter(j => j.status === 2), seen = new Set(), last = [];
+  for (const j of J) { const k = String(j.title).toLowerCase(); if (seen.has(k)) continue; seen.add(k); last.push(j); if (last.length === (innerWidth >= 1560 ? 6 : 4)) break; }
+  const a = last.length ? `<section class="na-last"><h2>${esc(t('na_recent'))}</h2><div class="na-lg${innerWidth >= 1560 ? ' na-lg6' : ''}" style="--n:${Math.max(4, last.length)}">${last.map(j => `<a href="${j.pic && j.pic.id ? '#library/' + j.pic.id : '#jobs'}">${naJobPic(j.pic)}<b>${esc(j.title)}</b><small>${esc(naDayTxt(naMs(j.end || j.start)))}</small></a>`).join('')}</div></section>` : '';
+  return a + naDueHtml();
+}
+function naDueHtml() { const D = naDue(); return D.length ? `<section class="na-due"><h2>${esc(t('na_due_h'))}</h2>${D.map(x => `<a href="${x.href}"><b>${esc(x.h)}</b><small>${esc(x.p)}</small></a>`).join('')}</section>` : ''; }
+function naDryList() {
+  const L = (st.spools || []).filter(s => !s.archived && s.left > 0 && s.dry && s.dry.limit !== null && s.dry.limit - s.dry.days <= 1), by = new Map();
+  for (const s of L) { const k = s.material + '|' + (s.dry.days >= s.dry.limit ? 1 : 0); if (!by.has(k)) by.set(k, { m: s.material, due: s.dry.days >= s.dry.limit, limit: s.dry.limit, ss: [] }); by.get(k).ss.push(s); }
+  return [...by.values()].sort((a, b) => b.due - a.due || b.ss.length - a.ss.length);
+}
+const naSpN = s => s.color_name || s.name || s.material;
+function naDue() {
+  const out = [], names = a => a.length > 4 ? a.slice(0, 3).map(naSpN).join(', ') + ' ' + t('na_more_n', { n: a.length - 3 }) : naList(a.map(naSpN));
+  if (!naNoSp()) {
+    for (const d of naDryList()) out.push({ href: '#low', h: t(d.ss.length === 1 ? 'na_dry_1' : 'na_dry_n', { n: d.ss.length, m: d.m }), p: names(d.ss) + ', ' + t(d.due ? 'na_dry_now' : 'na_dry_soon') });
+    const low = (st.spools || []).filter(s => !s.archived && isLow(s)).sort((a, b) => a.left - b.left);
+    if (low.length) out.push({ href: '#low', h: t(low.length === 1 ? 'na_low_1' : 'na_low_n', { n: low.length }), p: names(low) });
+  }
+  for (const x of ((pv.data && pv.data.maint) || []).slice(0, 4)) { const q = naAllP().find(y => String(y.p.id) === String(x.pid)); out.push({ href: q ? naPUrl(q.p, 'maint') : '#maint', h: x.title, p: [q && q.p.name, t(x.state === 'due' ? 'na_mt_due' : 'na_mt_soon')].filter(Boolean).join(', ') }); }
+  return out.slice(0, 6);
+}
+function naJobsLoad(force) {
+  if (NA.jobsBusy || (!force && Date.now() - NA.jobsAt < 60000)) return;
+  NA.jobsBusy = true; NA.jobsAt = Date.now();
+  api('jobs', {}).then(d => { NA.jobs = (d && d.jobs) || []; const b = document.getElementById('naHome'); if (b) b.innerHTML = naHome2(); else naRefresh(); }).catch(() => {}).finally(() => { NA.jobsBusy = false; });
+}
+const naRefresh = () => { if (pv.data && !dlg.open && naRoute().v === 'printers' && (naOne() || !naRoute().sub)) drawPrinters(); };
+/** nach jedem Zeichnen der Übersicht/Druckerseite (aus drawPrinters) */
+function naAfterCards() {
+  if (!naOn()) return;
+  const bar = view.querySelector(':scope > .conn-bar'), two = document.getElementById('naHome') || (naSolo() && !naOne() && view.querySelector(':scope > .na-page')); if (bar && two) two.after(bar);   // „Aktualisieren“ und Sortieren ans Ende
+  if (NA.camGo) { NA.camGo = false; camTick(); }
+  if (!naOne() && naSolo() && typeof ampQNext === 'function') ampQNext();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-act="cam"]'); if (!b || !naOn()) return; const id = b.dataset.pid; if (cam.open.has(id)) { NA.camOff.add(id); NA.camOn.delete(id); } else { NA.camOff.delete(id); NA.camOn.add(id); } }, true);
+
+// ═══ Drucker: eigene Seite je Drucker (#printer/<id>[/control|slots|files|maint|setup]) ═══════════════════════════════════════════════
+function naOne() { const r = naRoute(); return r.v === 'printers' && r.one ? r.one : ''; }
+/** Nur ein Drucker und seine Startseite über die lange Adresse geöffnet (Lesezeichen, Suche): auf „Drucker“ umschreiben, dort steht dieselbe Seite */
+function naOneGo() { const r = naRoute(), x = r.one && !r.ptab && naSolo(); if (!x || String(x.p.id) !== r.one) return !!naOne(); history.replaceState(null, '', '#printers'); return false; }
+/** Kopf der Druckerseite: Name, Stand in einem Satz, Reiter */
+function naPrTabs(p) { return NA_TABS.filter(([k]) => k === 'files' ? p.files : k === 'slots' ? (p.slots || []).length : k === 'control' ? p.online && !p.locked : true); }
+function naPrSub(p) {
+  const j = p.online ? p.job : null, pct = j ? Math.max(0, Math.min(100, j.progress || 0)) : 0;
+  return j ? [t(j.paused ? 'na_sub_pause' : 'na_sub_print', { n: j.title || j.name }), pct + ' %', !j.paused && j.remain_min > 0 ? naDone(j.remain_min) : ''].filter(Boolean).join(', ')
+    : [naState(p), p.model && p.model !== p.name ? p.model : '', p.temps && p.online ? t('m_nozzle') + ' ' + p.temps.nozzle + ' °C' : ''].filter(Boolean).join(', ');
+}
+function naPrTop({ p }, tab) { return naHead(p.name, esc(naPrSub(p))) + `<nav class="na-tabs" aria-label="${esc(p.name)}">${naPrTabs(p).map(([k, l]) => `<a href="${naPUrl(p, k)}"${k === tab ? ' class="on" aria-current="page"' : ''}>${esc(t(l))}</a>`).join('')}</nav>`; }
+/** Reiter „Stand“: große Karte, nächster Auftrag, zuletzt gedruckt, Angaben (due = „Bald fällig“, wenn es nur diesen Drucker gibt) */
+function naStand(prov, p, due) {
+  naJobsLoad();
+  const J = (NA.jobs || []).filter(q => q.printer === p.name && q.status !== 1).slice(0, 4);
+  const st_ = p.stats || {}, facts = [p.temps && p.online ? [t('m_nozzle'), p.temps.nozzle + ' °C'] : null, p.temps && p.online ? [t('m_bed'), p.temps.bed + ' °C'] : null, st_.prints ? [t('m_prints'), nf.format(st_.prints)] : null, st_.hours ? [t('m_hours'), nf.format(st_.hours) + ' h'] : null,
+    p.material_used ? [t('m_used'), p.material_used] : null, [t('na_via'), t('prov_' + pVia(prov, p))], st_.fw ? ['Firmware', st_.fw] : null].filter(Boolean);
+  return naNotes(prov, p) + (p.locked ? '' : naHero(prov, p, true) + naShort(p)) + `<div class="amp-qnext" data-qnext="${esc(p.id)}" hidden></div><div class="na-two${due ? ' na-solo' : ''}">${J.length ? `<section><h2>${esc(t('na_recent'))}</h2><div class="na-jl">${J.map(naJobRow).join('')}</div></section>` : ''}${due || ''}
+      <section class="na-facts"><h2>${esc(t('na_facts'))}</h2><dl>${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section></div>`;
+}
+const NA_TABS = [['', 'na_t_state'], ['control', 'na_t_control'], ['slots', 'na_t_slots'], ['files', 'na_t_files'], ['maint', 'na_t_maint'], ['setup', 'na_t_setup']];
+function naPrinter() {
+  const r = naRoute(), x = naAllP().find(y => String(y.p.id) === r.one), y0 = window.scrollY;
+  if (!x) { view.innerHTML = naHead(t('pr_h')) + `<div class="empty"><b>${esc(t('na_gone'))}</b><br><br><a class="btn pri" href="#printers">${esc(t('pr_tab_overview'))}</a></div>`; return; }
+  const { prov, p } = x, tabs = naPrTabs(p), tab = tabs.some(q => q[0] === (r.ptab || '')) ? r.ptab || '' : '';
+  const j = p.online ? p.job : null, subl = naPrSub(p), head = naPrTop(x, tab);
+  const key = p.id + '/' + tab, old = view.querySelector(':scope > .na-page');
+  // Dateien, Wartung, Einrichten: beim 10-s-Abgleich nur Kopf erneuern (sonst gingen Auswahl und Meldungen verloren)
+  if (old && old.dataset.k === key && ['files', 'maint', 'setup'].includes(tab)) { const a = view.querySelector(':scope > .na-ph .na-sub'); if (a) a.textContent = subl; return; }
+  let b = '';
+  const tmp = document.createElement('div'); tmp.innerHTML = printerCard(prov, p, false); const c = tmp.firstElementChild, pick = s => [...c.querySelectorAll(s)].map(q => q.outerHTML).join('');
+  if (tab === '') {
+    b = naStand(prov, p, '');
+  } else if (tab === 'control') {
+    const ctl = window.ampCtlBlock ? ampCtlBlock(prov, p) : '', jb = j && naCtl(prov, p) ? `<div class="na-acts">${pauseBtn(p, j, esc(p.id)).replace('class="btn sm"', 'class="btn pri"')}<button type="button" class="btn na-stop" data-act="cmd" data-cmd="stop" data-pid="${esc(p.id)}">${esc(t('na_stop'))}</button></div>` : '';
+    const more = naMore(c, p, null, NA_ACT);
+    b = naNotes(prov, p) + `<div class="na-ctl"><div>${naCam(prov, p)}${jb}</div><div>${ctl || `<p class="hint">${esc(t('na_no_ctl'))}</p>`}${more}</div></div>`;
+  } else if (tab === 'slots') {
+    b = naShort(p) + pick(':scope > .boxes') + pick(':scope > .ad-bar') + `<div class="na-fl">${p.slots.map(sl => naSlotRow(prov, p, sl)).join('')}</div>` + pick(':scope > .orphan') + (naNoSp() ? `<p class="hint">${esc(t('na_off_hint'))} <a href="#settings/spools">${esc(t('na_sp_h'))}</a></p>` : ampSlhLink(p) + (p.slots.length > 1 ? `<p class="amp-slh-b"><button type="button" class="btn sm ghost" data-slhide="${esc(p.id)}">${esc(t('amp_slh_btn'))}</button></p>` : ''));
+  } else if (tab === 'files') b = `<div class="amp-pf na-pf" id="amppfl">${spin(t('amp_dpf_load'))}</div>`;
+  else if (tab === 'maint') b = `<div id="naMt"><div class="loading">${esc(t('loading'))}</div></div>`;
+  else b = naMore(c, p, p.online && !p.locked ? NA_ACT : ['amppf'], null);
+  view.innerHTML = head + `<div class="na-page" data-k="${esc(key)}">${b}</div>`;
+  if (old && old.dataset.k === key) window.scrollTo(0, y0);
+  camReattach(); naBind(); naAfterCards();
+  if (tab === '' && typeof ampQNext === 'function') ampQNext();
+  if (tab === 'files') ampPfFill(document.getElementById('amppfl'), p.id, p, () => {});
+  if (tab === 'maint') naMaint(p);
+}
+function naBind() {
+  view.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); printerAction(b.dataset); }));
+  view.querySelectorAll('[data-pkey]').forEach(a => a.addEventListener('click', e => { e.stopPropagation(); pv.printKey = a.dataset.pkey; }));
+}
+/** Punkte des ⋯-Menüs als Zeilen: only = nur diese data-Schlüssel (Reiter Steuern), sonst alle außer hide (Reiter Einrichten) */
+const NA_ACT = ['amppf', 'amptl', 'ampfil', 'ampunl', 'ampscr', 'ampmacdlg'];
+function naMore(card, p, hide, only) {
+  try { ampPrMenu(card, String(p.id)); } catch (e) { return ''; }
+  const bs = [...card.querySelectorAll('.amp-pmenu .smenu-l > button')].filter(b => only ? only.some(k => k !== 'amppf' && k in b.dataset) : !hide.some(k => k in b.dataset));
+  if (!only) { const ph = card.querySelector('.pc-pic[data-act="photo"]'); if (ph) { const b = document.createElement('button'); b.type = 'button'; Object.assign(b.dataset, ph.dataset); b.textContent = t('pr_photo'); bs.unshift(b); } }
+  if (!bs.length) return '';
+  return `<div class="na-more">${bs.map(b => { const bad = b.classList.contains('bad'); b.className = 'na-mr' + (bad ? ' bad' : ''); b.innerHTML = `<span>${esc(b.textContent)}</span>${naI('right', 16)}`; return b.outerHTML; }).join('')}</div>`;
+}
+/** Seite „Fächer“: eine Zeile je Fach mit Spule, Rest und Knöpfen (gleiche Aktionen wie die Fachkarte) */
+function naSlotRow(prov, p, sl) {
+  const sp = naSp(sl), unk = !!sl.unknown && !sl.material, empty = !sp && (!sl.material || !sl.color) && !unk, low = sp && isLow(sp), at = slotAttrs(p, sl);
+  const lab = sl.single ? t('active_spool') : sl.label === 'Ext' ? t('slot_ext') : t('slot_n', { s: sl.label ?? String(sl.index + 1) });
+  const disc = empty ? '<span class="na-disc na-empty na-big" aria-hidden="true"><i></i></span>' : sp ? naReel(sp, 60) : naReel({ color: sl.color || '#888888', pct: sl.remain_pct ?? 100 }, 60, sl.remain_pct == null);
+  const h = empty ? t('slot_empty') : sp ? naSpN(sp) : naColTxt(sl.color) || sl.material || t('slot_unreported');
+  const s2 = sp ? [sp.brand, sp.material].filter(Boolean).join(' ') : empty ? '' : sl.material || '';
+  const btn = naNoSp() || sl.locked ? '' : sp ? `<button type="button" class="btn sm" data-act="assign" ${at}>${esc(t('slot_change'))}</button><details class="smenu" data-k="${sl.slot_id}"><summary class="icon-btn" title="${esc(t('pr_more'))}" aria-label="${esc(t('pr_more'))}">${I_DOTS}</summary><div class="smenu-l"><button type="button" data-act="assign" data-empty="1" ${at}>${esc(t('slot_empty_new'))}</button><button type="button" class="bad" data-act="unassign" ${at}>${esc(t('slot_remove'))}</button></div></details>`
+    : `<button type="button" class="btn sm${empty ? '' : ' pri'}" data-act="assign" ${at}>${esc(t('slot_assign'))}</button>`;
+  return `<section class="na-fr${sl.inuse && p.busy ? ' na-run' : ''}"><span class="na-fn">${esc(lab)}</span>${disc}<span class="na-ft">${sp ? `<a href="#s${sp.id}"><b>${esc(h)}</b></a>` : `<b>${esc(h)}</b>`}<small>${esc([s2, sl.inuse && p.busy ? t('slot_printing') : ''].filter(Boolean).join(', '))}</small>${sp && window.ampSlotX ? ampSlotX(p, sl, sp) : ''}</span>
+    <b class="na-fg${low ? ' na-bad' : ''}">${sp ? esc(g(sp.left)) : sl.remain_pct != null && !empty ? sl.remain_pct + ' %' : ''}</b><span class="na-fb">${btn}</span></section>`;
+}
+async function naMaint(p) {
+  const box = document.getElementById('naMt'); if (!box) return;
+  const d = await api('maint', {}).catch(() => null); if (!d || !document.getElementById('naMt')) return;
+  mt.data = d; const mp = d.printers.find(q => String(q.pid) === String(p.id)) || { provider: 'moonraker', pid: String(p.id), name: p.name }, L = d.tasks.filter(q => String(q.pid) === String(p.id)).sort((a, b) => b.ratio - a.ratio);
+  box.innerHTML = `<div class="na-mt">${L.map(q => mtRow(q, mp)).join('') || `<p class="hint">${esc(t('mt_none'))}</p>`}</div><button type="button" class="btn pri" id="naMtAdd">${esc(t('mt_add'))}</button>`;
+  box.querySelector('#naMtAdd').onclick = () => maintDialog(null, mp);
+  box.querySelectorAll('[data-medit]').forEach(b => b.onclick = () => maintDialog(d.tasks.find(q => q.id === +b.dataset.medit)));
+  box.querySelectorAll('[data-mdone]').forEach(b => b.onclick = () => maintDone(d.tasks.find(q => q.id === +b.dataset.mdone)));
+}
+
+// ═══ Filament ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+function naLay() { const l = pref('na_layout'); return ['shelf', 'cards', 'list'].includes(l) ? l : 'shelf'; }
+const naPlace = s => { const sl = (s.slots || [])[0]; return sl ? t('na_in_slot', { p: sl.printer, n: sl.slot === 'ext' ? t('slot_ext') : sl.slot }) : s.location || ''; };
+/** Regalbrett: Spulen einer Gruppe, darunter Brett und Beschriftung (Gruppe nach der gewählten Gruppierung) */
+function naShelf(items, lab, n, gl) {
+  const one = (s, k) => `<a class="na-sp${s.archived ? ' na-arch' : ''}" href="#s${s.id}">${naReel(s)}<b>${esc(naSpN(s))}</b><small>${esc([s.brand, (s.slots || []).length ? naPlace(s) : ''].filter(Boolean).join(', '))}</small><span class="${isLow(s) && !s.archived ? 'na-bad' : ''}">${esc(g(s.left))}</span>${k || ''}</a>`;
+  const h = items.map(it => !it.twin ? one(it.s) : st.open.has(it.key) ? it.twin.map((s, i) => one(s)).join('') + `<button type="button" class="na-sp na-tw" data-twin="${esc(it.key)}"><span class="na-twx">${naI('up', 22)}</span><b>${esc(t('na_fold'))}</b></button>`
+    : `<button type="button" class="na-sp na-tw" data-twin="${esc(it.key)}" aria-expanded="false"><span class="na-stack">${naReel(it.twin[0])}<em>${it.twin.length}×</em></span><b>${esc(naSpN(it.twin[0]))}</b><small>${esc(it.twin[0].brand || '')}</small><span>${esc(g(it.twin.reduce((a, s) => a + s.left, 0)))}</span></button>`).join('');
+  return `<section class="na-shelf" style="--n:${Math.min(12, items.length)}"><div class="na-sg">${h}</div><div class="na-board"></div><h2>${esc(lab ? t('na_board', { g: lab, n: t(n === 1 ? 'n_spool' : 'n_spools', { n: nf.format(n) }) }) : t(n === 1 ? 'n_spool' : 'n_spools', { n: nf.format(n) }))}<small>${esc(kg(gl))}</small></h2></section>`;
+}
+/** nach viewSpools: Kopf wie im Entwurf, Suche und Filter in einer Zeile */
+function naSpoolsTidy() {
+  const h1 = view.querySelector(':scope > h1'), add = $('#add'), act = (st.spools || []).filter(s => !s.archived), sum = act.reduce((a, s) => a + s.left, 0), val = act.reduce((a, s) => a + (s.value || 0), 0);
+  view.querySelectorAll(':scope > .lead, :scope > .skpis, :scope > .lowbox').forEach(x => x.remove());   // „Fast leer“ hat links eine eigene Seite
+  if (h1) { const d = document.createElement('div'); d.innerHTML = naHead(t('amp_nx_allsp'), act.length ? esc(t(act.length === 1 ? 'na_sp_sum1' : 'na_sp_sum', { n: nf.format(act.length), g: kg(sum) }) + (val ? ', ' + t('na_sp_val', { v: cur.format(val) }) : '')) : '', ' '); const row = d.firstElementChild; h1.replaceWith(row); const a = row.querySelector('.ph-acts'); if (add) { add.textContent = t('add_spool'); a.append(add); } else a.remove(); }
+  const q = $('#q'), fb = $('#fbtn'); if (q && fb) { const w = document.createElement('div'); w.className = 'amp-sq'; q.before(w); w.append(q, fb); }
+  const bar = view.querySelector(':scope > .bar:not(.fpanel)'), fp = $('#fpanel'); if (fp && bar) ['#labels', '#scan2'].forEach(id => { const b = $(id); if (b) fp.append(b); });
+}
+/** Ersatz im Regal: gleiches Material, ähnliche Farbe, genug drauf */
+function naSpare(s) {
+  const rgb = h => { const m = /^#?([0-9a-f]{6})/i.exec(h || ''); return m ? [0, 2, 4].map(i => parseInt(m[1].substr(i, 2), 16)) : null; }, a = rgb(s.color); if (!a) return null;
+  return (st.spools || []).filter(x => x.id !== s.id && !x.archived && !isLow(x) && x.left > s.left && x.material === s.material).map(x => { const b = rgb(x.color); return b ? [x, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])] : null; }).filter(x => x && x[1] < 60).sort((x, y) => x[1] - y[1]).map(x => x[0])[0] || null;
+}
+async function viewLow() {
+  if (!(st.spools || []).length) { view.innerHTML = naHead(t('na_low')) + `<div class="loading">${esc(t('loading'))}</div>`; await loadSpools(); }
+  const L = st.spools.filter(s => !s.archived && isLow(s)).sort((a, b) => a.left - b.left), D = naDryList();
+  let h = naHead(t('na_low'), L.length ? esc(t('na_low_p')) : '');
+  h += L.length ? `<section class="na-ll">${L.map(s => { const x = naSpare(s); return `<a class="na-lr" href="#s${s.id}">${naReel(s, 60)}<span class="na-ft"><b>${esc(naSpN(s))}</b><small>${esc([[s.brand, s.material].filter(Boolean).join(' '), naPlace(s)].filter(Boolean).join(', '))}</small></span><b class="na-fg na-bad">${esc(g(s.left))}</b><span class="na-ls">${x ? `${naDisc(x.colors && x.colors.length > 1 ? x.colors : [x.color])}<span>${esc(t('na_spare', { n: naSpN(x), g: g(x.left) }))}</span>` : `<span>${esc(t('na_spare_no'))}</span>`}</span></a>`; }).join('')}</section>`
+    : `<div class="empty"><b>${esc(t('na_low_none'))}</b>${esc(t('na_low_none_p'))}</div>`;
+  for (const d of D) h += `<section class="na-dry"><h2>${esc(t(d.due ? 'na_dry_h_now' : 'na_dry_h_soon', { m: d.m }))}</h2><p class="hint">${esc(t('na_dry_p', { m: d.m, n: d.limit }))}</p>${d.ss.map(s => `<div class="na-lr"><a href="#s${s.id}">${naDisc(s.colors && s.colors.length > 1 ? s.colors : [s.color])}<span class="na-ft"><b>${esc(naSpN(s))}</b><small>${esc([s.brand, t(s.dry.days === 1 ? 'na_day_1' : 'na_day_n', { n: s.dry.days })].filter(Boolean).join(', '))}</small></span></a><button type="button" class="btn sm" data-nadry="${s.id}">${esc(t('na_dry_done'))}</button></div>`).join('')}</section>`;
+  h += `<p class="hint"><a href="#settings/low">${esc(t('na_low_set'))}</a></p>`;
+  view.innerHTML = h;
+  view.querySelectorAll('[data-nadry]').forEach(b => b.onclick = async () => { b.disabled = true; try { const d = await api('spool_dried', { id: +b.dataset.nadry }); replaceSpool(d.spool); toast(t('dried_saved')); viewLow(); } catch (e) { b.disabled = false; fail(e); } });
+}
+/** Spulenverwaltung aus: Seiten des Bereichs Filament zeigen nur, wie man sie wieder einschaltet */
+function naSpGone() { view.innerHTML = naHead(t('na_filament')) + `<div class="empty"><b>${esc(t('na_sp_off_h'))}</b>${esc(t('na_sp_off_p'))}<br><br><a class="btn pri" href="#settings/spools">${esc(t('na_sp_h'))}</a></div>`; }
+
+// ═══ Werkstatt: Verlauf und Statistik ═══════════════════════════════════════════════════════════════════════════════════════════════
+const naMins = j => j.start && j.end ? Math.max(1, Math.round((naMs(j.end) - naMs(j.start)) / 60000)) : 0;
+/** Drucker, auf dem genau dieser Druck läuft (der jüngste laufende Eintrag des Druckers) */
+const naJobOn = j => { const n = j.status === 1 && (NA.jobs || []).find(q => q.status === 1 && q.printer === j.printer); return n && n.id === j.id ? naAllP().find(y => y.p.name === j.printer && y.p.job) : null; };
+function naJobSt(j) {
+  if (j.status === 1) { const x = naJobOn(j); return [x ? t('na_j_run', { p: Math.max(0, Math.min(100, x.p.job.progress || 0)) }) : t('js_running'), 'na-acc']; }
+  return j.status === 3 ? [t('na_j_bad'), 'na-bad'] : [t('na_j_ok'), ''];
+}
+function naJobRow(j) {
+  const [s, c] = naJobSt(j), m = naMins(j), many = naAllP().length > 1 || (pv.data && !naAllP().some(x => x.p.name === j.printer)), x = naJobOn(j);
+  const when = naClock(naMs(j.start || j.end)), run = x && x.p.job.remain_min > 0 ? naCap(naDone(x.p.job.remain_min)) : m ? t('na_j_when', { t: when, d: naDur(m) }) : t('na_j_at', { t: when });
+  const fil = j.cost !== null && j.cost !== undefined ? j.cost : null, rn = j.run && j.run.total !== null ? j.run.total : null, sum = fil !== null || rn !== null ? cur.format((fil || 0) + (rn || 0)) : '';
+  const inner = `${naJobPic(j.pic)}<span class="na-ft"><b>${esc(j.title)}</b><small>${esc([run, many ? j.printer : ''].filter(Boolean).join(', '))}</small></span><span class="na-jg">${j.grams ? esc(gUse(j.grams)) : ''}${sum ? `<small>${esc(sum)}</small>` : ''}</span><span class="na-js ${c}">${esc(s)}</span>`;
+  return j.pic && j.pic.id ? `<a class="na-jr" href="#library/${j.pic.id}">${inner}</a>` : `<div class="na-jr">${inner}</div>`;
+}
+const naJv = { items: [], more: false, f: '', q: '', open: new Set(), busy: false };
+async function naJobsPage() {
+  const gen = navGen; view.innerHTML = naHead(t('tab_history')) + `<div class="loading">${esc(t('loading'))}</div>`;
+  const d = await get('jobs').catch(fail); if (!d || gen !== navGen) return;
+  Object.assign(naJv, { items: d.jobs, more: d.more, f: '', q: '', open: new Set() }); NA.jobs = d.jobs; NA.jobsAt = Date.now();
+  if (!pv.data) await loadPrinters(false).catch(() => {});
+  if (gen !== navGen) return;
+  view.innerHTML = naHead(t('tab_history')) + (d.jobs.length ? `<div class="na-jf"><input class="in" id="najq" type="search" placeholder="${esc(t('j_search_ph'))}" aria-label="${esc(t('j_search_ph'))}"><span class="seg" id="najf">${[['', t('h_all')], ['ok', t('na_j_ok')], ['fail', t('na_j_bad')]].map(([k, l]) => `<button type="button" data-f="${k}" class="${k ? '' : 'on'}">${esc(l)}</button>`).join('')}</span></div>` : '') + `<div id="najl"></div><p class="na-mb"><button type="button" class="btn" id="najm" hidden>${esc(t('more'))}</button></p>`;
+  const q = $('#najq'); if (q) q.oninput = () => { naJv.q = q.value.trim().toLowerCase(); naJobsDraw(); };
+  const f = $('#najf'); if (f) f.onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; naJv.f = b.dataset.f; f.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); naJobsDraw(); };
+  $('#najm').onclick = async e => { e.target.disabled = true; try { const m = await get('jobs', { offset: naJv.items.length }); naJv.items = naJv.items.concat(m.jobs); naJv.more = m.more; naJobsDraw(); } catch (er) { fail(er); } finally { const b = $('#najm'); if (b) b.disabled = false; } };
+  $('#najl').onclick = e => { const b = e.target.closest('[data-najo]'); if (!b) return; const k = b.dataset.najo; naJv.open.has(k) ? naJv.open.delete(k) : naJv.open.add(k); naJobsDraw(); const n = view.querySelector(`[data-najo="${CSS.escape(k)}"]`); if (n) n.focus(); };
+  naJobsDraw();
+}
+function naJobsDraw() {
+  const want = { ok: 2, fail: 3 }[naJv.f], L = naJv.items.filter(j => (!naJv.f || j.status === want) && (!naJv.q || [j.title, j.printer].join(' ').toLowerCase().includes(naJv.q))), days = new Map();
+  for (const j of L) { const w = new Date(naMs(j.end || j.start)), k = w.getFullYear() + '-' + w.getMonth() + '-' + w.getDate(); if (!days.has(k)) days.set(k, { at: +w, by: new Map() }); const D = days.get(k), n = j.status === 1 ? 'r' + j.id : String(j.title).toLowerCase(); if (!D.by.has(n)) D.by.set(n, []); D.by.get(n).push(j); }
+  const box = $('#najl'); if (!box) return;
+  box.innerHTML = [...days].map(([k, D]) => `<section class="na-day"><h2>${esc(naDayTxt(D.at, true))}</h2>${[...D.by].map(([n, js]) => {
+    if (js.length === 1) return naJobRow(js[0]);
+    // Gleiches Modell mehrmals an einem Tag: eine Zeile, aufklappbar
+    const id = k + '|' + n, open = naJv.open.has(id), bad = js.filter(j => j.status === 3).length, first = js[js.length - 1], pic = (js.find(j => j.pic) || {}).pic;
+    return `<button type="button" class="na-jr" data-najo="${esc(id)}" aria-expanded="${open}">${naJobPic(pic)}<span class="na-ft"><b>${esc(js[0].title)}</b><small>${esc(t('na_j_group', { n: js.length, t: naClock(naMs(first.start || first.end)), d: naDur(js.reduce((a, j) => a + naMins(j), 0)) }))}</small></span><span class="na-jg">${esc(gUse(js.reduce((a, j) => a + (j.grams || 0), 0)))}</span><span class="na-js${bad ? ' na-bad' : ''}">${esc(bad ? (bad === js.length ? t('na_j_bad') : t('na_j_some', { a: bad, b: js.length })) : t('na_j_ok'))}${naI(open ? 'up' : 'down', 15)}</span></button>${open ? `<div class="na-jsub">${js.map(naJobRow).join('')}</div>` : ''}`;
+  }).join('')}</section>`).join('') || `<div class="empty">${esc(naJv.items.length ? t('h_none_filter') : t('jobs_empty'))}</div>`;
+  $('#najm').hidden = !naJv.more;
+}
+/** Statistik (am Ende von viewStats): Satz, Gramm je Tag, am häufigsten gedruckt — die bisherigen Auswertungen stehen darunter */
+async function naStats(d) {
+  const gen = navGen, l = d.last30, h1 = view.querySelector(':scope > h1'); if (!h1) return;
+  view.querySelectorAll(':scope > .lead, :scope > .stiles:not(.recs)').forEach(x => x.remove());
+  const box = document.createElement('div'); box.className = 'na-stats'; h1.before(box); h1.remove();
+  // „Reichweite je Material“: Überschrift, Tabelle und Hinweis als eine Karte (20.12.2026)
+  view.querySelectorAll(':scope > h2').forEach(h => { const L = [h]; for (let n = h.nextElementSibling; n && n.matches('table, p.hint'); n = n.nextElementSibling) L.push(n); const c = document.createElement('section'); c.className = 'card scard na-reach'; h.before(c); c.append(...L); });
+  const txt = l.ok || l.fail ? t(l.fail ? 'na_st_s' : 'na_st_s0', { a: nf.format(l.ok), b: nf.format(l.fail), g: kg(l.grams) }) : t('na_st_none');
+  box.innerHTML = naHead(t('tab_stats')) + `<p class="na-say">${esc(txt)}</p><div id="naStx"></div>`;
+  const x = await api('amp_stats_x', { tz: new Date().getTimezoneOffset(), n: 15 }).catch(() => null); if (!x || gen !== navGen || !document.getElementById('naStx')) return;
+  const D = x.days, mx = Math.max(...D.map(q => q.g), 1), im = D.findIndex(q => q.g === Math.max(...D.map(z => z.g))), dt = q => new Date(q.d + 'T12:00:00'), long = q => dt(q).toLocaleDateString(LANG, { weekday: 'long', day: 'numeric', month: 'long' });
+  const say = q => `${long(q)}: ${g(q.g)}${q.n || q.bad ? ', ' + (q.n + q.bad === 1 ? t('na_st_p1') : t('na_st_pn', { n: q.n + q.bad })) : ''}`, sum = D.reduce((a, q) => a + q.g, 0), rest = t('na_st_tip', { g: kg(sum) });
+  document.getElementById('naStx').innerHTML = `<section><h2>${esc(t('na_st_days'))}</h2><p class="hint na-tip" aria-live="polite">${esc(rest)}</p><div class="na-chart" role="group" aria-label="${esc(t('na_st_days'))}">${D.map((q, i) => `<button type="button" data-i="${i}" aria-label="${esc(say(q))}"><span class="na-cv">${i === im && q.g ? nf.format(q.g) : ''}</span><i style="height:${(q.g / mx * 100).toFixed(1)}%"></i></button>`).join('')}</div>
+      <div class="na-cx" aria-hidden="true">${D.map(q => `<span>${dt(q).getDate()}.</span>`).join('')}</div></section>${x.most.length ? `<section><h2>${esc(t('na_st_most'))}</h2><div class="na-lg na-lg5">${x.most.map(m => `<${m.pic && m.pic.id ? `a href="#library/${m.pic.id}"` : 'div'}>${naJobPic(m.pic)}<b>${esc(m.title)}</b><small>${esc(naTimes(m.n))}</small></${m.pic && m.pic.id ? 'a' : 'div'}>`).join('')}</div></section>` : ''}`;
+  const ch = box.querySelector('.na-chart'), tip = box.querySelector('.na-tip'), show = e => { const b = e.target.closest('button'); if (!b) return; tip.textContent = say(D[+b.dataset.i]); ch.querySelectorAll('button').forEach(q => q.classList.toggle('on', q === b)); }, off = () => { tip.textContent = rest; ch.querySelectorAll('.on').forEach(q => q.classList.remove('on')); };
+  ch.addEventListener('pointerover', show); ch.addEventListener('focusin', show); ch.addEventListener('click', show); ch.addEventListener('pointerleave', off); ch.addEventListener('focusout', off);
+}
+const naTimes = n => !n ? t('na_never') : n === 1 ? t('na_times_1') : t('na_times_n', { n: nf.format(n) });
+
+// ═══ Bibliothek ═════════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+/** nach jedem Abgleich im Bereich Modelle: Dateityp/„Passt auf“/Tags bzw. Filter der Suche als Knöpfe über der Liste (wie die bisherige Seitenleiste am PC) */
+function naLibAfter() {
+  const side = view.querySelector('.amp-lbside'), ms_ = view.querySelector('#msside');
+  if (side) nxLibChips(side); if (ms_) nxMsBar(ms_);
+}
+
+// ═══ Einstellungen ══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+/** Karten, die beide Ansichten haben (amp-views viewSettings): Bilder in der Bibliothek + Oberfläche (Allgemein), Spulenverwaltung (Filament) */
+function naSetHtml(what) {
+  if (!naHas()) return '';
+  const opt = (grp, v, on, b, s, pic) => `<button type="button" class="na-opt${on ? ' on' : ''}" data-${grp}="${v}" aria-pressed="${on}">${pic || ''}<b>${esc(b)}</b><small>${esc(s)}</small></button>`;
+  if (what === 'look') {
+    const m = naPicMode(), nu = naOn();
+    return `<section class="card amp-card na-pics"><h2>${esc(t('na_pic_h'))}</h2><div class="na-opts">${opt('napic', 'photo', m === 'photo', t('na_pic_photo'), t('na_pic_photo_p'), naDemo('photo'))}${opt('napic', '3d', m === '3d', t('na_pic_3d'), t('na_pic_3d_p'), naDemo('3d'))}</div><p class="hint">${esc(t('na_pic_hint'))}</p></section>
+      <section class="card amp-card na-ui"><h2>${esc(t('na_ui_h'))}</h2><div class="na-opts">${opt('naui', 'new', nu, t('na_ui_new'), t('na_ui_new_p'), naDemo('new'))}${opt('naui', 'old', !nu, t('na_ui_old'), t('na_ui_old_p'), naDemo('old'))}</div><p class="hint">${esc(t('na_ui_hint'))}</p></section>`;
+  }
+  return `<section class="card amp-card na-spm" id="snaspm"></section>`;
+}
+/** Kleine Zeichnungen in den Auswahlkacheln */
+function naDemo(k) {
+  const r = (x, y, w, h, c, q = 3) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${q}" fill="var(${c})"/>`;
+  const L = k === '3d' ? NA_FORM.filter((_, i) => i % 2 === 0).map(([l, w], i) => r(78 + l * 44, 14 + i * 4, w * 44, 2.4, '--accent', 1.2)).join('') : '';
+  const body = k === 'photo' ? `<rect width="200" height="90" fill="#3b2a1c"/><circle cx="100" cy="40" r="34" fill="#f2c879" opacity=".35"/><rect x="80" y="18" width="40" height="46" rx="13" fill="#f6dfb2"/><path d="M80 26h40M80 33h40M80 40h40M80 47h40M80 54h40" stroke="#caa465" stroke-width="1.4"/><rect y="68" width="200" height="22" fill="#6b4a2e"/>`
+    : k === '3d' ? `<rect width="200" height="90" fill="var(--panel-2)"/>${L}` : k === 'new' ? `<rect width="200" height="90" fill="var(--bg)"/>${r(0, 0, 26, 90, '--na-rail', 0)}${r(26, 0, 46, 90, '--panel-2', 0)}${r(4, 12, 18, 14, '--accent')}${r(5, 34, 16, 10, '--panel-2')}${r(26, 22, 40, 9, '--accent', 1)}${r(32, 38, 28, 4, '--line-2', 2)}${r(32, 49, 22, 4, '--line-2', 2)}${r(82, 12, 108, 44, '--panel-2', 6)}${r(82, 64, 50, 5, '--line-2', 2)}${r(82, 74, 80, 5, '--line', 2)}`
+    : `<rect width="200" height="90" fill="var(--panel-2)"/>${r(0, 0, 46, 90, '--bg', 0)}${r(6, 10, 34, 10, '--accent')}${[28, 40, 52, 64].map(y => r(6, y, 30, 5, '--line-2', 2)).join('')}${r(56, 10, 62, 34, '--bg', 6)}${r(126, 10, 62, 34, '--bg', 6)}${r(56, 50, 62, 34, '--bg', 6)}${r(126, 50, 62, 34, '--bg', 6)}`;
+  return `<svg class="na-demo" viewBox="0 0 200 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${body}</svg>`;
+}
+function naSetWire() {
+  view.querySelectorAll('[data-napic]').forEach(b => b.onclick = () => { try { if (b.dataset.napic === '3d') localStorage.setItem('amp_lib_pic', '3d'); else localStorage.removeItem('amp_lib_pic'); } catch (e) {} view.querySelectorAll('[data-napic]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); toast(t('amp_saved')); });
+  view.querySelectorAll('[data-naui]').forEach(b => b.onclick = () => { const old = b.dataset.naui === 'old'; if (old === !naOn()) return; try { if (old) localStorage.setItem('amp_view', 'old'); else localStorage.removeItem('amp_view'); } catch (e) {} location.hash = naOn() ? 'settings/look' : 'settings/general'; location.reload(); });
+  const sp = document.getElementById('snaspm'); if (sp) naSpmDraw(sp);
+}
+async function naSpmDraw(box) {
+  const S = ((await api('settings_get', {}).catch(() => ({}))).settings) || {}, off = !!S.amp_spools_off; naNoSpSet(off); if (!box.isConnected) return;
+  let n = (st.spools || []).filter(s => !s.archived).length; if (off || !n) { try { const r = await api('spools', {}); n = r.off ? r.n : (r.spools || []).filter(s => !s.archived).length; } catch (e) {} } if (!box.isConnected) return;
+  const price = +S.amp_spool_price > 0 ? +S.amp_spool_price : 20, ps1 = off ? naAllP().find(x => (x.p.slots || []).length > 1) || naAllP()[0] : null;
+  box.innerHTML = `${naOn() ? '' : `<h2>${esc(t('na_sp_h'))}</h2>`}<label class="na-sw"><span><b>${esc(t('na_sp_on'))}</b><small>${esc(t('na_sp_on_p'))}</small></span><input type="checkbox" role="switch" id="naspon"${off ? '' : ' checked'}></label>${off ? `${n ? `<p class="hint">${esc(t(n === 1 ? 'na_sp_keep1' : 'na_sp_keep', { n: nf.format(n) }))}</p>` : ''}
+    ${ps1 && (ps1.p.slots || []).length ? `<h3>${esc(t('na_sp_prev'))}</h3><div class="na-prev">${naSlots(ps1.p)}</div>` : ''}<label class="na-sw"><span><b>${esc(t('na_sp_price'))}</b><small>${esc(t('na_sp_price_p'))}</small></span><span class="na-money"><input class="in num" id="nasppr" type="number" min="0" max="1000" step="0.5" inputmode="decimal" value="${price}"><em>${esc(FM.cur || 'EUR')}</em></span></label>` : `<p class="hint">${esc(t('na_sp_p'))}</p>`}`;
+  box.querySelector('#naspon').onchange = async e => {
+    const on = e.target.checked; e.target.disabled = true;
+    try {
+      if (!on && !(+S.amp_spool_price > 0)) { const a = (st.spools || []).map(s => +s.price_per_kg).filter(x => x > 0).sort((x, y) => x - y); await api('settings_save', { k: 'amp_spool_price', v: a.length ? Math.round(a[Math.floor(a.length / 2)] * 100) / 100 : 20 }); }
+      await api('settings_save', { k: 'amp_spools_off', v: !on }); naNoSpSet(!on); st.spools = []; NA.lib = null;
+      await loadPrinters(false).catch(() => {}); toast(t(on ? 'na_sp_on_ok' : 'na_sp_off_ok')); if (box.isConnected) await naSpmDraw(box); naSync();
+    } catch (er) { e.target.checked = !on; e.target.disabled = false; fail(er); }
+  };
+  const pr = box.querySelector('#nasppr'); if (pr) pr.onchange = async () => { const v = Math.max(0, Math.min(1000, +pr.value || 0)); await api('settings_save', { k: 'amp_spool_price', v }).catch(fail); toast(t('amp_saved')); };
+}
+/** Neue Ansicht: alle Karten sind gezeichnet (Verdrahtung wie bisher); hier kommt jede auf ihre Seite, gezeigt wird nur die gewählte */
+function naSettings(group) {
+  const page = naSetCur({ group, anchor: naRoute().anchor }), V = s => view.querySelector(s), P = {};
+  const put = (k, ...e) => { (P[k] = P[k] || []).push(...e.filter(Boolean)); };
+  const gen_ = V('.amp-set'), th = V('#sth') && V('#sth').closest('.fld'); if (th) th.remove();
+  put('general', gen_);
+  if (th) { const s = document.createElement('section'); s.className = 'card amp-card na-theme'; s.innerHTML = `<h2>${esc(t('na_theme_h'))}</h2>`; const sg = th.querySelector('.seg'); sg.classList.add('na-opts', 'na-o3'); sg.classList.remove('seg'); sg.querySelectorAll('[data-th]').forEach(b => { b.classList.add('na-opt'); const m = b.dataset.th; b.innerHTML = `<span class="na-thp na-thp-${m}"><i></i><i></i></span><b>${esc(t('amp_' + m))}</b>`; }); s.append(sg); put('look', s); }
+  put('look', V('.na-pics'), V('.na-ui'), V('.amp-home'));
+  put('print', V('.amp-slc')); put('orca', V('#soct')); put('mcp', V('#smcp')); put('cost', V('.amp-costs'));
+  put('spools', V('.na-spm')); put('low', V('.amp-lowset')); put('usage', V('.amp-adj')); put('slots', V('.amp-spush'), V('.amp-chipset'));
+  put('alerts', V('#snotif'), V('#sntc')); put('watch', V('#swatch'));
+  put('devices', V('#sagent'), V('#sremote')); put('shares', V('#sshare')); put('password', V('#spw')); put('ha', V('#sha')); put('about', V('.amp-about'), V('#splan'));
+  put('extras', V('#sxtra')); put('data', V('.amp-libloc'), ...[...view.querySelectorAll('#sg-data .amp-sg-b > .card:not(.amp-libloc)')]);
+  // Rückmeldung zum Druckstart gehört zu „Version und Abo“
+  const rep = V('#ssrepw'); if (rep) { const s = document.createElement('section'); s.className = 'card amp-card'; s.append(rep); put('about', s); }
+  const wrap = document.createElement('div'); wrap.className = 'na-set';
+  for (const [, ps_] of NA_SET) for (const k of ps_) { const d = document.createElement('div'); d.dataset.nas = k; d.hidden = k !== page; (P[k] || []).forEach(e => { e.hidden = false; d.append(e); }); wrap.append(d); }
+  if (!page) {   // alle Einstellungen auf einen Blick
+    const box = document.createElement('div');
+    box.innerHTML = naHead(t('tab_settings')) + `<div class="na-sh">${naSetList().map(([g, ps_]) => `<section class="na-shg"><h2>${naI(NA_GI[g], 22)}${esc(naTa('na_sg_' + g))}</h2><div class="na-sht">${ps_.map(p => `<a href="#settings/${p}"><span class="na-shi">${naI(NA_PI[p], 22)}</span><span><b>${esc(naTa('na_s_' + p))}</b><small>${esc(naTa('na_d_' + p))}</small></span></a>`).join('')}</div></section>`).join('')}</div>`;
+    wrap.hidden = true; view.replaceChildren(...box.childNodes, wrap); window.scrollTo(0, 0); return;
+  }
+  for (const d of wrap.children) {   // Name der Seite über ihren Karten (nur, wenn mehrere nebeneinander stehen); gleiche Kartenüberschrift weglassen
+    const n = t('na_s_' + d.dataset.nas); d.querySelectorAll(':scope > .card > h2').forEach(h => { if (h.textContent.trim() === n.trim()) h.classList.add('na-sr'); });
+    d.insertAdjacentHTML('afterbegin', `<h2 class="na-sph">${naI(NA_PI[d.dataset.nas], 20)}${esc(n)}</h2>`);
+  }
+  const box = document.createElement('div'); box.innerHTML = naHead('', ' '); view.replaceChildren(...box.childNodes, wrap); naSetShow(page, true);
+  window.scrollTo(0, 0);
+}
+/** gewählte Seite zeigen; ab 1480 px Breite alle Seiten der Gruppe nebeneinander, die gewählte ist hervorgehoben */
+function naSetShow(page, first) {
+  const wrap = view.querySelector('.na-set'); if (!wrap || !page) return;
+  const g = naSetList().find(x => x[1].includes(page)) || [NA_SET.find(x => x[1].includes(page))[0], [page]], wide = window.matchMedia('(min-width: 1480px)').matches && g[1].length > 1;
+  if (!first && wrap.classList.contains('na-wide') === wide) return;
+  wrap.classList.toggle('na-wide', wide); let sel = null;
+  for (const d of wrap.children) { const k = d.dataset.nas; d.hidden = k !== page && !(wide && g[1].includes(k)); d.classList.toggle('na-cur', wide && k === page); if (k === page) sel = d; }
+  const h = view.querySelector('.na-pht h1'), s = view.querySelector('.na-pht .na-sub'), sc = agApp() ? '' : wide ? (g[0] === 'device' ? '' : 'na_scope_all') : naSetScope(page);
+  h.textContent = naTa(wide ? 'na_sg_' + g[0] : 'na_s_' + page); s.textContent = sc ? t(sc) : ''; s.hidden = !sc;
+  if (wide && sel) requestAnimationFrame(() => { const b = sel.getBoundingClientRect(); if (b.top > innerHeight - 160) sel.scrollIntoView({ block: 'start' }); });
+}
+const naSetScope = p => p === 'general' ? '' : p === 'look' ? 'na_scope_dev' : 'na_scope_all';   // Allgemein: die Währung gilt auch am Agenten
+// Spulenverwaltung gilt für alle Geräte am Agenten, auch in der bisherigen Ansicht
+if (naHas()) {
+  document.documentElement.classList.toggle('amp-nosp', naNoSp());
+  api('settings_get').then(r => naNoSpSet(!!((r && r.settings) || {}).amp_spools_off)).catch(() => {});
+}
+if (naOn()) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', naBuild); else naBuild(); }
 
 })();

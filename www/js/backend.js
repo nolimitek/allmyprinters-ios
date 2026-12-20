@@ -28,6 +28,7 @@ const fromUnix = u => u ? new Date(u * 1000).toISOString().slice(0, 19).replace(
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const num = (v, a, b) => { if (v === '' || v === null || v === undefined) return null; const n = +v; return Number.isFinite(n) ? clamp(n, a, b) : null; };
 const int = (v, a, b) => { const n = num(v, a, b); return n === null ? null : Math.round(n); };
+const CN_MAX = 120;   // Länge eines Farbnamens; bis 0.34.0 waren es 50, der Katalog hat längere (Community #100: „… Cotton Whit“)
 const str = (v, len) => { const s = String(v ?? '').trim(); return s ? s.slice(0, len) : null; };
 const hex = v => { const m = /^#?([0-9a-f]{6})$/i.exec(String(v || '').trim()); return m ? '#' + m[1].toLowerCase() : '#888888'; };
 const hexes = v => { const ok = String(v || '').split(',').map(h => h.trim().replace(/^#/, '').toLowerCase()).filter(h => /^[0-9a-f]{6}$/.test(h)); return ok.length ? ok.slice(0, 16).join(',') : null; };
@@ -55,10 +56,16 @@ function warnLvl(r, left) {
   if (c.low != null && c.low !== '' && v < +c.low) return 1;
   return 0;
 }
+/** Spulenverwaltung aus (20.12.2026, User: „es gibt auch user die kein filament managment möchten“; nur Agent, db.settings.amp_spools_off):
+ *  nichts abbuchen, keine Warnungen, Fächer zeigen Farbe und Material des Druckers. Spulen und Fachzuordnung bleiben gespeichert. */
+const spOff = () => !!(window.FM && (FM.agent || window.AMPNative) && db && db.settings && db.settings.amp_spools_off);
+/** Ohne Spulen: ein Preis je kg für alles (Einstellungen → Filament → Spulenverwaltung) */
+const spPrice = () => { const v = +((db.settings || {}).amp_spool_price); return v > 0 ? v : null; };
 let MACH = null;
 /** Kosten eines Plans aus dem Preis der Spulen in den Fächern. */
 function planCost(pid, plan) {
   let c = 0, any = false;
+  if (spOff()) { const v = spPrice(), gg = (plan || []).reduce((a, pl) => a + (+pl.g || 0), 0); return v && gg > 0 ? Math.round(gg * v / 10) / 100 : null; }
   for (const pl of plan || []) { const sl = db.slots.find(s => s.printer_id === pid && s.index === (pl.slot < 0 ? 0 : pl.slot)); const sp = sl && sl.spool_id ? db.spools.find(s => s.id === sl.spool_id) : null; if (sp && sp.price_per_kg != null) { c += pl.g * sp.price_per_kg / 1000; any = true; } }
   return any ? Math.round(c * 100) / 100 : null;
 }
@@ -68,6 +75,7 @@ function planCost(pid, plan) {
  * items = [{ slot, g }] mit Slicer-Gramm; gleiche Fächer werden zusammengezählt. buy/shop bleiben leer — die App zeigt keine Werbung.
  */
 function shortList(pid, items) {
+  if (spOff()) return [];
   const fa = adjOf(pid), need = new Map();
   for (const it of items || []) {
     const g = +it.g; if (!(g > 0)) continue;
@@ -126,6 +134,30 @@ function gcodeItems(pid, weights, map) {
   const one = singleHead(pid), e = live[pid] && live[pid].entry, ttg = (e && e.ttg_map) || [];
   return (Array.isArray(weights) ? weights : []).map((w, tI) => ({ slot: one ? 0 : (map && map[tI] != null ? +map[tI] : (ttg[tI] ?? tI)), g: +w }));
 }
+/** Reicht das Filament für den laufenden Druck? (20.12.2026, neue Übersicht) → [{ slot, index, need, left, spool, color }]
+ *  Von hier gestartet: beim Start abgebucht — „ap“ in der Buchung sagt, dass schon da weniger auf der Spule war.
+ *  Fremder Druck (Klipper): Gramm je Werkzeug aus der Datei gegen den Rest der Spulen im Fach. */
+function jobShort(pid) {
+  const L = live[pid]; if (!L || !L.entry || !L.entry.job) return [];
+  const j = db.jobs.find(x => x.printer_id === pid && x.status === 1 && x.ours && x.plan);
+  const es = L.entry.slots || [], lab = i => { const e = es.find(x => x.index === i); return e && e.label ? String(e.label) : String(i + 1); };
+  const spName = sp => sp.color_name || sp.name || sp.material || '';
+  if (j) {
+    if (j.nosp) return [];
+    return j.plan.map(pl => {
+      const sl = db.slots.find(s => s.printer_id === pid && s.index === pl.slot), sp = pl.spool_id ? db.spools.find(s => s.id === pl.spool_id) : null;
+      if (!sp || !sl || sl.spool_id !== sp.id) return null;   // inzwischen andere Spule eingetragen → kein Hinweis
+      const u = db.usage.find(x => x.spool_id === sp.id && x.kind === 'print' && x.grams > 0 && (x.ref === 'app:' + j.id || (j.ref && x.ref === j.ref)));
+      return u && u.ap != null && u.ap < pl.g - 1 ? { slot: lab(pl.slot), index: pl.slot, need: Math.round(pl.g), left: Math.max(0, Math.round(u.ap)), spool: spName(sp), color: sp.color_hex || null } : null;
+    }).filter(Boolean);
+  }
+  const W = L.jobW; if (!W || !W.w || W.fn !== L.entry.job.name) return [];
+  const items = gcodeItems(pid, W.w, W.map);
+  return shortList(pid, items).map(x => {
+    const e = es.find(y => String(y.label || y.index + 1) === x.slot), sl = e && db.slots.find(s => s.printer_id === pid && s.index === e.index), sp = sl && sl.spool_id ? db.spools.find(s => s.id === sl.spool_id) : null;
+    return sp ? { slot: x.slot, index: e.index, need: x.need, left: x.left, spool: spName(sp), color: sp.color_hex || null } : null;
+  }).filter(Boolean);
+}
 const DENSITY = { PLA: 1.24, 'PLA+': 1.24, PETG: 1.27, ABS: 1.04, ASA: 1.07, TPU: 1.21, PA: 1.14, PC: 1.2 };
 const mmToG = (mm, dia = 1.75, dens = 1.24) => mm * Math.PI * Math.pow(dia / 2, 2) * dens / 1000;
 // Drucktitel aus dem Dateinamen (wie pc_job_title): Endung, Slicer-Anhänge, Unterstriche weg
@@ -150,8 +182,25 @@ async function init() {
   for (const k of Object.keys(f)) if (db[k] === undefined) db[k] = f[k];
   // 0.6.2: vor 0.6.2 aus Spoolman übernommene Spulen auf Spoolmans Nummer umstellen (einmal; neue Übernahmen machen es selbst)
   if (!db.settings.sm_ids) { db.settings.sm_ids = 1; if (smRenumber()) diag({ a: 'spoolman', d: 'renumber' }); persist(); }
+  await cnRepair().catch(e => console.error('cnRepair', e));
   setTimeout(() => { davBackup(false).catch(() => {}); }, 20000);   // tägliche Sicherung aufs NAS (falls eingerichtet)
   setTimeout(() => { catAuto(); }, 45000); setInterval(() => { catAuto(); }, 6 * 3600e3);   // Filamentkatalog: einmal am Tag (09.12.2026)
+}
+/** Bis 0.34.0 wurden Farbnamen beim Speichern nach 50 Zeichen abgeschnitten (19.12.2026, Community #100): Spulen aus dem Katalog bekommen
+ *  den vollen Namen zurück, wenn der gespeicherte genau dessen Anfang ist. Von Hand geänderte Namen bleiben. */
+async function cnRepair() {
+  let n = 0;
+  for (const s of db.spools) {
+    const old = String(s.color_name || '');
+    if (!s.fm_filament_id || old.length < 49 || old.length > 50) continue;   // 49: Leerzeichen an der Schnittstelle weggekürzt
+    const fil = await filamentById(s.fm_filament_id), full = fil ? String(fil.name).slice(0, CN_MAX) : '';
+    if (full.length <= 50 || full.slice(0, 50).trim() !== old.trim()) continue;
+    const nm = String(s.name || ''), pre = [s.brand, old.toLowerCase().includes(String(s.material).toLowerCase()) ? null : s.material, old].filter(Boolean).join(' ');
+    if (nm && nm === pre.slice(0, 100).trim()) s.name = (pre.slice(0, pre.length - old.length) + full).slice(0, 200);
+    s.color_name = full; n++;
+  }
+  if (n) persist();
+  return n;
 }
 const boot = () => ready || (ready = init());
 
@@ -304,6 +353,7 @@ async function reply(id) { persist(); return { ok: true, spool: (await spools(id
  *  meta bei Drucken: { pid, raw } = Drucker und Slicer-Gewicht vor dem Verbrauchsausgleich (für adjLearn). */
 function book(spool, g, kind, note = '', ref = '', printer = null, setLeft = true, meta = null) {
   if (!spool || Math.abs(g) < 0.005) return;
+  if (spOff() && (kind === 'print' || kind === 'queue')) return;   // Spulenverwaltung aus: kein Abbuchen
   const u = { id: nextId('usage'), spool_id: spool.id, grams: Math.round(g * 100) / 100, kind, ref: ref || null, note: note || null, printer: printer || null, created_at: now() };
   if (meta) { if (meta.pid != null) u.pid = meta.pid; if (meta.raw != null) u.raw = Math.round(meta.raw * 100) / 100; }
   // Spoolman am Drucker zählt diese Spule schon (smLive) → Druck nur festhalten, Bestand kommt aus Spoolman
@@ -454,6 +504,7 @@ async function smSync(n, d, color) {
 /** Fach meldet Spoolman-Spule n: abgleichen/anlegen und einsetzen — nur wenn im Fach keine oder eine andere Spoolman-Spule
  *  steckt; von Hand gesetzte eigene Spulen bleiben. Offene Gramm hat Spoolman schon gezählt (book hält sie nur fest). */
 async function smSlot(p, L, sl, n, color) {
+  if (spOff()) return;
   const cur = sl.spool_id ? db.spools.find(x => x.id === sl.spool_id) : null;
   if (cur && !smNum(cur) && !cur.archived_at) return;
   const s = await smSync(n, await smFetch(p, L, n), color);
@@ -555,7 +606,7 @@ async function chipNew(c) {
   const total = c.weight || (fil && fil.weight_g) || 1000;
   const mat = (c.type + (c.sub && !/^basic$/i.test(c.sub) ? ' ' + c.sub : '')).slice(0, 20);
   const r = await spoolSave({ fm_filament_id: fil ? fil.id : null, total, left: total, brand: c.vendor || null, material: mat, color: c.colors[0],
-                              color2_on: c.colors.length > 1, color2: c.colors[1] || null });
+                              colors_more: c.colors.slice(1).join(',') });
   return db.spools.find(s => s.id === (r.ids || [])[0]) || null;
 }
 /** Spule in den Kopf setzen (wie slotAssign, ohne slotPush — der U1 kennt die Spule ja vom Chip) */
@@ -577,7 +628,7 @@ function chipPut(p, sl, s, how) {
 // (es.chip_clash), die Wahl von Hand löst fremde Kennungen von der Spule (slotAssign), „Fach leeren“ hält den Chip dieses Kopfes fest
 // (sl.chip_hold, bis ein anderer Chip steckt oder von Hand gewählt wird).
 async function chipSlots(p, L, chips, rows) {
-  if (!chips) return;
+  if (!chips || spOff()) return;
   L.chips = L.chips || {}; L.chipTried = L.chipTried || {};
   const n = Math.min(4, chips.length), uidN = {}, spN = {};
   for (let i = 0; i < n; i++) {
@@ -653,6 +704,11 @@ function addLocation(name) {
 }
 const locations = () => db.locations.slice().sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
 
+/** Von Hand eingetragene Farben: color + colors_more („#rrggbb,#rrggbb …“); color2_on/color2 = Formular bis 0.34.1. Nur eine Farbe → null. */
+function handHexes(inp) {
+  const more = hexes(inp.colors_more !== undefined ? inp.colors_more : inp.color2_on ? inp.color2 : '');
+  return more ? hexes(hex(inp.color) + ',' + more) : null;
+}
 async function spoolSave(inp) {
   const id = +inp.id || 0, cur = id ? own(id) : null;
   const fil = inp.fm_filament_id ? await filamentById(+inp.fm_filament_id) : null;
@@ -669,10 +725,10 @@ async function spoolSave(inp) {
     fm_filament_id: fil ? fil.id : null,
     brand: fil ? fil.vendor : str(inp.brand, 100),
     material: String(fil ? fil.material : material).slice(0, 20),
-    color_name: fil ? String(fil.name).slice(0, 50) : str(inp.color_name, 50),
+    color_name: fil ? String(fil.name).slice(0, CN_MAX) : str(inp.color_name, CN_MAX),
     color_hex: fil && fil.color ? fil.color : hex(inp.color),
-    // zweite Farbe beim manuellen Anlegen (24.11.2026, Community #56): wie die Mehrfarb-Angabe aus dem Katalog
-    color_hexes: fil && fil.colors ? fil.colors.map(c => c.slice(1)).join(',') : (!fil && inp.color2_on && hex(inp.color2) && hex(inp.color) ? [hex(inp.color), hex(inp.color2)].map(c => c.slice(1)).join(',') : null),
+    // weitere Farben beim manuellen Anlegen (Community #56, #100): wie die Mehrfarb-Angabe aus dem Katalog
+    color_hexes: fil && fil.colors ? fil.colors.map(c => c.slice(1)).join(',') : (fil ? null : handHexes(inp)),
     weight_total: total, weight_used: total - left, price_per_kg: ppk,
     location: str(inp.location, 60), lot_nr: str(inp.lot_nr, 60), notes: str(inp.notes, 255),
     empty_spool_g: int(inp.empty_spool_g, 0, 2000) ?? (fil ? (fil.spool_weight_g || fil.vendor_spool || null) : null),
@@ -682,7 +738,7 @@ async function spoolSave(inp) {
   if ('opened_at' in inp) f.opened_at = day(inp.opened_at);
   if ('dried_at' in inp) { const d = day(inp.dried_at); f.dried_at = d === null ? null : (cur && cur.dried_at && cur.dried_at.slice(0, 10) === d ? cur.dried_at : d + ' 12:00:00'); }
   const matIn = f.color_name && f.color_name.toLowerCase().includes(f.material.toLowerCase());
-  f.name = ([f.brand, matIn ? null : f.material, f.color_name].filter(Boolean).join(' ').trim() || f.material).slice(0, 100);
+  f.name = ([f.brand, matIn ? null : f.material, f.color_name].filter(Boolean).join(' ').trim() || f.material).slice(0, 200);
   if (cur && !fil && !inp.unlink && cur.fm_filament_id) { f.fm_filament_id = cur.fm_filament_id; f.color_hexes = cur.color_hexes || null; }
   if (cur) {
     const oldLeft = leftOf(cur);
@@ -934,7 +990,7 @@ function impRow(sp, cat, byKey) {
   const used = clamp(Math.round((sp.used ?? (sp.rest !== null && sp.rest !== undefined ? total - sp.rest : 0)) * 100) / 100, 0, total);
   const ppk = sp.ppk ? sp.ppk : sp.price > 0 ? Math.round(sp.price * 100000 / total) / 100 : null;
   const material = String(sp.material || (fil && fil.material) || 'PLA').replace(/\s+/g, ' ').trim().slice(0, 20);
-  const colorName = str(sp.color_name, 50) || (fil ? String(fil.name).slice(0, 50) : null);
+  const colorName = str(sp.color_name, CN_MAX) || (fil ? String(fil.name).slice(0, CN_MAX) : null);
   const h = /^#?([0-9a-f]{6})/i.exec(String(sp.hex || '').trim());
   const loc = str(sp.location, 60);
   const row = {
@@ -949,7 +1005,7 @@ function impRow(sp, cat, byKey) {
   };
   if (sp.dried) { const dd = impDate(sp.dried); if (dd) row.dried_at = dd; }
   const matIn = row.color_name && row.color_name.toLowerCase().includes(row.material.toLowerCase());
-  row.name = (sp.full && sp.name ? sp.name : [row.brand, matIn ? null : row.material, row.color_name].filter(Boolean).join(' ').trim() || row.material).slice(0, 100);
+  row.name = (sp.full && sp.name ? sp.name : [row.brand, matIn ? null : row.material, row.color_name].filter(Boolean).join(' ').trim() || row.material).slice(0, 200);
   return { row, fil, loc };
 }
 
@@ -964,7 +1020,7 @@ const PF_E = {
 };
 const PF_N = { layer_height: [0.04, 0.6], wall_loops: [1, 20, 1], top_shell_layers: [0, 50, 1], bottom_shell_layers: [0, 50, 1], sparse_infill_density: [0, 100, 1],
   support_threshold_angle: [0, 90, 1], support_top_z_distance: [0, 1], support_bottom_z_distance: [0, 1], support_object_xy_distance: [0, 5],
-  support_interface_top_layers: [0, 10, 1], brim_width: [0, 30], skirt_loops: [0, 10, 1] };
+  support_interface_top_layers: [0, 10, 1], brim_width: [0, 30], skirt_loops: [0, 10, 1], flush_multiplier: [0.5, 3] };   // Spülmenge: seit 19.12.2026 (Community #102), Slicer 1.0.22
 const PF_KEYS = [...Object.keys(PF_N), ...Object.keys(PF_E), 'support_on_build_plate_only', 'enable_prime_tower'];   // Reinigungsturm seit 25.11.2026
 const PF_META = /^(name|inherits|from|version|type|setting_id|is_custom_defined|instantiation|print_settings_id|base_id|user_id|updated_time|description|compatible_printers.*|compatible_prints.*|print_compatible_printers|filament_settings_id|printer_settings_id|printer_model|default_print_profile)$/;
 /** Ein Wert → Formularwert (wie im Expertenfeld) oder null, wenn außerhalb der Grenzen / unbekannt */
@@ -1085,7 +1141,7 @@ function stats() {
   // Alle 12 Monate, auch leere (die Grafik zeigt Lücken)
   const all = {};
   for (let i = 0; i < 12; i++) { const d = new Date(start); d.setUTCMonth(start.getUTCMonth() + i); const k = d.toISOString().slice(0, 7); all[k] = months[k] || {}; mmeta[k] = mmeta[k] || { n: 0, cost: 0, run: null }; }
-  const act = db.spools.filter(s => !s.archived_at);
+  const act = spOff() ? [] : db.spools.filter(s => !s.archived_at);
   const lefts = act.map(leftOf);
   const stock = { spools: act.length, grams: lefts.reduce((a, b) => a + b, 0), value: Math.round(act.reduce((a, s, i) => a + (s.price_per_kg != null ? lefts[i] * s.price_per_kg / 1000 : 0), 0) * 100) / 100,
                   low: act.filter((s, i) => warnLvl(s, lefts[i]) > 0).length, priced: act.filter(s => s.price_per_kg != null).length };
@@ -1111,7 +1167,7 @@ function stats() {
   for (const j of countedJobs()) for (const p of jobPaint(j)) { if (!p.color) continue; const k = colorFamily(p.color); const f = fam[k] || (fam[k] = { g: 0, hex: {} }); f.g += p.g; f.hex[p.color.slice(1)] = (f.hex[p.color.slice(1)] || 0) + p.g; }
   const colors = Object.entries(fam).sort((a, b) => b[1].g - a[1].g).slice(0, 8).map(([k, f]) => ({ family: k, g: Math.round(f.g), hex: '#' + Object.entries(f.hex).sort((a, b) => b[1] - a[1])[0][0] }));
   const top = {};
-  for (const u of db.usage) if ((u.kind === 'print' || u.kind === 'manual') && u.grams > 0 && ts(u.created_at) >= t30) top[u.spool_id] = (top[u.spool_id] || 0) + u.grams;
+  if (!spOff()) for (const u of db.usage) if ((u.kind === 'print' || u.kind === 'manual') && u.grams > 0 && ts(u.created_at) >= t30) top[u.spool_id] = (top[u.spool_id] || 0) + u.grams;
   const top_spools = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, g]) => ({ id: +id, g: Math.round(g) }));
   const rec = { heavy: null, long: null, avg_g: null, hours: 0 };
   const fin = db.jobs.filter(j => j.status === 2 && j.state !== 'before_connect');
@@ -1458,6 +1514,7 @@ async function mrSync(p, force) {
     }).catch(() => {});
     // Snapmaker U1: Filament je Kopf entladen (27.11.2026, u1Unload) — Firmware-Makro AUTO_FEEDING, Stand je Kopf in filament_feed left/right
     L.unl = lst.includes('gcode_macro AUTO_FEEDING'); L.feedObj = lst.filter(o => /^filament_feed \S+$/.test(o));
+    L.mesh = lst.includes('bed_mesh');   // Bettnetz für „Erste Schicht“ (18.12.2026)
     // Lüfter und Licht (12.11.2026): Bauteillüfter, frei schaltbare Lüfter, Licht-Ausgänge und LEDs (Abfrage getrennt, mrCtl)
     L.ctlObj = lst.filter(o => o === 'fan' || /^fan_generic [\w-]+$/.test(o) || /^(led|neopixel|dotstar|pca9533|pca9632) [\w-]+$/.test(o)
                             || (/^output_pin [\w-]+$/.test(o) && LIGHT_RE.test(o.slice(11))));
@@ -1470,7 +1527,8 @@ async function mrSync(p, force) {
     // Nur wenn der Name noch genau der Rechnername ist (selbst vergebene Namen bleiben).
     if (p.model === 'Snapmaker U1' && p.name === 'lava' && pinfo.hostname === 'lava') { p.name = p.model; entry.name = p.name; persist(); }
   }
-  if (L.unl) entry.unload = true;   // ⋯ der Druckerkarte: „Filament entladen“ (amp-views ampUnlDlg)
+  if (L.unl) entry.unload = true;   // ⋯ der Druckerkarte: „Filament entladen“ (amp-views ampUnlDlg; App ohne Agent)
+  if (CORE_ON) { entry.first = firstCap('moonraker', L); if (filCap(p, 'moonraker', L)) entry.fil = true; }   // Erste Schicht, Filament (18.12.2026)
   if (isU1(p) && scrOn()) { scrProbe(p, L); if (L.scr) entry.scr = true; }   // ⋯ der Druckerkarte: „Display“ (paxx12 Remote Screen, amp-views ampScrDlg)
   const st = (await mrGet(p, '/printer/objects/query?' + qs(Object.fromEntries(L.objects.map(o => [o, MR_ATTRS[o.split(' ')[0]] || (/^extruder\d+$/.test(o) ? 'temperature,target' : null)]))))).status || {};
   const ps = st.print_stats || {}, vs = st.virtual_sdcard || {}, ds = st.display_status || {};
@@ -1614,6 +1672,7 @@ async function mrSync(p, force) {
     if (!lg.tools && vs.filament_used_g) { const tw = String(vs.filament_used_g).split(',').map(x => parseFloat(x) || 0); if (tw.some(x => x > 0)) lg.tools = tw; }
     const ptc = st.print_task_config;
     if (ptc && Array.isArray(ptc.extruder_map_table)) lg.fmap = ptc.extruder_map_table.slice(0, 32).map(Number);
+    L.jobW = { fn: entry.job.name, w: pfWeights(md) || lg.tools || null, map: lg.fmap ? Object.fromEntries(lg.fmap.map((v, i) => [i, v])) : null };
     entry.job.slots = entry.slots.filter(s => s.inuse).map(s => s.index);
   }
 
@@ -1812,9 +1871,10 @@ function applyHistory(p, L, jobs) {
     for (const pt of parts) {
       const sl = db.slots.find(s => s.printer_id === p.id && s.index === pt.slot);
       const es = L.entry ? L.entry.slots.find(s => s.index === pt.slot) : null;
-      const spool = sl && sl.spool_id ? db.spools.find(s => s.id === sl.spool_id) : null;
+      const spool = sl && sl.spool_id && !spOff() ? db.spools.find(s => s.id === sl.spool_id) : null;
       j.paint.push({ index: pt.slot, g: pt.g, color: spool ? spool.color_hex : es && es.color, material: spool ? spool.material : es && es.material });
       if (spool) { book(spool, pt.g, 'print', j.title, j.ref, p.name, true, { pid: p.id, raw: pt.raw }); any = true; }
+      else if (spOff()) { j.nosp = 1; any = true; }
       else if (sl) { sl.pending_g = (sl.pending_g || 0) + pt.raw; any = true; }
     }
     j.state = any ? 'booked' : 'no_data';
@@ -1823,12 +1883,14 @@ function applyHistory(p, L, jobs) {
   persist();
 }
 function refund(p, pl, back, j) {
+  if (j.nosp) return;   // ohne Spulenverwaltung gestartet: es wurde nichts abgebucht
   const spool = pl.spool_id ? db.spools.find(s => s.id === pl.spool_id) : null, f = pl.f || 1;
   if (spool) book(spool, -back, 'correction', 'cancel|' + j.title, j.ref, p.name, true, { pid: p.id, raw: -back / f });
   else { const sl = db.slots.find(s => s.printer_id === p.id && s.index === pl.slot); if (sl) sl.pending_g = Math.max(0, (sl.pending_g || 0) - back / f); }
 }
 function costOf(j) {
   let c = 0, any = false;
+  if (spOff()) { const v = spPrice(), gg = (j.paint || []).reduce((a, x) => a + (+x.g || 0), 0); return v && gg > 0 ? Math.round(gg * v / 10) / 100 : null; }
   for (const pi of j.paint || []) {
     const sl = db.slots.find(s => s.printer_id === j.printer_id && s.index === pi.index);
     const sp = sl && sl.spool_id ? db.spools.find(s => s.id === sl.spool_id) : null;
@@ -2251,7 +2313,10 @@ async function u1Feed(p) {
     }
     const err = s === 'fail' ? String((c && c.head === i && c.err) || (f.channel_error && f.channel_error !== 'ok' ? f.channel_error : '')).slice(0, 160) : '';
     heads.push({ i, label: String(i + 1), material: sl ? sl.material : String((ptc.filament_type || [])[i] || '') || null,
-                 color: sl ? sl.color : mrColor((ptc.filament_color_rgba || [])[i]), filled: sl ? sl.filled !== false : !!(ptc.filament_exist || [])[i], state: s, err, raw, hot });
+                 color: sl ? sl.color : mrColor((ptc.filament_color_rgba || [])[i]), filled: sl ? sl.filled !== false : !!(ptc.filament_exist || [])[i], state: s, err, raw, hot,
+                 // Laden (Filament-Dialog, 18.12.2026): steckt Filament im Einzug, Modul da, Automatik an (sonst kehrt FEED_AUTO still zurück)
+                 det: f.filament_detected === undefined ? null : !!f.filament_detected, mod: f.module_exist === undefined ? null : !!f.module_exist,
+                 auto: f.disable_auto === undefined ? null : !f.disable_auto });
   }
   return { busy: ps_ === 'printing' || ps_ === 'paused', heads };
 }
@@ -2520,7 +2585,7 @@ function bbSlots(pr) {
   const bits = hex(A.tray_exist_bits), useBits = bits !== null && !(bits === 0 && A.power_on_flag === false);
   for (const a of (A.ams || [])) {
     const id = +a.id, ht = id >= 128, a2l = id === 16;
-    const trays = a.tray || [];
+    const trays = a.tray || [], info = hex(a.info), bx = info === null ? -1 : (info >>> 8) & 0xF;
     trays.forEach((t, k) => {
       const tid = +(t.id ?? k), idx = ht ? 16 + (id - 128) : a2l ? tid : id * 4 + tid;
       const bit = ht ? 16 + (id - 128) : a2l ? 24 + tid : id <= 3 ? id * 4 + tid : -1;
@@ -2530,7 +2595,7 @@ function bbSlots(pr) {
       out.push({ index: idx, tray: ht ? id : a2l ? tid : id * 4 + tid, ams: id, label: ht ? 'HT' + (id - 127) : a2l ? 'A' + (tid + 1) : 'ABCD'[id] + (tid + 1), material: mat, color: mat ? col : null,
                  sku: mat ? t.tray_info_idx || null : null, remain_pct: mat && +t.remain >= 0 && t.remain !== undefined ? Math.max(0, Math.min(100, +t.remain)) : null,
                  // Bambu-Spule mit RFID-Chip (tray_uuid ≠ 0): der Drucker kennt das Filament selbst — nie per ams_filament_setting überschreiben
-                 rfid: !!(mat && /[1-9a-f]/i.test(String(t.tray_uuid || ''))) });
+                 rfid: !!(mat && /[1-9a-f]/i.test(String(t.tray_uuid || ''))), noz: bx === 1 ? 1 : bx === 0 ? 2 : 0 });
     });
     const hum = a.humidity_raw !== undefined ? +a.humidity_raw : null, tc = a.temp !== undefined ? Math.round(+a.temp) : null;
     boxes.push({ id: boxes.length, label: ht ? 'AMS HT' + (id - 127) : a2l ? 'AMS Lite' : 'AMS ' + (id + 1), dry: null, control: false, temp: tc && tc > 0 ? tc : null, humidity: hum >= 0 && hum <= 100 ? hum : null });
@@ -2540,9 +2605,11 @@ function bbSlots(pr) {
   const vs = Array.isArray(pr.vir_slot) ? pr.vir_slot.filter(x => x && typeof x === 'object') : [];
   const dual = vs.length >= 2;
   const exts = dual ? vs.map(x => ({ e: x, vid: +x.id === 254 ? 254 : 255 })) : (pr.vt_tray || vs[0]) ? [{ e: pr.vt_tray || vs[0], vid: 255 }] : [];
+  // Düse je Fach nur bei zwei Düsen (20.12.2026): 1 = links, 2 = rechts wie Orcas filament_map; 0 = unbekannt/nicht fest (Filament Track Switch)
+  for (const x of out) if (!dual || !x.noz) delete x.noz;
   for (const { e, vid } of exts) {
     const mat = String(e.tray_type || '').trim() || null;
-    out.push({ index: vid === 255 ? 100 : 101, tray: 1000 + vid, ext: true, vid, ams: vid, label: dual ? (vid === 255 ? 'Ext R' : 'Ext L') : 'Ext', material: mat,
+    out.push({ index: vid === 255 ? 100 : 101, tray: 1000 + vid, ext: true, vid, ...(dual ? { noz: vid === 255 ? 2 : 1 } : {}), ams: vid, label: dual ? (vid === 255 ? 'Ext R' : 'Ext L') : 'Ext', material: mat,
                color: mat && /^[0-9a-f]{6}/i.test(e.tray_color || '') ? '#' + e.tray_color.slice(0, 6).toLowerCase() : null, sku: null, remain_pct: null });
   }
   return { slots: out, boxes, dual };
@@ -2552,23 +2619,57 @@ function bbSlots(pr) {
  * Vorschaubild — laut bambox prüft die Firmware diese Dateien. Ungetestet am echten Gerät (Recherche 08.11.2026).
  */
 // X1/X1 Carbon heißen in slice_info BL-P002/BL-P001 (Bambuddy; Prüfung 11.11.2026) — vorher bekamen sie eine leere Kennung
-const BBL_IDS = Object.fromEntries(Object.entries(BBL_MODELS).filter(([k]) => !/^3DPrinter/.test(k)).map(([k, v]) => [v, k]));
+const BBL_IDS = { ...Object.fromEntries(Object.entries(BBL_MODELS).filter(([k]) => !/^3DPrinter/.test(k)).map(([k, v]) => [v, k])), 'Bambu Lab H2D Pro': 'O1E' };   // O1E wie im Orca-Profil
 const PNG1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
-function bbExtra(p, used, slots, timeS, png) {
+const BBL_DUAL = /\b(X2D|H2D|H2C)\b/;   // zwei Düsen
+const bbIsDual = p => BBL_DUAL.test(p.model || '') || !!(live[p.id] && live[p.id].bbDual);
+/** Einstellungen aus dem G-Code („; schlüssel = wert“, bei Bambu-Profilen im Kopf, sonst am Ende) für die Hülle bei zwei Düsen. */
+async function bbConf(file) {
+  const c = {}, rd = a => native('fileRead', { token: file.token, ...a }).then(r => (r && r.text) || '').catch(() => '');
+  for (const t of [await rd({ tail: true, length: 262144 }), await rd({ offset: 0, length: 393216 })])
+    for (const m of t.matchAll(/^; ?([a-z_0-9]+) = (.*)$/gm)) c[m[1]] = m[2].trim();
+  return c;
+}
+/**
+ * slice_info/Projektdaten für zwei Düsen (20.12.2026), Felder wie Orca 2.5.2 und BambuStudio (bbs_3mf.cpp) sie schreiben: extruder_type,
+ * nozzle_volume_type, beide Durchmesser, filament_maps (1 links, 2 rechts), Gruppe je Filament, benutzte Düsen. Ohne sie meldete der X2D
+ * 0500-4046 „The print has stopped because the 3MF file is invalid“ (Druckstarts 19./20.12.2026). Werte aus dem G-Code, sonst Düse des Fachs.
+ */
+function bbDualInfo(c, fils, nF) {
+  const L = (k, d) => { const a = String(c[k] || '').split(/[,;]/).map(x => x.replace(/^"|"$/g, '').trim()).filter(x => x !== ''); return a.length ? a : d; };
+  const two = (k, d) => { const a = L(k, [d, d]); return a.length > 1 ? a.slice(0, 2) : [a[0], a[0]]; };
+  const et = two('extruder_type', 'Direct Drive'), vt = two('nozzle_volume_type', 'Standard'), nd = two('nozzle_diameter', '0.4');
+  const fm0 = L('filament_map', []), any = (fils.find(f => f.noz) || {}).noz || 1;
+  const n = Math.max(nF, fm0.length, 1);
+  const fm = Array.from({ length: n }, (_, i) => (['1', '2'].includes(fm0[i]) ? +fm0[i] : (fils.find(f => f.id === i + 1) || {}).noz || any));
+  const VT = { Standard: 0, 'High Flow': 1, Hybrid: 2 };
+  const groups = [...new Set(fils.map(f => fm[f.id - 1]))].sort();   // benutzte Düsen, Gruppe = Düse − 1 (je Düse ein Hotend)
+  return {
+    nd: nd.join(','),
+    head: `    <metadata key="extruder_type" value="${et.map(x => (/bowden/i.test(x) ? 1 : 0)).join(' ')}"/>\n    <metadata key="nozzle_volume_type" value="${vt.map(x => VT[x] || 0).join(' ')}"/>\n`,
+    mid: `    <metadata key="enable_filament_dynamic_map" value="false"/>\n    <metadata key="has_filament_switcher" value="false"/>\n    <metadata key="filament_maps" value="${fm.join(' ')}"/>\n    <metadata key="limit_filament_maps" value="${fm.map(() => 0).join(' ')}"/>\n`,
+    fil: f => ` group_id="${fm[f.id - 1] - 1}" nozzle_diameter="${(+nd[fm[f.id - 1] - 1] || 0.4).toFixed(2)}" volume_type="${vt[fm[f.id - 1] - 1]}" used_for_object="true" used_for_support="false"`,
+    end: groups.map(g => `    <nozzle id="${g - 1}" extruder_id="${g}" nozzle_diameter="${nd[g - 1]}" volume_type="${vt[g - 1]}"/>\n`).join(''),
+    proj: { nozzle_diameter: nd, extruder_type: et, nozzle_volume_type: vt, physical_extruder_map: two('physical_extruder_map', '').some(x => x === '') ? ['1', '0'] : two('physical_extruder_map', ''), filament_map: fm.map(String), filament_map_mode: 'Manual' },
+    ms: `<?xml version="1.0" encoding="UTF-8"?>\n<config>\n  <plate>\n    <metadata key="plater_id" value="1"/>\n    <metadata key="plater_name" value=""/>\n    <metadata key="locked" value="false"/>\n    <metadata key="filament_map_mode" value="Manual"/>\n    <metadata key="filament_maps" value="${fm.join(' ')}"/>\n    <metadata key="gcode_file" value="Metadata/plate_1.gcode"/>\n    <metadata key="thumbnail_file" value="Metadata/plate_1.png"/>\n  </plate>\n</config>\n`,
+  };
+}
+function bbExtra(p, used, slots, timeS, png, conf) {
   const esc_ = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const model = p.model || 'Bambu Lab P1S', mid = BBL_IDS[model] || '';
-  const fils = used.map((u, i) => { const s_ = slots.find(z => z.index === u.slot) || {}; return { id: (u.tool ?? i) + 1, type: s_.material || u.material || 'PLA', color: (s_.color || u.color || '#ffffff').toUpperCase(), g: +u.g || 0, idx: s_.sku || '' }; });
+  const fils = used.map((u, i) => { const s_ = slots.find(z => z.index === u.slot) || {}; return { id: (u.tool ?? i) + 1, type: s_.material || u.material || 'PLA', color: (s_.color || u.color || '#ffffff').toUpperCase(), g: +u.g || 0, idx: s_.sku || '', noz: s_.noz || 0 }; });
   const g = fils.reduce((a, f) => a + f.g, 0);
-  const info = `<?xml version="1.0" encoding="UTF-8"?>\n<config>\n  <header>\n    <header_item key="X-BBL-Client-Type" value="slicer"/>\n    <header_item key="X-BBL-Client-Version" value="01.10.00.00"/>\n  </header>\n  <plate>\n`
-    + `    <metadata key="index" value="1"/>\n    <metadata key="printer_model_id" value="${esc_(mid)}"/>\n    <metadata key="nozzle_diameters" value="0.4"/>\n    <metadata key="timelapse_type" value="0"/>\n`
-    + `    <metadata key="prediction" value="${Math.round(timeS || 0)}"/>\n    <metadata key="weight" value="${g.toFixed(2)}"/>\n    <metadata key="outside" value="false"/>\n    <metadata key="support_used" value="false"/>\n    <metadata key="label_object_enabled" value="false"/>\n`
-    + fils.map(f => `    <filament id="${f.id}" tray_info_idx="${esc_(f.idx)}" type="${esc_(f.type)}" color="${esc_(f.color)}" used_m="0" used_g="${f.g.toFixed(2)}"/>\n`).join('') + `  </plate>\n</config>\n`;
-  // Listen nach Filament-ID (T+1): Lücken (Filament 2 unbenutzt) bekommen Platzhalter, sonst rutschten Typ/Farbe auf die falsche Stelle
   const nF = Math.max(0, ...fils.map(f => f.id)), at = id => fils.find(f => f.id === id);
+  const d2 = conf ? bbDualInfo(conf, fils, nF) : null;
+  const info = `<?xml version="1.0" encoding="UTF-8"?>\n<config>\n  <header>\n    <header_item key="X-BBL-Client-Type" value="slicer"/>\n    <header_item key="X-BBL-Client-Version" value="${d2 ? '02.08.01.55' : '01.10.00.00'}"/>\n  </header>\n  <plate>\n`
+    + `    <metadata key="index" value="1"/>\n${d2 ? d2.head : ''}    <metadata key="printer_model_id" value="${esc_(mid)}"/>\n    <metadata key="nozzle_diameters" value="${d2 ? d2.nd : '0.4'}"/>\n    <metadata key="timelapse_type" value="0"/>\n`
+    + `    <metadata key="prediction" value="${Math.round(timeS || 0)}"/>\n    <metadata key="weight" value="${g.toFixed(2)}"/>\n    <metadata key="outside" value="false"/>\n    <metadata key="support_used" value="false"/>\n    <metadata key="label_object_enabled" value="false"/>\n${d2 ? d2.mid : ''}`
+    + fils.map(f => `    <filament id="${f.id}" tray_info_idx="${esc_(f.idx)}" type="${esc_(f.type)}" color="${esc_(f.color)}" used_m="0" used_g="${f.g.toFixed(2)}"${d2 ? d2.fil(f) : ''}/>\n`).join('') + (d2 ? d2.end : '') + `  </plate>\n</config>\n`;
+  // Listen nach Filament-ID (T+1): Lücken (Filament 2 unbenutzt) bekommen Platzhalter, sonst rutschten Typ/Farbe auf die falsche Stelle
   const proj = JSON.stringify({ printer_model: model, printer_settings_id: model + ' 0.4 nozzle', printer_model_id: mid, nozzle_diameter: ['0.4'],
                                 filament_type: Array.from({ length: nF }, (_, i) => (at(i + 1) || {}).type || 'PLA'),
-                                filament_colour: Array.from({ length: nF }, (_, i) => (at(i + 1) || {}).color || '#FFFFFF'), version: '01.10.00.00' }, null, 2);
-  return { 'Metadata/slice_info.config': info, 'Metadata/project_settings.config': proj, 'Metadata/plate_1.png': 'b64:' + (png || PNG1) };
+                                filament_colour: Array.from({ length: nF }, (_, i) => (at(i + 1) || {}).color || '#FFFFFF'), version: '01.10.00.00', ...(d2 ? { ...d2.proj, version: '02.08.01.55' } : {}) }, null, 2);
+  return { 'Metadata/slice_info.config': info, 'Metadata/project_settings.config': proj, 'Metadata/plate_1.png': 'b64:' + (png || PNG1), ...(d2 ? { 'Metadata/model_settings.config': d2.ms } : {}) };
 }
 
 /**
@@ -2686,7 +2787,8 @@ async function bbSync(p, force) {
   }
   if (!entry.slots.length) singleSlot(p, entry);
   entry.boxes = u.boxes; entry.ttg_map = entry.slots.map(x => x.index);
-  L.bbSlots = u.slots;
+  L.bbSlots = u.slots; L.bbDual = u.dual;
+  if (CORE_ON) { entry.perr = bbPerrEntry(L, pr, gs); if (filCap(p, 'bambu', L)) entry.fil = true; }   // Fehler mit Knöpfen, Filament (18.12.2026)
   const c = { state: gs === 'PAUSE' ? 'paused' : entry.busy ? 'printing' : '', file: String(pr.subtask_name || pr.gcode_file || ''), prog: (+pr.mc_percent || 0) / 100,
               print_s: 0, finished: gs === 'FINISH', error: gs === 'FAILED' };
   if (entry.busy) entry.job = jobEntry(L, c, (+pr.mc_remaining_time || 0) * 60, pr.total_layer_num ? [+pr.layer_num || 0, +pr.total_layer_num] : null);
@@ -2830,6 +2932,7 @@ async function ccSync(p, force) {
   // external_device.type "0"/leer = kein CANVAS angeschlossen (z. B. "0303" = angeschlossen)
   const ext = S_.external_device, noCanvas = ext && ['', '0'].includes(String(ext.type ?? ''));
   if (noCanvas || !canvasInto(p, entry, (st.state || {}).canvas || S_.canvas_info)) singleSlot(p, entry);
+  if (CORE_ON) entry.fil = true;   // Filament laden/entladen (18.12.2026)
   const c = { state: ph.busy ? (ph.paused ? 'paused' : 'printing') : '', file: String(ps.filename || ''), jid: ps.uuid || null,
               prog: (+ms.progress || 0) / 100, print_s: +ps.print_duration || 0, finished: ph.done, error: ph.err };
   if (entry.busy) entry.job = jobEntry(L, c, +ps.remaining_time_sec || 0, +ps.total_layer ? [+ps.current_layer || 0, +ps.total_layer] : null);
@@ -2879,6 +2982,7 @@ async function crSync(p, force) {
     else if (Array.isArray(ol) && L.crObjAt && Date.now() - L.crObjAt > 1500) L.crObjFile = S.printFileName;   // erste Antwort zu diesem Druck abwarten
   }
   L.crObjBusy = busy;
+  if (CORE_ON) { entry.first = firstCap('creality', L); entry.fil = true; }   // Erste Schicht, Filament (18.12.2026)
   const fw = (/DWIN sw ver:([^;]+)/.exec(String(S.modelVersion || '')) || [])[1] || (/printer sw ver:([^;]+)/.exec(String(S.modelVersion || '')) || [])[1] || S.printerVersion || null;
   entry.stats = { prints: S.totalJob != null ? +S.totalJob : null, hours: S.totalUsageTime != null ? Math.round(+S.totalUsageTime / 3600) : null, fw };
   // Modellcode, den wir früher nicht kannten (F016 = K2 SE, #90), auch bei schon gespeicherten Druckern nachziehen
@@ -2967,6 +3071,7 @@ async function ffSync(p, force) {
   entry.temps = { nozzle: Math.round(+(d.rightTemp ?? (d.nozzleTemps || [])[0]) || 0), bed: Math.round(+d.platTemp || 0) };
   entry.ctl = ffCtl(p, L, d, busy);
   if (HEAT_ON) entry.heat = heatOverlay(L, ffHeat(p, d));
+  if (CORE_ON) { entry.first = firstCap('flashforge', L); if (filCap(p, 'flashforge', L)) entry.fil = true; }   // Erste Schicht, Filament AD5X (18.12.2026)
   entry.stats = { prints: null, hours: null, fw: d.firmwareVersion || null };
   if (!p.model) { const m = ffModel(d.pid); if (m) { p.model = m; persist(); } }
   // IFS (AD5X, Creator 5): 4 Fächer, slotId ab 1
@@ -3831,6 +3936,490 @@ function heatOverlay(L, H) {
   return H;
 }
 
+// ── Kern 18.12.2026 (SimplyPrint-Vergleich; User: „Machen wir 1 und 2 und Filament laden und entladen“, „Ja mach alles“; nur Agent) ──────────
+//  1. Druckerfehler mit den Knöpfen des Herstellers (Bambu: print_error + HMS; Texte und Knöpfe holt der Agent zur Laufzeit wie Bambu Studio
+//     von e.bambulab.com — nicht mitgeliefert, ohne Netz nur Code + Wiki)
+//  2. „Erste Schicht“: Z-Versatz im laufenden Druck (Klipper/U1, Creality K1/K2/Hi, Flashforge) + Bettnetz ansehen (Klipper, Creality)
+//  3. „Filament“: Laden und Entladen je Fach/Kopf in EINEM Dialog (User: „zusammenfassen in eine Position, nicht wieder eigene“) — Bambu (AMS,
+//     extern), Snapmaker U1, Klipper mit LOAD_/UNLOAD_FILAMENT, Creality K1/K2/Hi (CFS), Elegoo CC2 (auch CANVAS), Flashforge AD5X (IFS).
+//     Nie während eines Drucks. Am echten Gerät geprüft ist nur der U1 — die anderen nach Bambu Studio, ha-bambulab, Creality Print,
+//     ElegooSlicer/elegoo-link und flashforge-api-docs (Recherche 18.12.2026).
+const CORE_ON = HEAT_ON;
+const coreL = p => live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
+const bbSend = (p, o) => native('live_send', { key: 'bb_' + p.id, payload: JSON.stringify(o) });
+const bbSeq = () => String(Date.now() % 1000000);
+const bbHex = (n, w) => ((+n) >>> 0).toString(16).toUpperCase().padStart(w, '0');
+
+// ── 1. Bambu: Fehler + Knöpfe ──
+// Serien-Präfix = erste 3 Zeichen der Seriennummer (so fragt Bambu Studio die Texte ab); ohne Seriennummer nach dem Modell
+const BB_PFX = { X1: '00M', 'X1 Carbon': '00M', X1C: '00M', X1E: '03W', P1P: '01S', P1S: '01P', A1: '039', 'A1 mini': '030', P2S: '22E', H2S: '093', H2D: '094', H3C: '32X', P3C: '331' };
+function bbPfx(p) {
+  const s = String(p.serial || '').toUpperCase();
+  if (/^[0-9A-Z]{8,}$/.test(s)) return s.slice(0, 3);
+  return BB_PFX[String(p.model || '').replace(/^Bambu Lab\s*/i, '').trim()] || null;
+}
+// Knopfnummern aus GetActionImage.php → unsere Knöpfe (Bambu Studio PrintErrorDialog); 6 = Hilfe/Wiki zeigt die Oberfläche immer als Link
+const BB_ACT_MAP = { 2: 'resume', 3: 'resume', 4: 'resume', 12: 'resume', 28: 'resume', 75: 'resume', 5: 'stop', 51: 'stop', 25: 'ignore', 27: 'ignore',
+                     23: 'idle_ignore', 7: 'done', 8: 'retry', 9: 'retry', 34: 'retry', 11: 'ok', 29: 'mute' };
+// HMS, die Bambu Studio nie zeigt
+const BB_HMS_SKIP = new Set(['0C0003000003000B']);
+const BB_TXT = {}, BB_ACT = {};
+const BB_E = () => String(globalThis.AMP_BB_HMS || 'https://e.bambulab.com').replace(/\/+$/, '');   // Tests: eigener Nachbau (server.js AMP_BB_HMS)
+async function bbJson(url) {
+  const r = await native('http', { url, timeout: 20000, max: 8 * 1024 * 1024 });
+  if (r.status !== 200) throw new Error('http_' + r.status);
+  return JSON.parse(r.text || '{}');
+}
+/** Fehlertexte je Präfix und Sprache (query.php, ~400 KB), 24 h im Speicher; misslungen erst nach 10 min wieder versuchen. */
+function bbTxt(pfx, lang) {
+  const k = pfx + '|' + lang, c = BB_TXT[k];
+  if (c && (c.p || Date.now() - c.at < (c.ok ? 86400e3 : 600e3))) return c.p || Promise.resolve(c);
+  const o = BB_TXT[k] = { at: 0, ok: !!(c && c.ok), err: (c && c.err) || new Map(), hms: (c && c.hms) || new Map() };
+  o.p = bbJson(`${BB_E()}/query.php?lang=${encodeURIComponent(lang)}&d=${encodeURIComponent(pfx)}`).then(j => {
+    const d = (j && j.data) || {};
+    const pick = x => { x = x || {}; return Array.isArray(x[lang]) ? x[lang] : Array.isArray(x.en) ? x.en : (Object.values(x).find(Array.isArray) || []); };
+    const err = new Map(), hms = new Map();
+    for (const e of pick(d.device_error)) if (e && e.ecode) err.set(String(e.ecode).toUpperCase(), String(e.intro || '').trim().slice(0, 600));
+    for (const e of pick(d.device_hms)) if (e && e.ecode) hms.set(String(e.ecode).toUpperCase(), String(e.intro || '').trim().slice(0, 600));
+    if (err.size + hms.size) Object.assign(o, { err, hms, ok: true });
+  }).catch(() => {}).then(() => { o.at = Date.now(); o.p = null; return o; });
+  return o.p;
+}
+/** Knöpfe je Fehlercode (GetActionImage.php), 24 h im Speicher. */
+function bbActs(pfx) {
+  const c = BB_ACT[pfx];
+  if (c && (c.p || Date.now() - c.at < (c.ok ? 86400e3 : 600e3))) return c.p || Promise.resolve(c);
+  const o = BB_ACT[pfx] = { at: 0, ok: !!(c && c.ok), map: (c && c.map) || new Map() };
+  o.p = bbJson(`${BB_E()}/hms/GetActionImage.php?d=${encodeURIComponent(pfx)}`).then(j => {
+    const m = new Map();
+    for (const e of (Array.isArray(j && j.data) ? j.data : [])) if (e && e.ecode && Array.isArray(e.actions)) m.set(String(e.ecode).toUpperCase(), e.actions.map(Number));
+    if (m.size) Object.assign(o, { map: m, ok: true });
+  }).catch(() => {}).then(() => { o.at = Date.now(); o.p = null; return o; });
+  return o.p;
+}
+/** Fehlerstand aus dem MQTT-Bericht: print_error (z. B. 0300-8016) und HMS (attr+code, Schwere = obere 16 Bit des code, 1 = schwer … 4 = Info). */
+function bbPerr(pr, gs) {
+  const code = (+pr.print_error || 0) >>> 0;
+  const hms = (Array.isArray(pr.hms) ? pr.hms : []).filter(h => h && h.attr !== undefined && h.code !== undefined)
+    .map(h => ({ x: bbHex(h.attr, 8) + bbHex(h.code, 8), sev: ((+h.code) >>> 16) & 0xFFFF })).filter(h => !BB_HMS_SKIP.has(h.x)).slice(0, 12);
+  const hard = hms.filter(h => h.sev >= 1 && h.sev <= 2);   // ohne print_error nur schwere HMS als Karte (Info-Meldungen stehen sonst dauernd da)
+  if (!code && !hard.length) return null;
+  const hex = code ? bbHex(code, 8) : '';
+  return { hex, code: hex ? hex.slice(0, 4) + '-' + hex.slice(4) : hard[0].x.replace(/(.{4})(?=.)/g, '$1_'), paused: gs === 'PAUSE',
+           idle: !['RUNNING', 'PAUSE', 'PREPARE', 'SLICING'].includes(gs), hms: code ? hms : [hard[0]].concat(hms.filter(h => h !== hard[0])),
+           key: hex + '|' + hms.map(h => h.x).join(',') };
+}
+/** Für die Karte: nur Code + Schlüssel (Text und Knöpfe holt die Oberfläche in ihrer Sprache über printer_perr). */
+function bbPerrEntry(L, pr, gs) {
+  const e = L.bbPerr = bbPerr(pr, gs), h = L.perrHide;
+  if (!e || (h && h.key === e.key && Date.now() - h.at < 20000)) return null;   // gerade beantwortet → 20 s ausblenden
+  return { src: 'bambu', code: e.code, key: e.key, n: e.hex ? e.hms.length : Math.max(0, e.hms.length - 1), paused: e.paused };
+}
+async function bbPerrInfo(p, lang) {
+  const L = coreL(p), e = L.bbPerr;
+  if (!e) return { none: true };
+  lang = /^[a-z]{2}$/.test(String(lang || '')) ? String(lang) : 'en';
+  const pfx = bbPfx(p);
+  let T = null, A = null;
+  if (pfx) {
+    [T, A] = await Promise.all([bbTxt(pfx, lang), bbActs(pfx)]);
+    if (!T.ok && lang !== 'en') T = await bbTxt(pfx, 'en');
+  }
+  const has = !!(T && T.ok), txt = (m, k) => (has && T[m].get(k)) || '';
+  let acts = [];
+  if (e.hex) {
+    const a = A && A.ok ? A.map.get(e.hex) : null;
+    if (a) acts = [...new Set(a.map(n => BB_ACT_MAP[n]).filter(Boolean))];
+    // Ohne Knopfliste wie Bambu Studio für unbekannte Codes: angehalten → Fortsetzen/Abbrechen (AMS-Fehler: Wiederholen), sonst „OK“
+    else acts = e.paused ? (/^07/.test(e.hex) ? ['retry', 'stop'] : ['resume', 'stop']) : ['ok'];
+    if (e.idle) acts = acts.filter(x => !['resume', 'stop', 'ignore'].includes(x));
+    if (!acts.length) acts = ['ok'];
+  }
+  // HMS ohne Text blendet Bambu Studio aus (leeres intro) — ohne Textliste zeigen wir den Code
+  const all = e.hms.map(h => ({ code: h.x.replace(/(.{4})(?=.)/g, '$1_'), sev: h.sev, text: txt('hms', h.x) })).filter(h => !has || h.text);
+  const main = e.hex ? { text: txt('err', e.hex) } : (all.shift() || { text: '' });
+  const hm = e.hms.find(h => !e.hex || h.sev <= 2);
+  const url = !e.hex && hm ? 'https://wiki.bambulab.com/en/x1/troubleshooting/hmscode/' + hm.x.replace(/(.{4})(?=.)/g, '$1_') : 'https://wiki.bambulab.com/en/hms/home';
+  return { key: e.key, code: e.code, text: main.text || '', acts, more: all.slice(0, 8), url, src: has ? 'bambu' : '' };
+}
+/** printer_cmd perr {act, key}: Knopf der Fehlermeldung (wie Bambu Studio, danach Meldung am Display schließen). */
+async function bbPerrAct(p, inp) {
+  const L = coreL(p), e = L.bbPerr, act = String(inp.act || ''), pr = L.bbPr || {};
+  if (!CORE_ON || kindOf(p) !== 'bambu') fail('cmd');
+  if (!e || (inp.key && inp.key !== e.key)) fail('perr_gone');
+  const err = e.hex ? String(parseInt(e.hex, 16)) : '', job = String(pr.job_id || '');
+  const P = { resume: { command: 'resume', err, param: 'reserve', job_id: job }, stop: { command: 'stop', err, param: 'reserve', job_id: job },
+              ignore: { command: 'ignore', err, param: 'reserve', job_id: job }, idle_ignore: { command: 'idle_ignore', err, type: 0 },
+              done: { command: 'ams_control', param: 'done' }, retry: { command: 'ams_control', param: 'resume' },
+              ok: { command: 'clean_print_error', subtask_id: String(pr.subtask_id || ''), print_error: e.hex ? parseInt(e.hex, 16) : 0 },
+              mute: { command: 'buzzer_ctrl', mode: 0 } }[act];
+  if (!P || (!e.hex && act !== 'mute')) fail('cmd');
+  await bbSend(p, { print: Object.assign({ sequence_id: bbSeq() }, P) });
+  if (e.hex && act !== 'mute') await bbSend(p, { system: { sequence_id: bbSeq(), command: 'uiop', name: 'print_error', action: 'close', source: 1, type: 'dialog', err: e.hex } }).catch(() => {});
+  if (act !== 'mute') L.perrHide = { key: e.key, at: Date.now() };
+  diag({ a: 'perr', p: 'bambu', m: p.model || '', err: '', d: act + ' ' + e.code });
+  return { ok: true };
+}
+
+// ── 2. Erste Schicht: Z-Versatz im Druck + Bettnetz ──
+// Je Tipp höchstens 0,05 mm, je Druck höchstens ±0,5 mm weg vom Wert beim ersten Tipp; „Zurücksetzen“ = zurück auf diesen Wert (nicht auf 0:
+// manche Startcodes setzen selbst einen Versatz)
+const Z_STEP_MAX = 0.05, Z_SPAN = 0.5;
+const zr = v => Math.round(v * 1000) / 1000;
+function firstCap(kind, L) {
+  if (!CORE_ON) return null;
+  if (kind === 'moonraker') return { z: true, mesh: !!L.mesh };
+  if (kind === 'creality') return { z: true, mesh: true };
+  if (kind === 'flashforge') return { z: true, mesh: false };
+  return null;
+}
+/** Netz in Zeilen (y) × Spalten (x), höchstens 20 × 20, Werte in mm. */
+function meshOf(rows, mn, mx, name) {
+  const g = (rows || []).slice(0, 20).map(r => (Array.isArray(r) ? r : []).slice(0, 20).map(v => Number.isFinite(+v) ? zr(+v) : null));
+  const all = g.flat().filter(v => v !== null);
+  if (g.length < 2 || all.length < 4) return null;
+  const lo = Math.min(...all), hi = Math.max(...all);
+  return { g, lo, hi, range: zr(hi - lo), name: name ? String(name).slice(0, 40) : '', min: Array.isArray(mn) ? mn.map(v => zr(+v)) : null, max: Array.isArray(mx) ? mx.map(v => zr(+v)) : null };
+}
+/** Creality probedMatrix {num, val: [{x, y, z}]} → Netz (Zeilen nach y, Spalten nach x). */
+function crMesh(pm) {
+  const pts = ((pm && pm.val) || []).map(q => ({ x: +q.x, y: +q.y, z: +q.z })).filter(q => [q.x, q.y, q.z].every(Number.isFinite));
+  if (pts.length < 4) return null;
+  const xs = [...new Set(pts.map(q => q.x))].sort((a, b) => a - b), ys = [...new Set(pts.map(q => q.y))].sort((a, b) => a - b);
+  const g = ys.map(y => xs.map(x => { const q = pts.find(r => r.x === x && r.y === y); return q ? q.z : null; }));
+  return meshOf(g, [xs[0], ys[0]], [xs[xs.length - 1], ys[ys.length - 1]], '');
+}
+async function zNow(p, L, kind) {
+  if (kind === 'moonraker') {
+    const ho = ((((await mrGet(p, '/printer/objects/query?gcode_move=homing_origin', 5000)) || {}).status || {}).gcode_move || {}).homing_origin;
+    return Array.isArray(ho) && Number.isFinite(+ho[2]) ? zr(+ho[2]) : null;
+  }
+  if (kind === 'flashforge') {
+    const d = (await ffPost(p, '/detail', null, 3500)).detail || {}; L.ffD = d;
+    return Number.isFinite(+d.zAxisCompensation) ? zr(+d.zAxisCompensation) : null;
+  }
+  if (kind === 'creality') {
+    const S = ((await native('live_state', { key: crKey(p) }).catch(() => ({}))).state) || {};
+    const w = L.zWant && Date.now() - L.zWant.at < 15000 ? L.zWant.v : null;
+    return w !== null ? w : Number.isFinite(+S.curZOffset) ? zr(+S.curZOffset) : null;
+  }
+  return null;
+}
+/** printer_cmd first: Stand für den Dialog „Erste Schicht“ (Z-Versatz, Bettnetz). */
+async function firstState(p) {
+  const L = coreL(p), kind = kindOf(p), cap = (L.entry || {}).first;
+  if (!cap) fail('cmd');
+  const busy = !!(L.entry || {}).busy, out = { busy, z: null, base: null, zok: busy && cap.z, mesh: null, mok: !!cap.mesh };
+  try { out.z = await zNow(p, L, kind); } catch (e) { if (e.message === 'unauthorized') fail('unauthorized'); }
+  const jb = (L.entry || {}).job, jk = jb ? String(jb.file || '') : '';
+  if (L.zBase && L.zBase.job === jk && busy) out.base = L.zBase.v;
+  if (kind === 'moonraker' && cap.mesh) {
+    const bm = (((await mrGet(p, '/printer/objects/query?bed_mesh=profile_name,mesh_min,mesh_max,probed_matrix', 6000).catch(() => null)) || {}).status || {}).bed_mesh;
+    if (bm) out.mesh = meshOf(bm.probed_matrix, bm.mesh_min, bm.mesh_max, bm.profile_name);
+  } else if (kind === 'creality') {
+    const S0 = ((await native('live_state', { key: crKey(p) }).catch(() => ({}))).state) || {}, before = JSON.stringify(S0.probedMatrix || null);
+    await crGet(p, { reqProbedMatrix: 1 }).catch(() => {});
+    let S = S0;
+    for (let k = 0; k < 6; k++) {   // Antwort kommt über den Datenstrom
+      await new Promise(z => setTimeout(z, 500));
+      S = ((await native('live_state', { key: crKey(p) }).catch(() => ({}))).state) || {};
+      if (S.probedMatrix && JSON.stringify(S.probedMatrix) !== before) break;
+    }
+    if (S.probedMatrix) out.mesh = crMesh(S.probedMatrix);
+  }
+  return out;
+}
+/** printer_cmd zoff {d} | {reset}: Z-Versatz im laufenden Druck ändern (MOVE=1: gilt sofort, bis zum Ende dieses Drucks). */
+async function zoffSet(p, inp) {
+  const L = coreL(p), kind = kindOf(p), e = L.entry || {};
+  if (!e.first || !e.first.z) fail('cmd');
+  if (!e.busy) fail('print_only');
+  const reset = !!inp.reset, d = zr(+inp.d);
+  if (!reset && (!Number.isFinite(d) || !d || Math.abs(d) > Z_STEP_MAX + 1e-9)) fail('cmd');
+  const jk = e.job ? String(e.job.file || '') : '';
+  let cur = await zNow(p, L, kind).catch(() => null);
+  if (cur === null) cur = L.zWant && Date.now() - L.zWant.at < 600000 ? L.zWant.v : 0;
+  if (!L.zBase || L.zBase.job !== jk) L.zBase = { job: jk, v: cur };
+  const nz = zr(reset ? L.zBase.v : cur + d);
+  if (Math.abs(nz - L.zBase.v) > Z_SPAN + 1e-9) fail('z_range');
+  const g = reset ? `SET_GCODE_OFFSET Z=${nz.toFixed(3)} MOVE=1` : `SET_GCODE_OFFSET Z_ADJUST=${d.toFixed(3)} MOVE=1`;
+  if (kind === 'moonraker') await mrPost(p, '/printer/gcode/script', { script: g }, 10000).catch(er => { if (!/timeout|abort/i.test(String((er && er.message) || ''))) throw er; });
+  else if (kind === 'creality') await crSet(p, { gcodeCmd: g });
+  else if (kind === 'flashforge') {
+    // printerCtl_cmd schickt alle Werte zusammen (ff-5mp-api Control.ts) → aktuelle Geschwindigkeit und Lüfter mitgeben; Z ist absolut
+    const dd = L.ffD || {}, n = (v, z) => Number.isFinite(+v) ? +v : z;
+    await ffPost(p, '/control', { payload: { cmd: 'printerCtl_cmd', args: { zAxisCompensation: nz, speed: n(dd.printSpeedAdjust, 100), chamberFan: n(dd.chamberFanSpeed, 0), coolingFan: n(dd.coolingFanSpeed, 0), coolingLeftFan: 0 } } });
+  } else fail('cmd');
+  L.zWant = { v: nz, at: Date.now() };
+  diag({ a: 'zoff', p: kind, m: p.model || '', err: '', d: (reset ? 'reset ' : (d > 0 ? '+' : '') + d + ' ') + nz });
+  return { ok: true, z: nz, base: L.zBase.v };
+}
+
+// ── 3. Filament laden/entladen ──
+// Stand für den Dialog: rows [{i, label, material, color, filled, head (steckt im Kopf? null = unbekannt), acts ['load'|'unload'], why}],
+// run {i, act, st start|run|done|fail|noresp, step, steps, ph, need insert|done, err}, cancel (Abbrechen möglich)
+const FIL_KEEP = 20 * 60e3;
+const FIL_MAC = [['LOAD_FILAMENT', 'UNLOAD_FILAMENT'], ['LOAD_MATERIAL', 'QUIT_MATERIAL'], ['FILAMENT_LOAD', 'FILAMENT_UNLOAD']];
+const FIL_T = { PLA: 210, PETG: 240, ABS: 250, ASA: 255, TPU: 230, PA: 270, PC: 270, PVA: 210, HIPS: 240 };
+const filTemp = m => { const k = String(m || '').toUpperCase().replace(/[^A-Z]/g, ' ').trim().split(/\s+/)[0]; return FIL_T[k] || 220; };
+function filMac(L) {
+  const all = L.macAll || [];
+  for (const [ld, ul] of FIL_MAC) if (all.includes(ld) || all.includes(ul)) return { load: all.includes(ld) ? ld : null, unload: all.includes(ul) ? ul : null };
+  return null;
+}
+function filCap(p, kind, L) {
+  if (!CORE_ON) return false;
+  if (kind === 'moonraker') return !!(L.unl || filMac(L));
+  if (kind === 'bambu') return !L.bbDual && !/\b(X1E|H3C|P3C)\b/.test(p.model || '') && (L.bbSlots || []).length > 0;
+  if (kind === 'creality' || kind === 'cc2') return true;
+  // nur AD5X (IFS): Creator 5 meldet seine vier Köpfe auch als matlStationInfo, kennt ms_cmd aber nicht
+  if (kind === 'flashforge') return !/Creator 5/i.test(p.model || '') && !!(L.ffD && L.ffD.matlStationInfo && (L.ffD.matlStationInfo.slotInfos || []).length);
+  return false;
+}
+const filRun = L => (L.fil && Date.now() - L.fil.at < FIL_KEEP ? L.fil : null);
+/** Fortschritt fortschreiben: cur = {step, ph, need, fin ('done'|'fail'|''), err, idle}. Ende erst, wenn der Ablauf zu sehen war (oder der
+ *  Drucker schon geantwortet hat) — sonst ein „fertig“ vom letzten Mal; ohne jedes Zeichen nach 45 s „keine Antwort“. */
+function filTrack(r, cur) {
+  if (!r || r.st === 'done' || r.st === 'fail') return r;
+  if (cur.step) { r.seen = true; r.st = 'run'; r.step = cur.step; r.ph = cur.ph || r.ph; }
+  r.need = cur.need || null;
+  if (r.need) r.seen = true;
+  if (cur.fin && (r.seen || r.ok)) { r.st = cur.fin; r.need = null; if (cur.err) r.err = String(cur.err).slice(0, 160); }
+  else if (r.ok && !r.need && cur.idle) r.st = 'done';   // Moonraker hat geantwortet (Makro zu Ende; U1 ohne filament_feed-Stand)
+  else if (!r.seen && Date.now() - r.at > 45000) r.st = 'noresp';
+  if (r.st !== r.st0) { r.st0 = r.st; if (['done', 'fail', 'noresp'].includes(r.st)) r.endAt = Date.now(); if (r.st === 'done' || r.st === 'fail' || r.st === 'noresp') diag({ a: 'fil', p: r.kind, m: r.model || '', err: r.st === 'done' ? '' : r.st, d: r.act + ' ' + r.i + ' ' + (r.err || '').slice(0, 80) }); }
+  return r;
+}
+// Ergebnis nur kurz zeigen (sonst stand beim nächsten Öffnen noch „Geladen“ am Fach, obwohl inzwischen anderes im Kopf steckt)
+const runOut = r => r && !(r.endAt && Date.now() - r.endAt > 90000) ? { i: r.i, act: r.act, st: r.st, step: r.step || 0, steps: r.steps || 0, ph: r.ph || '', need: r.need || null, err: r.err || '' } : null;
+
+// U1 (AUTO_FEEDING): Laden = AUTO_FEEDING EXTRUDER=n LOAD=1 (Firmware FEED_AUTO: nur wenn nicht schon geladen und Filament im Einzug steckt),
+// Entladen wie bisher STAGE=prepare + doing. Stand je Kopf aus filament_feed left/right channel_state (load_*/unload_*).
+const U1_LOAD_ST = { load_prepare: [1, 'prep'], load_homing: [1, 'prep'], load_picking: [1, 'prep'], load_heating: [2, 'heat'], load_feeding: [3, 'push'], load_extruding: [4, 'push'], load_flushing: [5, 'purge'] };
+const U1_UNL_ST = { unload_prepare: [1, 'prep'], unload_homing: [1, 'prep'], unload_picking: [1, 'prep'], unload_heating: [2, 'heat'], unload_heat_finish: [2, 'heat'], unload_doing: [3, 'pull'] };
+async function filU1(p, L) {
+  const f = await u1Feed(p), r = filRun(L);
+  const rows = f.heads.map(h => {
+    const head = h.raw === 'load_finish' ? true : /^unload_finish$|^load_fail$/.test(h.raw) ? false : !!h.filled;
+    const why = head ? null : h.mod === false ? 'nomod' : h.auto === false ? 'auto_off' : h.det === false ? 'insert' : null;
+    return { i: String(h.i), label: h.label, material: h.material, color: h.color, filled: h.filled, head, acts: why ? [] : [head ? 'unload' : 'load'], why, raw: h.raw };
+  });
+  if (r && r.kind === 'moonraker') {
+    const h = f.heads[+r.i] || {}, M = r.act === 'load' ? U1_LOAD_ST : U1_UNL_ST, s = M[h.raw], noSt = !(L.feedObj || []).length;
+    let fin = '';
+    if (h.raw === r.act + '_fail') fin = 'fail';
+    else if (h.raw === r.act + '_finish' && (r.seen || r.ok || h.raw !== r.raw0)) fin = 'done';
+    // Moonraker ist fertig, aber nichts lief (FEED_AUTO kehrt still zurück: Automatik aus, kein Modul, schon geladen …)
+    else if (r.ok && !s && !noSt && Date.now() - r.at > 3000) fin = 'fail';
+    filTrack(r, { step: s ? s[0] : 0, ph: s ? s[1] : '', fin, err: fin === 'fail' ? (h.err || r.err || 'no_change') : '', idle: noSt });
+  }
+  return { busy: f.busy, rows, run: runOut(r), cancel: false };
+}
+// Andere Klipper-Drucker: Makros LOAD_FILAMENT/UNLOAD_FILAMENT (oder LOAD_MATERIAL/QUIT_MATERIAL …) — vorher auf die Materialtemperatur heizen,
+// wenn die Düse kalt ist (viele Makros heizen nicht selbst), danach wieder aus. Stand: heizt (M109) → Makro läuft → Moonraker antwortet.
+async function filMr(p, L) {
+  const st = (await mrGet(p, '/printer/objects/query?print_stats=state&extruder=temperature,target', 4000)).status || {};
+  const ex = st.extruder || {}, busy = ['printing', 'paused'].includes((st.print_stats || {}).state), mac = filMac(L) || {};
+  const sl = ((L.entry || {}).slots || [])[0] || {};
+  const rows = [{ i: '0', label: '1', material: sl.material || null, color: sl.color || null, filled: !!sl.material, head: null, acts: [mac.load && 'load', mac.unload && 'unload'].filter(Boolean), why: null }];
+  const r = filRun(L);
+  if (r && r.kind === 'moonraker') {
+    const heating = r.heat && +ex.target > 0 && +ex.temperature < +ex.target - 4;
+    filTrack(r, { step: r.ok || r.st === 'fail' ? 0 : heating ? 1 : 2, ph: heating ? 'heat' : 'run', fin: r.err ? 'fail' : '', err: r.err, idle: true });
+  }
+  return { busy, rows, run: runOut(r), cancel: false };
+}
+// Bambu: ams_change_filament (Bambu Studio DeviceManager.cpp, ha-bambulab): Laden target = AMS*4+Fach (extern 254, ams_id 255), tar_temp =
+// Mitte der Düsentemperatur des Filaments; Entladen target/slot_id 255. Stand: ams_status (obere 8 Bit 1 = Filamentwechsel, untere = Schritt),
+// externe Spule wartet mit print_error 07FF8007 auf „Fertig“ (ams_control done).
+const BB_FIL_LOAD = { 2: [1, 'heat'], 3: [2, 'cut'], 4: [3, 'pull'], 5: [4, 'push'], 6: [4, 'push'], 7: [5, 'purge'], 8: [5, 'check'], 11: [5, 'check'] };
+const BB_FIL_UNL = { 2: [1, 'heat'], 3: [2, 'cut'], 4: [3, 'pull'] };
+const bbTmid = t => { const a = +(t || {}).nozzle_temp_min, b = +(t || {}).nozzle_temp_max; return a > 0 && b > 0 ? Math.round((a + b) / 2) : 0; };
+async function filBb(p, L) {
+  const st = await native('live_state', { key: 'bb_' + p.id }).catch(() => ({})), pr = ((st.state || {}).print) || L.bbPr || {};
+  const gs = String(pr.gcode_state || '').toUpperCase(), busy = ['RUNNING', 'PAUSE', 'PREPARE', 'SLICING'].includes(gs);
+  const now = +(pr.ams || {}).tray_now, slots = bbSlots(pr).slots.filter(x => x.ams !== 16);
+  const rows = slots.map(x => {
+    const head = x.ext ? now === 254 : x.tray === now;
+    return { i: String(x.index), label: x.label, material: x.material, color: x.color, filled: !!x.material || !!x.ext, head, acts: head ? ['unload'] : (x.material || x.ext) ? ['load'] : [], why: !x.material && !x.ext ? 'empty' : null, ext: !!x.ext };
+  });
+  const r = filRun(L);
+  if (r && r.kind === 'bambu') {
+    const as = +pr.ams_status || 0, main = (as >> 8) & 0xFF, sub = as & 0xFF, pe = bbHex(pr.print_error || 0, 8);
+    const s = main === 1 ? (r.act === 'load' ? BB_FIL_LOAD : BB_FIL_UNL)[sub] : null;
+    const wait = /^07FF80(07|08)$/.test(pe) || (main === 1 && sub === 9);
+    const at = r.act === 'load' ? now === r.tray || (r.tray >= 254 && now === 254) : now === 255;
+    const err = +pr.print_error && !wait ? pe.slice(0, 4) + '-' + pe.slice(4) : '';
+    filTrack(r, { step: s ? s[0] : main === 1 ? Math.max(1, r.step || 1) : 0, ph: s ? s[1] : r.ph, need: wait ? 'done' : null,
+                  fin: err && r.seen ? 'fail' : main !== 1 && !wait && (r.seen || at) && Date.now() - r.at > 4000 ? 'done' : '', err });
+  }
+  return { busy, rows, run: runOut(r), cancel: false };
+}
+// Creality K1/K2/Hi (Creality Print, WebSocket 9999): set feedInOrOut {boxId, materialId, isFeed 1|0}; der Drucker heizt selbst.
+// Stand feedState: 1–3 laden, 11–14 entladen (ohne CFS), 101–107 / 111–114 (CFS), 150–153 / 160–163 (neuere Firmware); 0/3/14/100 = Ruhe.
+const CR_FEED = [[1, 3, 'load', 2], [11, 14, 'unload', 3], [101, 107, 'load', 7], [111, 114, 'unload', 4], [150, 153, 'load', 4], [160, 163, 'unload', 4]];
+const CR_FEED_PH = { 1: 'heat', 2: 'push', 11: 'heat', 12: 'prep', 13: 'pull', 101: 'heat', 102: 'check', 103: 'cut', 104: 'pull', 105: 'push', 106: 'push', 107: 'purge',
+                     111: 'check', 112: 'cut', 113: 'pull', 114: 'purge', 150: 'heat', 151: 'check', 152: 'push', 153: 'purge', 160: 'heat', 161: 'check', 162: 'cut', 163: 'pull' };
+async function filCr(p, L) {
+  const st = await native('live_state', { key: crKey(p) }).catch(() => ({})), S = (st && st.state) || {};
+  const busy = CR_BUSY.includes(+S.state || 0) || +S.deviceState === 1;
+  const mb = ((S.boxsInfo || {}).materialBoxs || []).filter(b => b && Array.isArray(b.materials));
+  const cfs = mb.filter(b => +b.type !== 1 && +b.id >= 1).sort((a, b) => a.id - b.id), ext = mb.find(b => +b.type === 1);
+  const rows = [];
+  for (const b of cfs) for (const m of b.materials) {
+    const filled = +m.state !== 0 && !!String(m.type || '').trim(), head = +m.selected === 1;
+    rows.push({ i: b.id + ':' + (+m.id), label: b.id + 'ABCD'[+m.id], material: filled ? String(m.type).slice(0, 30) : null, color: filled ? crColor(m.color) : null, filled, head,
+                acts: head ? ['unload'] : filled ? ['load'] : [], why: filled ? null : 'empty' });
+  }
+  if (ext && ext.materials[0]) {
+    const m = ext.materials[0], filled = +m.state !== 0 && !!String(m.type || '').trim();
+    rows.push({ i: (+ext.id || 0) + ':' + (+m.id || 0), label: cfs.length ? 'Ext' : '1', material: filled ? String(m.type).slice(0, 30) : null, color: filled ? crColor(m.color) : null,
+                filled, head: cfs.length ? +m.selected === 1 : null, acts: cfs.length && +m.selected === 1 ? ['unload'] : cfs.length ? ['load'] : ['load', 'unload'], why: null, ext: true });
+  }
+  if (!rows.length) rows.push({ i: '0:0', label: '1', material: null, color: null, filled: false, head: null, acts: ['load', 'unload'], why: null });
+  const r = filRun(L);
+  if (r && r.kind === 'creality') {
+    // 3 und 14 = „fertig“ (ohne CFS); CFS und neuere Firmware gehen nach dem letzten Schritt zurück auf 0/100
+    const fs = +S.feedState || 0, rg = CR_FEED.find(x => fs >= x[0] && fs <= x[1]), last = fs === 3 || fs === 14;
+    if (rg) r.steps = rg[3];
+    filTrack(r, { step: rg && !last ? fs - rg[0] + 1 : 0, ph: CR_FEED_PH[fs] || '', fin: last || (r.seen && [0, 100].includes(fs)) ? 'done' : '' });
+  }
+  return { busy, rows, run: runOut(r), cancel: false };
+}
+// Elegoo CC2 (elegoo-link, ElegooSlicer): ohne CANVAS 1024 laden / 1025 entladen, mit CANVAS 2001/2002 {canvas_id, tray_id} (Entladen nur das
+// aktive Fach); Stand machine_status.status 3 (laden) / 4 (entladen) + sub_status; 1134 = Filament von Hand einführen.
+const CC_FIL = { 1133: [1, 'heat'], 1134: [2, 'push'], 1135: [3, 'push'], 1143: [1, 'cut'], 1144: [2, 'pull'] };
+async function filCc(p, L) {
+  const st = await native('live_state', { key: ccKey(p) }).catch(() => ({})), S = ((st.state || {}).status) || {};
+  const ph0 = ccPhase(S), cv = (st.state || {}).canvas || S.canvas_info, ext = S.external_device, noCanvas = ext && ['', '0'].includes(String(ext.type ?? ''));
+  const lst = !noCanvas && cv && cv.canvas_list ? cv.canvas_list.filter(x => +x.connected) : [];
+  const rows = [];
+  for (const c of lst) for (const t of c.tray_list || []) {
+    const mat = String(t.filament_type || '').trim(), filled = !!mat && !/^[—\-\s?]+$/.test(mat) && +t.status !== 0;
+    const head = +cv.active_canvas_id === +c.canvas_id && +cv.active_tray_id === +t.tray_id;
+    rows.push({ i: (+c.canvas_id) + ':' + (+t.tray_id), label: (lst.length > 1 ? (+c.canvas_id + 1) + '-' : '') + (+t.tray_id + 1), material: filled ? mat.slice(0, 30) : null,
+                color: filled && /^#?[0-9a-f]{6}$/i.test(t.filament_color || '') ? '#' + t.filament_color.replace('#', '').toLowerCase() : null, filled, head,
+                acts: head ? ['unload'] : filled ? ['load'] : [], why: filled ? null : 'empty' });
+  }
+  if (!rows.length) { const sl = ((L.entry || {}).slots || [])[0] || {}; rows.push({ i: 'x', label: '1', material: sl.material || null, color: sl.color || null, filled: !!sl.material, head: null, acts: ['load', 'unload'], why: null }); }
+  const r = filRun(L);
+  if (r && r.kind === 'cc2') {
+    const ms = S.machine_status || {}, sub = +ms.sub_status || 0, mst = +ms.status || 0;
+    let s = CC_FIL[sub] || null;
+    if (!s && sub >= 1150 && sub <= 1157) s = [sub - 1149, sub === 1150 ? 'heat' : 'push'];
+    if (!s && sub >= 1160 && sub <= 1165) s = [sub - 1159, sub === 1160 ? 'heat' : 'pull'];
+    if (s) r.steps = sub >= 1160 ? 7 : sub >= 1150 ? 8 : r.act === 'load' ? 3 : 2;
+    const done = [1136, 1145, 1166].includes(sub) || (r.seen && mst !== 3 && mst !== 4);
+    filTrack(r, { step: s ? s[0] : 0, ph: s ? s[1] : '', need: sub === 1134 ? 'insert' : null, fin: sub === 1158 ? 'fail' : done ? 'done' : '', err: sub === 1158 ? 'CANVAS' : '' });
+    // aktives Fach: sonst erst mit der 30-s-Abfrage in ccSync → während des Ablaufs und kurz danach gleich neu fragen (Antwort kommt über den Datenstrom)
+    if (lst.length && (r.st === 'run' || r.st === 'start' || Date.now() - (r.endAt || 0) < 15000) && Date.now() - (L.canvasAt || 0) > 2500) { L.canvasAt = Date.now(); ccSend(p, 2005).catch(() => {}); }
+  }
+  return { busy: ph0.busy, rows, run: runOut(r), cancel: false };
+}
+// Flashforge AD5X (IFS): /control ms_cmd {slot 1–4, action 0 laden / 1 entladen / 2 abbrechen}; Stand /detail matlStationInfo.stateAction
+// (0 Ruhe, 1 laden, 2 entladen, 3 abbrechen) + stateStep (2→3 laden, 4→5 entladen, 6 fertig). Ob ms_cmd selbst heizt, ist nicht dokumentiert.
+async function filFf(p, L) {
+  const d = (await ffPost(p, '/detail', null, 3500)).detail || {}; L.ffD = d;
+  const r = filRun(L), stt = String(d.status || '').toLowerCase(), busy = FF_BUSY.includes(stt) && !(r && ['start', 'run'].includes(r.st));   // beim Laden meldet er „busy“
+  const ms = d.matlStationInfo || {}, rows = [];
+  for (const s of (ms.slotInfos || [])) {
+    const id = +s.slotId || 1, filled = (s.hasFilament === true || +s.hasFilament === 1), head = +ms.currentSlot === id;
+    rows.push({ i: String(id), label: String(id), material: filled ? String(s.materialName || '').slice(0, 30) || null : null,
+                color: filled && /^#?[0-9a-f]{6}$/i.test(s.materialColor || '') ? '#' + String(s.materialColor).replace('#', '').toLowerCase() : null, filled, head,
+                acts: head ? ['unload'] : filled ? ['load'] : [], why: filled ? null : 'empty' });
+  }
+  if (r && r.kind === 'flashforge') {
+    const sa = +ms.stateAction || 0, ss = +ms.stateStep || 0;
+    const step = sa === 1 && (ss === 2 || ss === 3) ? ss - 1 : sa === 2 && (ss === 4 || ss === 5) ? ss - 3 : 0;
+    filTrack(r, { step, ph: step ? (sa === 1 ? (ss === 2 ? 'heat' : 'push') : (ss === 4 ? 'heat' : 'pull')) : '', fin: ss === 6 || (r.seen && sa === 0) ? 'done' : sa === 3 && r.seen ? 'fail' : '', err: sa === 3 ? 'cancel' : '' });
+  }
+  return { busy, rows, run: runOut(r), cancel: !!(r && ['start', 'run'].includes(r.st)) };
+}
+async function filState(p) {
+  const L = coreL(p), kind = kindOf(p);
+  if (!CORE_ON || p.kind === 'cloud') fail('cmd');
+  let out;
+  try {
+    if (kind === 'moonraker') {
+      if (L.unl === undefined) { const lst = (await mrGet(p, '/printer/objects/list', 4000)).objects || []; L.unl = lst.includes('gcode_macro AUTO_FEEDING'); L.feedObj = lst.filter(o => /^filament_feed \S+$/.test(o)); }
+      out = L.unl ? await filU1(p, L) : filMac(L) ? await filMr(p, L) : fail('cmd');
+    } else if (kind === 'bambu') out = await filBb(p, L);
+    else if (kind === 'creality') out = await filCr(p, L);
+    else if (kind === 'cc2') out = await filCc(p, L);
+    else if (kind === 'flashforge') out = await filFf(p, L);
+    else fail('cmd');
+  } catch (e) { if (e.code) throw e; fail(e.message === 'unauthorized' ? 'unauthorized' : e.message === 'login' ? 'login' : 'offline'); }
+  out.kind = kind;
+  return out;
+}
+/** printer_cmd fil {act: load|unload|done|cancel, i}: einen Ablauf starten bzw. „Fertig“ (Bambu externe Spule) / Abbrechen (Flashforge). */
+async function filCmd(p, inp) {
+  const L = coreL(p), kind = kindOf(p), act = String(inp.act || ''), i = String(inp.i ?? '');
+  if (!CORE_ON || !(L.entry || {}).fil) fail('cmd');
+  const cur = filRun(L), running = cur && ['start', 'run', 'noresp'].includes(cur.st) && !(cur.st === 'noresp' && Date.now() - cur.at > 120000);
+  if (act === 'done') {
+    if (kind !== 'bambu' || !cur) fail('cmd');
+    await bbSend(p, { print: { sequence_id: bbSeq(), command: 'ams_control', param: 'done' } });
+    cur.need = null; return { ok: true };
+  }
+  if (act === 'cancel') {
+    if (kind !== 'flashforge' || !running) fail('cmd');
+    await ffPost(p, '/control', { payload: { cmd: 'ms_cmd', args: { slot: +cur.i || 1, action: 2 } } });
+    return { ok: true };
+  }
+  if (act !== 'load' && act !== 'unload') fail('cmd');
+  if (running) fail('fil_running');
+  const S = await filState(p);
+  if (S.busy) fail('printer_busy');
+  const row = S.rows.find(x => x.i === i);
+  if (!row || !row.acts.includes(act)) fail('cmd');
+  const R = L.fil = { i, act, kind, model: p.model || '', at: Date.now(), st: 'start', step: 0, steps: 0, ph: '', need: null, err: '', seen: false, ok: false, raw0: row.raw || '' };
+  const bg = (script, heat) => {   // Moonraker antwortet erst am Ende (Minuten) → im Hintergrund warten, sofort zurückmelden
+    R.heat = !!heat;
+    mrPost(p, '/printer/gcode/script', { script }, 900000).then(() => { R.ok = true; }, e => {
+      if (/^http_/.test(e.message)) { R.err = String(e.msg || e.message).slice(0, 160); R.ok = true; filTrack(R, { fin: 'fail', err: R.err }); }
+    });
+  };
+  if (kind === 'moonraker' && L.unl) {
+    const h = +i, c = 'AUTO_FEEDING EXTRUDER=' + h;
+    R.steps = act === 'load' ? 5 : 3;
+    bg(act === 'load' ? c + ' LOAD=1' : c + ' UNLOAD=1 STAGE=prepare\n' + c + ' UNLOAD=1 STAGE=doing');
+  } else if (kind === 'moonraker') {
+    const mac = filMac(L) || {}, name = act === 'load' ? mac.load : mac.unload;
+    if (!name || !/^[A-Z0-9_]+$/i.test(name)) fail('cmd');
+    const st = (await mrGet(p, '/printer/objects/query?extruder=temperature', 4000)).status || {};
+    const cold = +((st.extruder || {}).temperature || 0) < 170, t = filTemp(row.material);
+    R.steps = 2;
+    bg(cold ? `M109 S${t}\n${name}\nM104 S0` : name, cold);
+  } else if (kind === 'bambu') {
+    const pr = ((await native('live_state', { key: 'bb_' + p.id }).catch(() => ({}))).state || {}).print || L.bbPr || {};
+    const x = bbSlots(pr).slots.find(s => String(s.index) === i);
+    if (!x) fail('cmd');
+    const A = pr.ams || {}, raw = id => (((A.ams || []).find(a => +a.id === +id) || {}).tray || []);
+    if (act === 'load') {
+      const ams = x.ext ? 255 : +x.ams, slot = x.ext ? 0 : x.ams >= 128 ? 0 : +x.tray - (+x.ams) * 4, target = x.ext ? 254 : x.ams < 16 ? +x.ams * 4 + slot : +x.ams;
+      const tr = x.ext ? (pr.vt_tray || {}) : (raw(x.ams).find(t => +t.id === slot) || {});
+      R.tray = target; R.steps = 5;
+      await bbSend(p, { print: { command: 'ams_change_filament', sequence_id: bbSeq(), ams_id: ams, slot_id: slot, target, curr_temp: 0, tar_temp: bbTmid(tr) || filTemp(x.material), temper_check: false } });
+    } else {
+      R.tray = 255; R.steps = 3;
+      await bbSend(p, { print: { command: 'ams_change_filament', sequence_id: bbSeq(), ams_id: x.ext ? 255 : +x.ams, slot_id: 255, target: 255, curr_temp: 0, tar_temp: 0 } });
+    }
+  } else if (kind === 'creality') {
+    const [b, m] = i.split(':').map(Number);
+    R.steps = act === 'load' ? 2 : 3;
+    await crSet(p, { feedInOrOut: { boxId: b || 0, materialId: m || 0, isFeed: act === 'load' ? 1 : 0 } });
+  } else if (kind === 'cc2') {
+    if (i === 'x') { R.steps = act === 'load' ? 3 : 2; await ccSend(p, act === 'load' ? 1024 : 1025, {}); }
+    else { const [c, t] = i.split(':').map(Number); R.steps = act === 'load' ? 8 : 7; await ccSend(p, act === 'load' ? 2001 : 2002, { canvas_id: c, tray_id: t }); }
+  } else if (kind === 'flashforge') {
+    R.steps = 2;
+    await ffPost(p, '/control', { payload: { cmd: 'ms_cmd', args: { slot: +i, action: act === 'load' ? 0 : 1 } } });
+  } else fail('cmd');
+  diag({ a: 'fil', p: kind, m: p.model || '', err: '', d: act + ' ' + i + ' start' });
+  return { ok: true };
+}
+
 /** Lüfter bzw. Licht schalten (printer_cmd fan/light). */
 async function ctlSet(p, inp) {
   const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
@@ -4303,13 +4892,15 @@ async function printers(inp) {
   persist();
   await jtLoad();
   for (const e of res) if (e && e.job && !e.job.img) { const img = jtGet(e.id, e.job.name || e.job.title); if (img) { e.job.img = img; e.job.img_render = true; } }
-  const sp = await spools();
+  const off = spOff(), sp = off ? [] : await spools();
+  if (off) { for (const e of res) if (e && e.slots) e.slots = e.slots.map(s => { const x = { ...s, spool_id: null, pending_g: 0 }; delete x.diff; delete x.chip_new; return x; }); }
+  else for (const e of res) if (e && e.job) { const sh = jobShort(e.id); if (sh.length) e.job.short = sh; else delete e.job.short; }
   // Einrichtung Schritt 4 „Erster Druck abgebucht“: nur eine echte Buchung auf eine Spule (wie /filament fmp_onboard). Vorher zählte
   // jeder Auftrag 'booked' — auch Verbrauch, der in einem Fach ohne Spule nur wartet (Tester António 21.11.2026: abgehakt ohne Spule)
   const booked = db.usage.some(isPrintUse);
   return {
     connections: db.printers.length ? [{ provider: 'moonraker', last_sync_at: now(), error: null, printers: res.map(slotsVis) }] : [],
-    porder: db.settings.porder_own ? 'own' : 'state',
+    porder: db.settings.porder_own ? 'own' : 'state', ...(off ? { nosp: true } : {}),
     spools: sp, onboard: { hidden: !!db.settings.onboard_hidden, booked }, unbooked: null, maint: mtTasks().filter(x => x.state !== 'ok'), consent_missing: [], consent_cc: {},
   };
 }
@@ -4376,13 +4967,27 @@ function runCost(j) {
 /** Ein Auftrag für die Liste (Druckaufträge, Druckbuch der Bibliothek) */
 const jobItem = j => ({
   id: j.id, title: j.title, status: j.status, printer: printerName(j.printer_id), provider: 'moonraker', start: j.start, end: j.end,
-  grams: j.grams_real ?? j.grams, paint: (j.paint || []).map(x => ({ color: x.color, g: x.g })), state: j.state === 'open' ? 'not_finished' : j.state,
+  grams: j.grams_real ?? j.grams, paint: (j.paint || []).map(x => ({ color: x.color, g: x.g })), state: j.nosp && j.state === 'booked' ? 'nosp' : j.state === 'open' ? 'not_finished' : j.state,
   cost: j.cost ?? null, cost_est: null, run: j.status === 1 ? null : runCost(j), mk: undefined,
 });
+/** Bild zu einem Druck (20.12.2026, neue Ansicht): Datei der Bibliothek (Druckbuch, sonst gleicher Name), sonst das Bild aus dem G-Code */
+function jobPics() {
+  const byJob = new Map(), byName = new Map();
+  for (const f of libItems()) {
+    if (f.loc === 'plate') continue;
+    for (const id of f.jobs || []) byJob.set(id, f);
+    const k = jtName(f.name); if (k.length > 3 && !byName.has(k)) byName.set(k, f);
+  }
+  return j => {
+    const f = byJob.get(j.id) || byName.get(jtName(j.title));
+    if (f) return { id: f.id, name: f.name, v: libV(f), photo: !!f.photo, thumb: +(f.plates || [])[0] || 0, remote: f.remote && f.remote.img ? { img: f.remote.img } : null };
+    const img = jtGet(j.printer_id, j.file || j.title); return img ? { img } : null;
+  };
+}
 function jobsOut(inp) {
   const off = +inp.offset || 0, lim = 50;
   const all = db.jobs.slice().sort((a, b) => ts(b.end || b.start) - ts(a.end || a.start));
-  const items = all.slice(off, off + lim).map(jobItem);
+  const pic = AG_ON ? jobPics() : null, items = all.slice(off, off + lim).map(j => { const o = jobItem(j); if (pic) { const p = pic(j); if (p) o.pic = p; } return o; });
   const m0 = Date.now() - 30 * 864e5, mj = db.jobs.filter(j => j.state !== 'before_connect' && ts(j.end || j.start) >= m0);
   const costs = mj.map(j => j.cost).filter(c => c != null);
   // Strom + Verschleiß: fertige und abgebrochene Drucke (die Maschine lief auch bei Abbruch)
@@ -4568,11 +5173,11 @@ function gchkConf(tail) {
     // Heizer je Werkzeug: mehrere Düsen und KEIN „ein Extruder, mehrere Filamente“ (Bambu H2D: 2 Düsen, T = Filament → nicht je Werkzeug)
     heaters: nz > 1 && c.single_extruder_multi_material === '0' && !/bambu/i.test(c.printer_model || '') ? nz : 1,
     box: area.length >= 3 ? [Math.min(...area.map(p => p[0])), Math.min(...area.map(p => p[1])), Math.max(...area.map(p => p[0])), Math.max(...area.map(p => p[1]))] : null,
-    bed, known: Object.keys(c).length > 20,
+    bed, known: Object.keys(c).length > 20, amb: nz > 1 && /bambu/i.test(c.printer_model || ''),
   };
 }
 function gchkNew(conf) {
-  return { conf, hit: {}, layer: false, abs: true, absE: false, e: 0, tool: 0, tgt: {}, heatT: null, bedHeat: false, ext: 0, extAny: 0, x: null, y: null };
+  return { conf, hit: {}, layer: false, abs: true, absE: false, e: 0, tool: 0, tgt: {}, heatT: null, bedHeat: false, ext: 0, extAny: 0, x: null, y: null, tAmb: !!conf.amb };
 }
 const gchkHit = (st, r) => { st.hit[r] = (st.hit[r] || 0) + 1; };
 const gchkNum = (s, k) => { const m = s.match(new RegExp('(?:^|\\s)' + k + '(-?[\\d.]+)', 'i')); return m ? +m[1] : null; };
@@ -4716,6 +5321,32 @@ async function bbPlateParam(file) {
   } catch (e) { /* unlesbar → wie bisher */ }
   return 'Metadata/plate_1.gcode';
 }
+/** Kobra X: fertiger G-Code aus OrcaSlicer ohne Spülmengen im Kopf (Community #102, 19.12.2026). Im Orca-Profil sind die Spülbefehle auskommentiert,
+ *  der Drucker spült selbst und liest die Mengen aus dem Kopf (project_info, wie Anycubic Slicer Next; OrcaSlicer #15696). Der AllMyPrinters Slicer
+ *  schreibt sie seit 1.0.22 selbst (print_slice_lib.php ps_flush_header); hier für eigene Dateien, aus der Tabelle der Datei. → neue Datei oder null */
+async function kxFlushFile(file) {
+  const head = (await native('fileRead', { token: file.token, offset: 0, length: 65536 })).text;
+  if (/^; project_info = /m.test(head) || !/^; HEADER_BLOCK_END/m.test(head)) return null;
+  const tail = (await native('fileRead', { token: file.token, tail: true, length: 262144 })).text;
+  const cf = k => { const m = new RegExp('^; ' + k + ' = (.+)$', 'm').exec(tail); return m ? m[1].trim() : ''; };
+  const mx = cf('flush_volumes_matrix').split(/[,|]/).map(Number), n = Math.round(Math.sqrt(mx.length));
+  if (n < 2 || n * n !== mx.length || mx.some(x => !Number.isFinite(x))) return null;
+  const cols = cf('filament_colour').split(';'), types = cf('filament_type').split(';');
+  const used = ((/^; filament: *([\d, ]+)$/m.exec(head) || [])[1] || '').split(',').map(x => parseInt(x, 10) - 1).filter(x => x >= 0 && x < n);
+  const su = [...new Set(used)].sort((a, b) => a - b); if (su.length < 2) return null;
+  // Nummern wie die T-Befehle: Orca lässt Lücken (T0, T2), Dateien aus unserem Slicer sind lückenlos nummeriert, ihr Kopf nennt noch die alten Nummern
+  const tools = (await native('gcode_tools', { token: file.token })).tools;
+  const src = tools.every(x => su.includes(x)) ? null : tools.every(x => x < su.length) ? su : undefined; if (src === undefined) return null;
+  const at = i => (src ? src[i] : i);   // Nummer im G-Code → Filament in der Datei
+  const k = src ? su.length : Math.max(...su) + 1, fm = parseFloat(cf('flush_multiplier')) || 1, mul = fm < 1 ? 1 / Math.max(0.1, fm) : 1, mat = [];   // Orcas Matrix am Dateiende enthält den Faktor schon (PresetBundle.cpp); unter 1 (Vorgabe 0,3) zurück auf die volle Menge, wie unser Slicer
+  for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) mat.push(a === b ? 0 : Math.round(mx[at(a) * n + at(b)] * mul));
+  const paint = su.map((i, x) => ({ material_type: types[i] || 'PLA', paint_color: acArr(/^#[0-9a-f]{6}/i.test(cols[i] || '') ? cols[i].slice(0, 7) : '#ffffff'), paint_index: src ? x : i }));
+  // Zahlen mit Nachkommastelle wie im Original
+  const fl = a => '[' + a.map(x => (Number.isInteger(x) ? x + '.0' : String(x))).join(',') + ']';
+  const text = `; paint_info = ${JSON.stringify(paint)}\n; project_info = {"flush_multiplier":1.0,"flush_volumes_chan_multipliers":${fl(Array(2 * k).fill(1))},"flush_volumes_matrix":${fl(mat)},"flush_volumes_vector":${fl(Array(2 * k).fill(140))}}\n; flush_multiplier_calculate_by_acnext: 1\n`;
+  const r = await native('gcode_insert', { token: file.token, before: '; HEADER_BLOCK_END', text });
+  return { ...file, token: r.token, size: r.size };
+}
 const SEND = {
   async moonraker(p, file, name, start, plan, opts) {
     const busyChk = async () => {
@@ -4792,7 +5423,8 @@ const SEND = {
     const slots = live[p.id] && live[p.id].bbSlots || [];
     const used = (plan || []).filter(x => x.g > 0);
     // Fertiges Bambu-/Orca-Projekt (.gcode.3mf) unverändert; sonst verpacken samt slice_info/Projektdaten/Vorschaubild
-    const pk = /\.3mf$/i.test(name) ? file : await native('make3mf', { token: file.token, name: remote, extra: bbExtra(p, used, slots, plan && plan.time_s, file.plate_png) });
+    const full = !/\.3mf$/i.test(name) && typeof file.full3mf === 'function' ? await file.full3mf() : null;   // zwei Düsen: Orcas eigene Datei (sliceSend)
+    const pk = /\.3mf$/i.test(name) ? file : full || await native('make3mf', { token: file.token, name: remote, extra: bbExtra(p, used, slots, plan && plan.time_s, file.plate_png, bbIsDual(p) ? await bbConf(file) : null) });
     // Port 990 schreibt nur auf USB-Stick/SD-Karte; ohne Medium antwortet der Drucker 553 (Bambuddy print_storage.py, Prüfung 11.11.2026).
     // 09.12.2026: P2S/H2/X2D ohne Medium → interner Speicher über Port 6000 (native bbtunnel), Start dann mit brtc://emmc/<name>.
     // Meldet der Drucker „kein Medium“, gleich dorthin; sonst erst FTPS (USB-Stick wie bisher) und nur nach 553/452/552 umsteigen.
@@ -4961,6 +5593,8 @@ const SEND = {
       return String(upu).replace(/^https?:\/\/[^/:]+(:\d+)?/, (m0, pt) => `http://${p.host}${p.ports && p.ports.http ? ':' + p.ports.http : pt || ''}`);
     };
     const fname = name.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/\.(gco|g)$/i, '.gcode');
+    let flushTok = null;
+    if (AG_ON && /Kobra X/i.test(p.model || '')) { const f2 = await kxFlushFile(file).catch(() => null); if (f2) { file = f2; flushTok = f2.token; } }
     const md5 = (await native('md5', { token: file.token })).md5;
     const upload = async url => native('upload', { url, token: file.token, filename: fname, field: 'gcode', fields: { filename: fname }, headers: { 'X-File-Length': String(file.size || 0) }, timeout: 900000 });
     let up = await upload(await upUrl());
@@ -4970,6 +5604,7 @@ const SEND = {
     if (up.status !== 200) fail('upload_' + up.status);
     // Antwort {"code":200,"message":"success"}; Fehler kommen als anderer code mit HTTP 200 (Name, Platz, 3MF-Prüfung)
     { let uc = null; try { uc = JSON.parse(up.text || '').code; } catch (e) {} if (uc != null && ![0, 200].includes(+uc)) fail('upload_c' + uc); }
+    if (flushTok) native('fileDrop', { token: flushTok }).catch(() => {});
     if (!start) return fname;
     const slots = live[p.id] && live[p.id].entry ? live[p.id].entry.slots : [];
     // Kobra X (FW 2.0.x): Start wie KX-Bridge für Dateien, die schon auf dem Drucker liegen — filepath „/“, eigene Auftragsnummer,
@@ -5379,7 +6014,7 @@ async function printSend(inp, onProgress) {
     if (!(w > 0)) return;
     const slot = single ? 0 : (inp.map && inp.map[tI] != null ? +inp.map[tI] : (ttg[tI] ?? tI));
     const sl = slotRow(p.id, slot);
-    const sp = sl.spool_id ? db.spools.find(s => s.id === sl.spool_id) : null;
+    const sp = sl.spool_id && !spOff() ? db.spools.find(s => s.id === sl.spool_id) : null;
     plan.push({ tool: tI, slot, raw: w, g: w * fa, f: fa, spool_id: sp ? sp.id : null, color: sp ? sp.color_hex : (md.colors[tI] || null), material: sp ? sp.material : (md.types[tI] || null) });
   });
   if (single && plan.length > 1) {   // mehrere Werkzeuge auf einem Kopf (selten): zusammenfassen
@@ -5395,7 +6030,8 @@ async function printSend(inp, onProgress) {
                   state: plan.length ? 'open' : 'no_data', ours: true };
   const j = early ? Object.assign(early, fresh)
     : { id: nextId('job'), ref: null, ext_id: null, printer_id: p.id, file: fname, title: jobTitle(fname), status: 1, start: now(), end: null, print_s: 0, ...fresh };
-  for (const pl of plan) {
+  if (spOff()) j.nosp = 1;
+  else for (const pl of plan) {
     const sp = pl.spool_id ? db.spools.find(s => s.id === pl.spool_id) : null;
     if (sp) book(sp, pl.g, 'print', j.title, 'app:' + j.id, p.name, true, { pid: p.id, raw: pl.raw });
     else { const sl = slotRow(p.id, pl.slot); sl.pending_g = (sl.pending_g || 0) + pl.raw; }   // offen ohne Faktor, der kommt beim Nachbuchen
@@ -5514,9 +6150,11 @@ function slotMat(s, pick) {
 }
 /** Beschreibung für den Server: Profil + Fächer wie ps_printers() sie braucht. */
 function printerJson(p, e, pick) {
+  const bb = kindOf(p) === 'bambu' && live[p.id] && live[p.id].bbDual ? live[p.id].bbSlots || [] : [];   // zwei Düsen: an welcher das Fach hängt (20.12.2026)
+  const noz = i => { const z = bb.find(x => x.index === i); return z && z.noz ? { noz: z.noz } : {}; };
   return { id: p.id, kind: kindOf(p), name: p.name, model: p.model || '', vendor: p.prof && p.prof.vendor, machine: p.prof && p.prof.machine,
            // filled: belegt ohne Materialangabe (Happy Hare/AFC) — zählt beim Slicer als Mehrfarbeinheit (zweite Prüfung 11.11.2026)
-           slots: ((e && e.slots) || []).map(s => { const m = slotMat(s, pick); return { index: s.index, label: s.label, material: m.material, color: m.color, single: !!s.single, filled: !!s.filled }; }),
+           slots: ((e && e.slots) || []).map(s => { const m = slotMat(s, pick); return { index: s.index, label: s.label, material: m.material, color: m.color, single: !!s.single, filled: !!s.filled, ...noz(s.index) }; }),
            ttg: (e && e.ttg_map) || [] };
 }
 /** Wie print_printers in filament/print_api.php — aus den eigenen Druckern. */
@@ -5616,8 +6254,9 @@ async function qSlice({ fd, printer, map }) {
   const e = (live[p.id] && (live[p.id].good || live[p.id].entry)) || {};
   const box = (e.slots || []).filter(s => !s.single), cap = box.length || 1;
   if (want.length > cap) return { error: 'tools', need: want.length, have: cap };
+  const nz = new Set((live[p.id] && live[p.id].bbDual ? live[p.id].bbSlots || [] : []).filter(x => !x.ext && x.material).map(x => x.noz || 0)), nz1 = nz.size === 1 ? [...nz][0] : 0;
   const vm = {}; want.forEach((i, k) => { vm[i] = k; });
-  const vs = want.map((i, k) => { const s = sl.find(x => x.index === i) || {}; return { index: k, label: String(k + 1), material: s.material || null, color: s.color || null, single: !box.length, filled: true }; });
+  const vs = want.map((i, k) => { const s = sl.find(x => x.index === i) || {}; return { index: k, label: String(k + 1), material: s.material || null, color: s.color || null, single: !box.length, filled: true, ...(nz1 ? { noz: nz1 } : {}) }; });
   const pj = { id: p.id, kind: kindOf(p), name: p.name, model: p.model || '', vendor: prof.vendor, machine: prof.machine, slots: vs, ttg: [] };
   const tr = v => { const i = num(v); return i >= 0 && i in vm ? String(vm[i]) : v; };
   const f2 = new FormData();
@@ -5789,11 +6428,12 @@ async function sliceSend(inp) {
   // der Flashforge-Slicer an den Drucker. Nur zum Starten; fehlt sie (älterer eigener Slicer, Abruf scheitert), bleibt der bisherige Weg.
   // 0.19.5: nur noch auf Abruf — SEND.flashforge holt sie erst, wenn die Zuordnung nicht 1:1 ist (bei 1:1 geht die reine .gcode raus)
   let full = null;
-  const fullGet = inp.start && j.full3mf && kindOf(p) === 'flashforge' ? async () => {
+  // 20.12.2026: auch Bambu mit zwei Düsen (X2D, H2D, H2C; Slicer ab 1.0.25) — deren Firmware lehnt unsere eigene Hülle ab (0500-4046)
+  const fullGet = inp.start && j.full3mf && ['flashforge', 'bambu'].includes(kindOf(p)) ? async () => {
     if (full) return full;
     const d3 = await native('download', { url: slcUrl({ a: 'full3mf', job: inp.job }), headers: sliceHdr(), name: (j.name || 'print') + '.3mf' }).catch(() => null);
     if (d3 && d3.status === 200 && d3.token) full = { token: d3.token, name: d3.name, size: d3.size };
-    else diag({ a: 'ff_full', p: 'flashforge', m: p.model || '', err: 'download_' + ((d3 && d3.status) || 0) });
+    else diag({ a: 'ff_full', p: kindOf(p), m: p.model || '', err: 'download_' + ((d3 && d3.status) || 0) });
     return full;
   } : null;
   const pin = { printer: p.id, file: { token: dl.token, name: dl.name, size: dl.size, plate_png: j.thumb_png || null, full3mf: fullGet }, start: !!inp.start, plan: j.plan || [],
@@ -6221,7 +6861,7 @@ function libPvNext() {
 
 // ── Aktionen ───────────────────────────────────────────────────────────────
 const A = {
-  async spools() { return { spools: await spools(), locations: locations().map(l => l.name) }; },
+  async spools() { return spOff() ? { spools: [], locations: [], off: true, n: db.spools.filter(s => !s.archived_at).length } : { spools: await spools(), locations: locations().map(l => l.name) }; },
   async facets() {
     const c = await catalog(), n = {}, mats = {};
     for (const i of c.items) { n[i.vendor_id] = (n[i.vendor_id] || 0) + 1; mats[i.material] = (mats[i.material] || 0) + 1; }
@@ -6496,7 +7136,7 @@ const A = {
   async amp_lib_book(inp) {
     const f = libItems().find(x => x.id === +inp.id) || fail('not_found');
     const js = (f.jobs || []).map(id => db.jobs.find(j => j.id === id)).filter(Boolean).sort((a, b) => ts(b.start) - ts(a.start));
-    return { jobs: js.map(jobItem), before: Math.max(0, (f.prints || 0) - (f.jobs || []).length) };
+    return { jobs: js.map(j => jobItem(j)), before: Math.max(0, (f.prints || 0) - (f.jobs || []).length) };
   },
   /** Bettmaße je Drucker für „passt auf“ (Bibliothek, 18.11.2026): [{ id, key, name, bed: [w, d, h] | null }]. Profile ohne Bettmaße einmal holen. */
   async amp_lib_beds() {
@@ -6848,6 +7488,21 @@ const A = {
     return { ok: true, order: db.printers.map(p => p.id), own: !!db.settings.porder_own };
   },
   async jobs(inp) { return jobsOut(inp); },
+  /** Statistik der neuen Ansicht (20.12.2026): Gramm je Tag (Tage in der Zeit des Geräts: tz = getTimezoneOffset) + am häufigsten gedruckt */
+  async amp_stats_x(inp) {
+    const tz = clamp(+inp.tz || 0, -900, 900) * 60000, n = clamp(+inp.n | 0 || 15, 7, 31), dayOf = t => new Date(t - tz).toISOString().slice(0, 10);
+    const days = []; for (let i = n - 1; i >= 0; i--) days.push({ d: dayOf(Date.now() - i * 864e5), g: 0, n: 0, bad: 0 });
+    const by = new Map(days.map(x => [x.d, x]));
+    for (const j of countedJobs()) { const x = by.get(dayOf(ts(j.end || j.start))); if (!x) continue; x.g += j.grams_real ?? j.grams ?? 0; if (j.status === 2) x.n++; else x.bad++; }
+    days.forEach(x => { x.g = Math.round(x.g); });
+    const pic = jobPics(), top = new Map();
+    for (const j of db.jobs) {
+      if (j.status !== 2 || j.state === 'duplicate' || j.state === 'before_connect') continue;
+      const p = pic(j), k = p && p.id ? 'l' + p.id : 't' + jtName(j.title), o = top.get(k) || { title: j.title, n: 0, pic: null, last: '' };
+      o.n++; if (p && !o.pic) o.pic = p; if ((j.end || j.start || '') > o.last) { o.last = j.end || j.start; o.title = (p && p.name) || j.title; } top.set(k, o);
+    }
+    return { days, most: [...top.values()].sort((a, b) => b.n - a.n || (a.last < b.last ? 1 : -1)).slice(0, 5).map(x => ({ title: x.title, n: x.n, pic: x.pic })) };
+  },
   async slot_assign(inp) { return slotAssign(inp); },
   /** Spulen-Chip (U1, 14.12.2026): automatisch angelegte Spule zurücknehmen */
   async amp_chip_undo(inp) { return chipUndo(inp.spool); },
@@ -7008,6 +7663,11 @@ const A = {
     if (inp.cmd === 'fan' || inp.cmd === 'light' || inp.cmd === 'speed') return ctlSet(p, inp);
     if (inp.cmd === 'temp') return heatSet(p, inp);   // Temperatur live (09.12.2026, nur Agent)
     if (inp.cmd === 'skip') return xobjSkip(p, inp);   // Objekt überspringen (09.12.2026, nur Agent)   // Lüfter und Licht (12.11.2026), Geschwindigkeit (21.11.2026)
+    // Kern 18.12.2026 (nur Agent): Fehlerknopf (Bambu), Erste Schicht (Stand / Z-Versatz), Filament laden/entladen
+    if (inp.cmd === 'perr') return bbPerrAct(p, inp);
+    if (inp.cmd === 'first') { if (!CORE_ON) fail('cmd'); return firstState(p); }
+    if (inp.cmd === 'zoff') { if (!CORE_ON) fail('cmd'); return zoffSet(p, inp); }
+    if (inp.cmd === 'fil') return filCmd(p, inp);
     if (inp.cmd === 'unload') { if (kindOf(p) !== 'moonraker') fail('cmd'); return u1Unload(p, inp); }   // Snapmaker U1: Filament je Kopf entladen (27.11.2026)
     if (inp.cmd === 'macro' || inp.cmd === 'out') { if (kindOf(p) !== 'moonraker') fail('cmd'); return inp.cmd === 'macro' ? mrMacro(p, inp) : mrOut(p, inp); }   // Klipper-Makros und Schaltausgänge (29.11.2026, #66)
     if (inp.cmd === 'power' && (inp.id === 'plug' || (p.plug && kindOf(p) !== 'moonraker'))) return plugSet(p, inp);   // Steckdose (Pro, 14.12.2026)
@@ -7079,6 +7739,14 @@ const A = {
     const st = await plugState(p, L, true);
     diag({ a: 'plug_cfg', p: kindOf(p), m: p.model || '', d: p.plug.t + (p.plug.off ? ' off_after' : ''), err: st.err || '' });
     return { ok: true, st: { on: st.on, w: st.w, err: st.err } };
+  },
+  /** Filament-Dialog (18.12.2026, nur Agent): Fächer/Köpfe + laufender Ablauf (amp-views ampFilDlg fragt alle 2 s) */
+  async printer_fil(inp) { const p = db.printers.find(x => x.id === inp.printer) || fail('not_found'); return filState(p); },
+  /** Druckerfehler (Bambu, 18.12.2026): Text + Knöpfe in der Sprache der Oberfläche */
+  async printer_perr(inp) {
+    const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
+    if (!CORE_ON || kindOf(p) !== 'bambu') fail('cmd');
+    return bbPerrInfo(p, inp.lang);
   },
   /** Snapmaker U1: Köpfe + Stand des Entladens (amp-views ampUnlDlg fragt alle 2 s, solange der Dialog offen ist) */
   async printer_feed(inp) {

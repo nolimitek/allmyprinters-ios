@@ -91,21 +91,24 @@ button, .btn, .fmx-bn a { -webkit-user-select: none; user-select: none; -webkit-
 #lbpages .lbl .qr { flex: none; align-self: center; }
 #lbpages .lbl .qr img, #lbpages .lbl .qr canvas { width: 100% !important; height: 100% !important; display: block; }
 #lbpages .lbl .tx { min-width: 0; flex: 1; display: flex; flex-direction: column; font-size: var(--fs); line-height: 1.18; }
-#lbpages .lbl .tx > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#lbpages .lbl .tx > * { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: .1em; margin-bottom: -.1em; }
+#lbpages .lbl .tx .wr { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#lbpages .lbl .tx .any { overflow-wrap: anywhere; }
 #lbpages .lbl .b { font-weight: 700; }
-#lbpages .lbl .m { font-weight: 800; font-size: 1.45em; line-height: 1.05; }
+#lbpages .lbl .m { --k: 1.45em; font-weight: 800; font-size: var(--k); line-height: 1.05; }
 #lbpages .lbl .c { display: flex; align-items: center; gap: 1mm; }
 #lbpages .lbl .c i { width: 0.9em; height: 0.9em; border-radius: 50%; border: 0.2mm solid #000; flex: none; margin-top: 0.14em; }
-#lbpages .lbl .tx > .c { white-space: normal; align-items: flex-start; flex: none; }
-#lbpages .lbl .c .cn { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-#lbpages .lbl .id { margin-top: auto; font-family: ui-monospace, monospace; color: #333; }
+#lbpages .lbl .tx > .c { align-items: flex-start; }
+#lbpages .lbl .c .cn { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: .1em; margin-bottom: -.1em; }
+#lbpages .lbl .tx .cn.wr { white-space: normal; -webkit-line-clamp: 3; }
+#lbpages .lbl .tx > .id { margin-top: auto; font-family: ui-monospace, monospace; color: #333; }
 @media print {
   body.amp-lbl { background: #fff !important; padding: 0 !important; }
   body.amp-lbl .fmx-top, body.amp-lbl .fmx-bn, body.amp-lbl .fmx-ms, body.amp-lbl .fmx-ms-scrim, body.amp-lbl #lbside, body.amp-lbl .amp-lw-info,
   body.amp-lbl .toast, body.amp-lbl dialog { display: none !important; }
   body.amp-lbl .amp-lw, body.amp-lbl .amp-lw-prev { display: block; padding: 0; margin: 0; background: #fff; border: 0; }
   body.amp-lbl #view, body.amp-lbl main { padding: 0 !important; margin: 0 !important; max-width: none !important; }
-  body.amp-lbl #lbpages { display: block; transform: none !important; width: auto !important; }
+  body.amp-lbl #lbpages { display: block; transform: none !important; width: auto !important; margin: 0 !important; }
   body.amp-lbl #lbpages .pg { box-shadow: none; break-after: page; page-break-after: always; }
   body.amp-lbl #lbpages .pg:last-child { break-after: auto; page-break-after: auto; }
   body.amp-lbl #lbpages .lbl, body.amp-lbl #lbpages .lbl.blank { outline: 0; }
@@ -326,6 +329,9 @@ body.cm-fm .spool .t { width: 100%; }
 body.cm-fm .spool .t .x { justify-content: center; }
 body.cm-fm .spool .t .x .tag { justify-content: center; text-align: center; }   /* zweizeiliges Fach-Schild mittig */
 body.cm-fm .spool.twin > .ring { margin-top: 4px; }
+/* Lange Farbnamen (19.12.2026, Community #100): .s ist ein span, ohne block griff das Kürzen nicht und der Text lief aus der Karte; jetzt umbrechen, damit die Farbe lesbar ist */
+body.cm-fm .spool .t .s { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+#view .lrow:not(.amp-crow) .lr-t small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; white-space: normal; overflow-wrap: anywhere; }
 
 /* Einstellungen → Verbrauch ausgleichen */
 .amp-adj-l { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
@@ -739,6 +745,29 @@ body .amp-lbf select.in { width: auto; max-width: 200px; height: 40px; padding-r
 .amp-mph1 { margin: 0; min-width: 0; padding-top: 9px; font-size: 19px; line-height: 1.3; font-weight: 800; overflow-wrap: anywhere; }
 .amp-mphero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (min-width: 900px) { .amp-mphero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; } .amp-mph1 { padding-top: 4px; font-size: 26px; } }
+/* Zum nächsten Treffer blättern (18.12.2026): Pille oben rechts „‹ 3/48 ›“; am Handy Zurück + Pille in einer Zeile, Titel darunter */
+.amp-mpnav { flex: 0 0 auto; margin-left: auto; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px; border: 1.5px solid var(--line-2); background: var(--panel); }
+.amp-mpnb { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text); display: grid; place-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background .15s, color .15s, transform .15s, opacity .15s; }
+.amp-mpnb svg { width: 20px; height: 20px; }
+.amp-mpnb:hover:not(:disabled) { color: var(--accent-ink); background: var(--accent-sub); }
+.amp-mpnb:active:not(:disabled) { transform: scale(.9); background: var(--accent-sub); }
+.amp-mpnb:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.amp-mpnb:disabled { opacity: .28; cursor: default; }
+.amp-mpnb.busy { opacity: .6; animation: amp-q-pulse 1s ease-in-out infinite; }
+.amp-mpnc { padding: 0 3px; min-width: 2.6em; text-align: center; font-size: 13px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amp-mpnc b { color: var(--text); font-weight: 800; }
+.amp-mpnc span { margin: 0 2px; }
+@media (min-width: 900px) { .amp-mphead.has-nav .amp-mpnav { margin-top: 1px; } }
+@media (max-width: 599px) {
+  .amp-mphead.has-nav { flex-wrap: wrap; align-items: center; row-gap: 10px; }
+  .amp-mphead.has-nav .amp-mph1 { order: 3; flex: 1 1 100%; padding-top: 0; }
+}
+@keyframes amp-navin-r { from { transform: translateX(36px); opacity: .2; } to { transform: none; opacity: 1; } }
+@keyframes amp-navin-l { from { transform: translateX(-36px); opacity: .2; } to { transform: none; opacity: 1; } }
+#view.amp-navin-r { animation: amp-navin-r .22s ease-out; }
+#view.amp-navin-l { animation: amp-navin-l .22s ease-out; }
+.amp-mcard.amp-navhit { box-shadow: 0 0 0 3px var(--accent); border-radius: 14px; transition: box-shadow .4s; }
+@media (prefers-reduced-motion: reduce) { #view.amp-navin-r, #view.amp-navin-l { animation: none; } .amp-mpnb.busy { animation: none; } }
 .amp-gal { position: relative; aspect-ratio: 5 / 4; border-radius: 16px; overflow: hidden; background: var(--panel-2); border: 1px solid var(--line); }
 .amp-gal0 { display: grid; place-items: center; color: var(--muted); }
 .amp-galtrack { display: flex; width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }   /* contain: sonst blättert Android beim Wischen am Rand zurück */
@@ -1695,10 +1724,11 @@ html[data-theme="dark"] .amp-hrow > .amp-hdot { border-color: rgba(255, 255, 255
 .amp-tl-v .hint { margin: 8px 0 0; }
 @media (max-width: 520px) { .amp-tl-b { flex-direction: column-reverse; } .amp-tl-b .btn { min-height: 36px; } }
 /* Zweite Farbe (Community #56) */
-.amp-c2w { display: flex; align-items: center; gap: 10px; }
-.amp-c2w input[type=checkbox] { width: 22px; height: 22px; flex: none; }
-.amp-c2w input[type=color] { flex: 1; min-width: 0; }
-.amp-c2w input[type=color]:disabled { opacity: .4; }
+.amp-cmw { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; }
+.amp-cm1 { position: relative; flex: none; }
+.amp-cm1 input.in { width: 52px; height: 44px; padding: 4px; }
+.amp-cm1 button { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+.amp-cmw > .btn { min-width: 44px; min-height: 44px; font-size: 20px; line-height: 1; }
 .amp-pf-sub { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--muted); }
 
 /* iPhone randlos (24.11.2026, Chris: Bild der App lief nicht unter die Dynamic Island, sondern endete darunter): Die iOS-App legt die Seite
@@ -2020,6 +2050,7 @@ button.amp-tubes-h.shut { width: 100%; min-height: 44px; margin: 14px 0 4px; pad
 :root[data-theme="dark"] .amp-opt input.amp-sw:checked { background: var(--accent); }
 .amp-pre-sum { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
 .amp-pre > .amp-pre-sum { margin: 10px 0 0; }
+.amp-sleft { margin: 12px 0 0; max-width: 70ch; } .amp-sleft a { font-weight: 700; color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }   /* Rest der Slices für heute (20.12.2026) */
 .amp-slrow { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 18px; }
 .amp-when { margin: 16px 0 8px; }
 .amp-wl { margin: 0 0 8px; font-size: 15px; font-weight: 800; }
@@ -2160,7 +2191,7 @@ html[data-theme="dark"] .amp-lbcols { background: rgba(20,24,23,.85); }
 .amp-mpdrow .btn { gap: 6px; }
 .amp-mpdesc.open #msdescmore svg { transform: rotate(180deg); }
 .amp-mpdrow a.hint { font-size: 13px; color: var(--muted); }
-@media (min-width: 900px) { .amp-mpcard .amp-mpacts { flex-wrap: nowrap; } .amp-mpcard .amp-mpacts .btn { flex: 0 1 auto; white-space: nowrap; padding-left: 12px; padding-right: 12px; } }
+@media (min-width: 900px) { .amp-mpcard .amp-mpacts { flex-wrap: wrap; } .amp-mpcard .amp-mpacts .btn { flex: 0 1 auto; white-space: nowrap; padding-left: 12px; padding-right: 12px; } }
 @media (max-width: 899px) { .amp-mpcard { padding: 16px; border-radius: 18px; } }
 
 /* ── Meine Drucker: Reiter am PC, Karte „Warteschlange“, „Als Nächstes“ (09.12.2026, Mockup 4) ── */
@@ -2241,12 +2272,11 @@ body.cm-fm .amp-lmenu > summary.amp-lic { width: 32px; height: 32px; }
 .amp-lrow + .amp-lrow { box-shadow: 0 -1px 0 var(--line); }
 .amp-lrow:hover + .amp-lrow, .amp-lrow + .amp-lrow:hover { box-shadow: none; }
 .amp-lgrip { flex: none; color: var(--faint); display: grid; place-items: center; width: 10px; }
-.amp-lrow .ring { flex: none; width: 36px; height: 36px; }
-.amp-lrow .ring::after { inset: 6px; }
-.amp-lrow .ring > i { display: none; }
+.amp-lrow .amp-sf { flex: none; width: 38px; height: 38px; }   /* Spule von vorn in echter Farbe statt Ring (19.12.2026, Community #100: Weiß sah grau aus) */
+.amp-lrow .amp-sf .spf { display: block; width: 100%; height: 100%; }
 .amp-lrt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .amp-lrt b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.amp-lrt small { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amp-lrt small { font-size: 12.5px; line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; overflow-wrap: anywhere; }
 .amp-lg { flex: none; font-size: 13.5px; font-weight: 800; }
 .amp-lg.warn { color: #b4410c; }
 .amp-lg.bad { color: var(--bad); }
@@ -2858,6 +2888,8 @@ dialog.dlg:has(> .amp-edxdlg) { width: min(480px, calc(100% - 24px)); }
 .amp-or-addr { display: block; white-space: pre-wrap; margin-top: 4px; font-size: 13px; opacity: .85; }
 .amp-or-psum { margin: 8px 0 0; font-weight: 700; }
 .amp-lbcatpl { margin: 4px 0 0 24px; }
+.amp-lbcat-md { display: grid; gap: 2px; margin: 6px 0 2px 24px; }   /* ganzes Modell / je Platte (18.12.2026) */
+.amp-lbcat-md[hidden], .amp-lbcatpl[hidden] { display: none; }
 /* Titel + Foto je Katalogeintrag (15.12.2026, Community #285) */
 .amp-lbcat-it { padding: 2px 0; }
 .amp-lbcat-ed { display: flex; gap: 12px; align-items: flex-start; margin: 4px 0 10px 26px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
@@ -3107,3 +3139,105 @@ body.cm-fm .card.amp-agc { position: relative; display: flex; gap: 14px; padding
 .amp-agc small { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .amp-agc p { margin: 6px 0 12px; font-size: 14px; line-height: 1.5; }
 .amp-agc-x { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; border: 0; background: none; color: var(--muted); font-size: 24px; line-height: 1; cursor: pointer; }
+
+/* ── Infoblöcke der Anfrage-Seite (18.12.2026, Community #319) ── */
+.amp-ib { border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 12px; padding: 10px; margin: 0 0 10px; display: grid; gap: 8px; }
+.amp-ib-h { display: flex; gap: 6px; align-items: center; }
+.amp-ib-h .in { flex: 1; font-weight: 600; min-width: 0; }
+.amp-ib-e { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding-top: 8px; border-top: 1px dashed var(--line, rgba(127,127,127,.25)); }
+.amp-ib-im { display: grid; gap: 4px; justify-items: center; }
+.amp-ib-im img, .amp-ib-im > i { width: 72px; height: 72px; border-radius: 8px; object-fit: contain; background: rgba(127,127,127,.08); display: block; }
+.amp-ib-im > span { display: grid; gap: 2px; }
+.amp-ib-im .btn { font-size: 11px; padding: 3px 6px; white-space: normal; text-align: center; }
+.amp-ib-f { display: grid; gap: 6px; }
+.amp-ib-f .in { width: 100%; box-sizing: border-box; }
+.amp-ib-f textarea.in { resize: vertical; min-height: 44px; }
+@media (max-width: 480px) { .amp-ib-e { grid-template-columns: minmax(0, 1fr) auto; } .amp-ib-im { grid-column: 1 / -1; grid-auto-flow: column; justify-content: start; align-items: center; } }
+/* ── Kern 18.12.2026 (nur Agent): Druckerfehler-Karte, „Erste Schicht“, Filament-Dialog — wie die Entwürfe vom 18.12. ── */
+.amp-perr { margin: 2px 0 14px; border: 1.5px solid color-mix(in srgb, var(--bad) 35%, transparent); background: color-mix(in srgb, var(--bad) 6%, var(--panel, #fff)); border-radius: 16px; padding: 12px 14px 10px; }
+.amp-perr-h { display: flex; gap: 10px; align-items: flex-start; }
+.amp-perr-i { flex: none; color: var(--bad); margin-top: 1px; display: grid; }
+.amp-perr-h b { font-size: 15px; line-height: 1.3; }
+.amp-perr-c { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.amp-perr > p { margin: 3px 0 0 30px; font-size: 14px; line-height: 1.45; }
+.amp-perr-b { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 9px 0 0 30px; }
+.amp-perr-b .btn.amp-perr-stop { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); }
+.amp-perr-b .amp-perr-l { border: 0; background: none; color: var(--accent); gap: 5px; padding-left: 6px; text-decoration: none; display: inline-flex; align-items: center; }
+.amp-perr-b .amp-perr-l svg { width: 14px; height: 14px; }
+.amp-perr-m { margin: 8px 0 0 30px; font-size: 13px; }
+.amp-perr-m summary { color: var(--muted); font-weight: 600; cursor: pointer; }
+.amp-perr-m ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.amp-perr-m li { padding: 6px 0; border-top: 1px solid var(--line, #e5e7eb); line-height: 1.4; }
+.amp-perr-m li:first-child { border-top: 0; }
+.amp-perr-m code { font-size: 11.5px; color: var(--muted); margin-right: 4px; }
+@media (max-width: 520px) { .amp-perr > p, .amp-perr-b, .amp-perr-m { margin-left: 0; } }
+.amp-first-i { color: var(--accent); }
+.amp-first .dlg-b > .hint:first-child { margin-top: 0; }
+.amp-first .dlg-b, .amp-fil .dlg-b { grid-template-columns: minmax(0, 1fr); }   /* Raster-Spalte nicht breiter als der Dialog (Handy) */
+.amp-z { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 6px 0 4px; }
+.amp-z .btn { min-width: 58px; padding-left: 8px; padding-right: 8px; font-variant-numeric: tabular-nums; }
+.amp-z-v { min-width: 96px; text-align: center; font-size: 28px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.amp-z-v small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
+.amp-z-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 10px; margin: 6px 0 2px; font-size: 13px; color: var(--muted); }
+.amp-first-sec { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line, #e5e7eb); }
+.amp-first-sec:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.amp-first-sec h4 { margin: 0 0 8px; font-size: 14px; }
+.amp-first-sec h4 small { color: var(--muted); font-weight: 500; font-size: 12.5px; margin-left: 6px; }
+.amp-mesh { display: grid; grid-template-columns: repeat(var(--c, 7), minmax(0, 1fr)); gap: 3px; }
+.amp-mesh i { aspect-ratio: 2.1; border-radius: 5px; font-style: normal; font-size: 10.5px; display: grid; place-items: center; color: #17201e; font-variant-numeric: tabular-nums; min-height: 10px; }
+.amp-mesh-leg { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.amp-mesh-bar { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #3b82f6, #e8f3ef, #ef4444); }
+.amp-mesh-q { margin: 8px 0 0; }
+.amp-q-good { color: var(--ok); } .amp-q-ok { color: var(--warn); } .amp-q-bad { color: var(--bad); }
+@media (max-width: 520px) { .amp-z { gap: 6px; flex-wrap: wrap; } .amp-z .btn { min-width: 0; flex: 1 1 0; } .amp-z-v { order: -1; flex: 1 1 100%; min-width: 0; font-size: 26px; } .amp-z-v small { display: inline; margin-left: 4px; } .amp-mesh i { font-size: 9px; } }
+.amp-fil .dlg-b > div > .hint:first-child { margin: 0 0 10px; }
+.amp-fil-r { grid-template-columns: 28px minmax(0, 1fr) auto; }
+.amp-fil-r.run { background: var(--accent-sub, #eef6f3); border-radius: 12px; padding: 10px; border-top-color: transparent; }
+.amp-fil-r.run + .amp-fil-r { border-top-color: transparent; }
+.amp-fil-tag { font-size: 11.5px; font-weight: 700; color: var(--accent); background: var(--accent-sub, #e6f2ef); border-radius: 999px; padding: 2px 8px; margin-left: 6px; vertical-align: 1px; }
+.amp-fil-run { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 6px; }
+.amp-fil-steps { display: flex; gap: 4px; }
+.amp-fil-steps span { flex: 1; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 18%, var(--track, #e4e8e6)); }
+.amp-fil-steps span.d { background: var(--accent); }
+.amp-fil-steps span.c { background: linear-gradient(90deg, var(--accent) 50%, color-mix(in srgb, var(--accent) 18%, var(--track, #e4e8e6)) 50%); }
+.amp-fil-msg { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.amp-fil-msg.amp-fil-st { color: var(--accent-ink, var(--accent)); }
+.amp-fil-msg.ok-t { color: var(--ok, #15803d); } .amp-fil-msg.warn-t { color: var(--warn, #b45309); } .amp-fil-msg.bad { color: var(--bad); }
+.amp-fil-msg .amp-spin { width: 12px; height: 12px; }
+.amp-fil-done { align-self: flex-start; }
+.amp-fil-r .amp-pf-t small.warn-t { color: var(--warn, #b45309); }
+/* Schmale Druckerzeile im Zwei-Spalten-Raster (18.12.2026: Name war auf „P“ gekürzt, sobald „Fächer ohne Spule“ dastand) — erst den Hinweis kürzen */
+.pcard.pmini .mini-t { flex: 1 1 96px; min-width: 96px; }
+.pcard.pmini .mini-flag { flex: 0 1 auto; min-width: 0; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Drucken (19.12.2026, Community #100): Navigation des Agenten nie mit aufs Papier (Etiketten, Kosten-PDF); schob die Etiketten nach unten auf eine zweite Seite */
+@media print {
+  .nx-side, .nx-rail, .nx-top, .nx-pal { display: none !important; }
+  html.amp-nx:not(.amp-nxapp) body { padding-left: 0 !important; }
+}
+
+/* ── KI-Teile (19.12.2026, Mockup 2): Übersicht + Teil mit 3D-Ansicht und Schiebereglern ── */
+.amp-pt-crumb { font-size: 14px; color: var(--muted); margin: 0 0 4px; } .amp-pt-crumb a { color: inherit; }
+.amp-pt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; margin-top: 16px; }
+.amp-pt-card { display: grid; gap: 4px; align-content: start; padding: 12px; color: var(--text); text-decoration: none; min-width: 0; }
+.amp-pt-card:hover { border-color: var(--line-2); } .amp-pt-card b { overflow-wrap: anywhere; } .amp-pt-card small { color: var(--muted); font-size: 13px; }
+.amp-pt-pic { position: relative; display: grid; place-items: center; aspect-ratio: 4/3; border-radius: var(--r-sm); background: #f6f6f6; overflow: hidden; margin-bottom: 6px; color: #5b6763; } .amp-pt-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.amp-pt-empty { text-align: center; max-width: 560px; margin: 24px auto; padding: 28px 24px; } .amp-pt-empty .amp-acts { justify-content: center; } .amp-pt-empty > svg { width: 44px; height: 44px; color: var(--muted); }
+.amp-pt-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; } .amp-pt-head h1 { margin: 0; overflow-wrap: anywhere; } .amp-pt-head .grow { flex: 1; }
+.amp-pt { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.amp-pt .amp-card, .amp-pt-h { margin: 0; } .amp-pt-h { margin-top: 20px; } .amp-pt-old { margin-bottom: 16px; }
+.amp-pt-3d { height: min(56vh, 520px); min-height: 280px; border-radius: var(--r-sm); background: var(--panel-2); overflow: hidden; display: grid; place-items: center; } .amp-pt-3d canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.amp-pt-st { margin: 8px 0 0; min-height: 20px; font-size: 14px; color: var(--muted); }
+.amp-pt-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; } .amp-pt-chip { font-size: 13px; font-weight: 600; background: var(--panel-2); border-radius: 99px; padding: 5px 11px; overflow-wrap: anywhere; }
+.amp-pt-chip.ok { background: var(--accent-sub); color: var(--accent-ink); } .amp-pt-chip.bad { color: var(--bad); }
+.amp-pt-s h3 { margin: 18px 0 0; font-size: 15px; } .amp-pt-c { display: grid; gap: 6px; margin-top: 18px; } .amp-pt-c input[type=range] { width: 100%; height: 28px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.amp-pt-lab { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 600; } .amp-pt-lab > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.amp-pt-num { display: inline-flex; align-items: center; gap: 6px; flex: none; } .amp-pt-num input { width: 84px; min-height: 36px; padding: 4px 8px; text-align: right; } .amp-pt-num i { font-style: normal; font-weight: 400; color: var(--muted); min-width: 22px; }
+.amp-pt-sw { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; min-height: 44px; cursor: pointer; }
+.amp-pt-picks { display: flex; flex-wrap: wrap; gap: 8px; } .amp-pt-picks .btn { min-width: 44px; } .amp-pt-picks .btn.on { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-sub); }
+.amp-pt-acts { display: grid; gap: 10px; margin-top: 22px; } .amp-pt-acts .btn { width: 100%; min-height: 46px; justify-content: center; } .amp-pt-err { color: var(--bad); margin: 16px 0 0; }
+.amp-pt-h ul { list-style: none; margin: 8px 0 12px; padding: 0; } .amp-pt-h li { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); } .amp-pt-h li:first-child { border-top: 0; }
+.amp-pt-h li > span { flex: 1; min-width: 160px; overflow-wrap: anywhere; } .amp-pt-h li small { color: var(--muted); font-size: 13px; } .amp-pt-h li.on .lnk { font-weight: 700; color: var(--text); text-decoration: none; cursor: default; }
+.amp-pt-link { display: none; } .amp-mcp-says { list-style: none; margin: 8px 0; padding: 0; } .amp-mcp-says li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); } .amp-mcp-says li > span { flex: 1; min-width: 0; } .amp-mcp-says small { display: block; color: var(--muted); font-size: 14px; }
+@media (max-width: 1023px) { .amp-pt-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 99px; font-weight: 600; color: var(--text); text-decoration: none; margin: 0 0 10px; } }
+@media (max-width: 960px) { .amp-pt { grid-template-columns: minmax(0, 1fr); } .amp-pt-3d { height: 42vh; } }
