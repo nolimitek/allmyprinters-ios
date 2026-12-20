@@ -267,7 +267,7 @@ def apply(meta, shots_dir):
         if not ok('Version ' + meta['version'] + ' angelegt', st, j):
             return
         ver = j['data']
-    va = {'releaseType': 'MANUAL', 'copyright': meta['copyright']}
+    va = {'releaseType': meta.get('releaseType', 'MANUAL'), 'copyright': meta['copyright']}   # 20.12.2026: wie bisher nach Freigabe automatisch (AFTER_APPROVAL)
     if ver['attributes'].get('versionString') != meta['version']:
         va['versionString'] = meta['version']
     st, j = req('PATCH', f"/appStoreVersions/{ver['id']}", {'data': {'type': 'appStoreVersions', 'id': ver['id'], 'attributes': va}})
