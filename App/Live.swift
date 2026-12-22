@@ -233,7 +233,7 @@ enum Live {
                 if c.serial.isEmpty, let m = re.firstMatch(in: tp, range: NSRange(tp.startIndex..., in: tp)), let r = Range(m.range(at: 1), in: tp) { c.serial = String(tp[r]) }
                 mergeBambu(c.state, msg)
                 // Antwort auf project_file merken, bevor der nächste Bericht „command“ überschreibt
-                if let pr = msg["print"] as? NSDictionary, pr["command"] as? String == "project_file", pr["result"] != nil {
+                if let pr = msg["print"] as? NSDictionary, pr["command"] as? String == "project_file", pr["result"] != nil || ((pr["err_code"] as? NSNumber)?.int64Value ?? 0) != 0 {
                     c.state["bb_ack"] = ["seq": "\(pr["sequence_id"] ?? "")", "result": "\(pr["result"] ?? "")", "reason": String("\(pr["reason"] ?? "")".prefix(200)),
                                          "err": pr["err_code"] ?? NSNull(), "at": Int64(now())] as NSDictionary
                 }

@@ -1203,13 +1203,14 @@ async function mrPost(p, path, body, timeout = 8000) {
 const qs = o => Object.entries(o).map(([k, v]) => encodeURIComponent(k) + (v === null ? '' : '=' + encodeURIComponent(v))).join('&');
 // Mehrfarbeinheiten unter Klipper: mmu/mmu_machine = Happy Hare und Anycubic ACE (Rinkhals), box = Creality-CFS (K1/K2),
 // box_extras + save_variables (+ multi_color_controller) = QIDI Box, AFC_lane … = Box Turtle / U1 Extended, print_task_config = U1 Original-Firmware
-const MR_OBJ = ['webhooks', 'print_stats', 'virtual_sdcard', 'display_status', 'extruder', 'heater_bed', 'mmu', 'mmu_machine', 'box', 'box_extras', 'save_variables', 'multi_color_controller', 'toolhead', 'print_task_config', 'AFC', 'gcode_move', 'filament_detect'];
+const MR_OBJ = ['webhooks', 'print_stats', 'virtual_sdcard', 'display_status', 'extruder', 'heater_bed', 'mmu', 'mmu_machine', 'box', 'box_extras', 'save_variables', 'multi_color_controller', 'toolhead', 'print_task_config', 'AFC', 'gcode_move', 'filament_detect', 'ace'];
 // Snapmaker U1: Spulen-Chip je Kopf (14.12.2026) — nur im Agenten abgefragt (chipSlots), die App ohne Agent bleibt wie sie ist
 const AG_ON = !!(window.FM && FM.agent);
 const MR_ATTRS = { gcode_move: 'speed_factor', toolhead: 'extruder', filament_detect: 'info', print_task_config: 'filament_type,filament_color_rgba,filament_exist,extruder_map_table,extruders_used,reprint_info',
                    AFC_lane: 'name,lane,extruder,map,material,color,spool_id,load,prep,tool_loaded', AFC_stepper: 'name,lane,extruder,map,material,color,spool_id,load,prep,tool_loaded',
                    AFC: 'lanes', box_extras: 'box_drying_state', save_variables: 'variables', multi_color_controller: 'box',
-                   heater_generic: 'temperature,target', aht20_f: 'temperature,humidity' };
+                   heater_generic: 'temperature,target', aht20_f: 'temperature,humidity',
+                   ace: 'api_version,mode,aces,head_source' };   // multiACE (21.12.2026, nur Agent): nur die Felder für Fächer + Trockner, das Objekt hat viel mehr
 const cfsIndex = n => { const m = /^T([1-4])([A-D])$/.exec(String(n || '')); return m ? (+m[1] - 1) * 4 + m[2].charCodeAt(0) - 65 : null; };
 /** Creality-CFS (Objekt box) → Fächer 1A–4D wie pc_cfs_box auf 3DSEARCH. */
 function cfsBox(box) {
@@ -1312,6 +1313,95 @@ async function qidiPal(p, L) {
   try { const r = await native('http', { url: mrUrl(p, '/server/files/config/officiall_filas_list.cfg'), timeout: 4000, headers: p.key ? { 'X-Api-Key': p.key } : {} }); if (r.status === 200) pal = qidiPalette(r.text); } catch (e) {}
   L.qpal = { ok: !!pal, at: Date.now(), pal };
   return pal;
+}
+/**
+ * multiACE+ (github decay71/multiACE, GPL-3; Snapmaker U1 mit bis zu 4 Einheiten ACE Pro / ACE 2 Pro / CFS Nano, 21.12.2026, nur Agent).
+ * Nur über Moonraker (ENGINE_API.md: Programme, die nur das Klipper-Objekt + G-Code nutzen, bleiben eigene Werke). Objekt ace, api_version 1, alles ab 0:
+ * aces[i] {idx, connected, unit_present, unit_name, kind v1|v2|ace2k|cfs, caps.has_dryer, temp, humidity (nur ACE 2), dryer_status {status stop|free|drying…,
+ * target_temp, duration (min), remain_time (s, „seconds on every driver“ ace.py)}, slots[{index, status empty|empty1|ready|unknown|identifying…, material, brand,
+ * color [r,g,b] — [0,0,0] ohne Material = keine Farbe gemeldet}]}, head_source {Kopf: {ace_index, slot, …} | null}. Quelle: ace.py get_status (v2.01).
+ * → Einheiten als boxes (wie ACE/CFS anderer Drucker) mit eigenen Fächern mslots und dem Kopf, den ein Fach gerade speist. Die vier Köpfe bleiben die Fächer.
+ */
+function maceUnits(ace) {
+  if (!ace || typeof ace !== 'object' || !Array.isArray(ace.aces)) return null;
+  const feeds = {};
+  for (const [h, src] of Object.entries(ace.head_source || {})) if (src && typeof src === 'object' && Number.isInteger(+src.ace_index) && Number.isInteger(+src.slot) && /^\d$/.test(h)) feeds[+src.ace_index + '_' + +src.slot] = +h;
+  const hex = c => {
+    if (Array.isArray(c) && c.length >= 3 && c.slice(0, 3).every(v => Number.isFinite(+v))) return '#' + c.slice(0, 3).map(v => Math.max(0, Math.min(255, Math.round(+v))).toString(16).padStart(2, '0')).join('');
+    const m = /^#?([0-9a-f]{6})/i.exec(String(c || '')); return m ? '#' + m[1].toLowerCase() : null;
+  };
+  const txt = (v, n) => { const x = String(v ?? '').trim(); return x && x.toUpperCase() !== 'NONE' ? x.slice(0, n) : null; };
+  const out = [];
+  for (const a of ace.aces) {
+    if (!a || typeof a !== 'object' || a.unit_present === false || a.connected === false) continue;
+    const i = +a.idx; if (!Number.isInteger(i) || i < 0 || i > 7 || out.some(b => b.id === i)) continue;
+    const kind = String(a.kind || a.protocol || '').toLowerCase();
+    const slots = (Array.isArray(a.slots) ? a.slots : []).slice(0, 4).map((s, k) => {
+      s = s && typeof s === 'object' ? s : {};
+      const stt = String(s.status || '').toLowerCase(), mat = txt(s.material, 30);
+      const filled = stt !== '' && !/^empty/.test(stt);
+      const h = feeds[i + '_' + (Number.isInteger(+s.index) ? +s.index : k)];
+      return { index: k, label: String(k + 1), material: filled ? mat : null, brand: filled ? txt(s.brand, 30) : null, color: filled && mat ? hex(s.color) : null,
+               filled, unknown: filled && !mat, head: h === undefined ? null : h };
+    });
+    const ds = a.dryer_status && typeof a.dryer_status === 'object' ? a.dryer_status : {}, dst = String(ds.status || 'stop').toLowerCase();
+    let dmin = Math.max(0, Math.round(+ds.duration || 0)); if (dmin > 2880) dmin = Math.round(dmin / 60);   // Dauer in Minuten (ACE_DRY DURATION); Sekunden abfangen
+    const dry = !['stop', 'free', ''].includes(dst) && +ds.target_temp > 0 ? { target: Math.round(+ds.target_temp), remain_min: Math.max(0, Math.round((+ds.remain_time || 0) / 60)), duration_min: dmin } : null;
+    const caps = a.caps && typeof a.caps === 'object' ? a.caps : null;
+    const tc = +a.temp, hum = +a.humidity;
+    out.push({ id: i, label: txt(a.unit_name, 20) || (kind === 'cfs' ? 'CFS Nano' : 'ACE') + ' ' + (i + 1), mace: true,
+               control: caps && caps.has_dryer !== undefined ? !!caps.has_dryer : kind !== 'cfs',
+               dry, temp: Number.isFinite(tc) && tc > 0 ? Math.round(tc) : null,
+               humidity: a.humidity !== null && a.humidity !== undefined && Number.isFinite(hum) && hum > 0 && hum <= 100 ? Math.round(hum) : null, mslots: slots });
+  }
+  return out.length ? { mode: String(ace.mode || 'normal'), boxes: out } : null;
+}
+// ── multiACE: Drucken über die Vorabprüfung (21.12.2026, User: Drucken „direkt danach“, nur Agent) ──
+// LOADOUT_API.md §6 + main.py (v2.01): POST <web>/api/preflight (Datei, Feld file) → Bericht mit token, Zuordnung Farbe → Fach, Wechsel;
+// POST <web>/api/preflight/print {token, mode, deliver: 'print'} → multiACE schreibt die Datei um (Laden, Wechsel), lädt sie unter demselben
+// Namen in Moonraker und startet; GET …/print/status?job_id= bis done. Wir nehmen den Vorschlag des Druckers (wie dessen „Drucken“ ohne
+// Umstellen): multi = Plan „slicer“ (jede Farbe auf die passende geladene Spule), Kopf-Modus = „loadout“. Fehlt Material oder passt der Plan
+// nicht → abbrechen, nichts startet. Die Web-API liegt hinter nginx (Port 80), Moonraker meist auf 7125 → einmal über GET /api/version suchen.
+// Ohne Web-API (ältere Fassung, Weboberfläche aus) bleibt der bisherige Weg. Abgebucht wird nichts (j.nosp): welche Spule gedruckt hat, entscheidet multiACE.
+const maceOn = p => !!(AG_ON && isU1(p) && (live[p.id] || {}).mace && ['multi', 'head'].includes(live[p.id].mace.mode));
+async function maceBase(p) {
+  const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
+  if (L.maceB && Date.now() - L.maceB.at < (L.maceB.url ? 600000 : 60000)) return L.maceB.url;   // gefunden 10 min merken, nicht gefunden 1 min
+  let url = null;
+  for (const b of [...new Set([`http://${p.host}:${p.port || 7125}`, `http://${p.host}`])]) {
+    try { const r = await native('http', { url: b + '/multiace/api/version', timeout: 4000 }); if (r.status === 200 && /^\s*[{[]/.test(r.text || '')) { url = b + '/multiace/api'; break; } } catch (e) { /* nächste Adresse */ }
+  }
+  L.maceB = { at: Date.now(), url };
+  return url;
+}
+const maceErr = (code, msg) => { const e = new Error(code); e.code = code; e.msg = String(msg || '').slice(0, 300); return e; };
+const maceJ = r => { try { return JSON.parse((r && r.text) || '{}') || {}; } catch (e) { return {}; } };
+async function maceSend(p, file, name, opts) {
+  const base = await maceBase(p);
+  if (!base) return null;
+  const fn = /\.(gcode|gco|g)$/i.test(name) ? name : name.replace(/\.[^./]*$/, '') + '.gcode';
+  const up = await native('upload', { url: base + '/preflight', token: file.token, filename: fn, timeout: 900000 });   // der U1 prüft selbst: bei großen Dateien Minuten
+  const rep = maceJ(up);
+  if (up.status === 404 && !rep.token) { live[p.id].maceB = null; return null; }   // Web-API inzwischen weg (abgeschaltet, zurückgespielt) → wie bisher
+  if (up.status >= 400 || !rep.token) throw maceErr('mace_refused', rep.detail || 'http ' + up.status);
+  if ((rep.missing_materials || []).length) throw maceErr('mace_mat', [].concat(rep.missing_materials).join(', '));
+  const head = !!rep.head_mode, pl = (rep.plans || {})[head ? 'loadout' : 'slicer'];
+  if (!pl || pl.feasible === false || (!head && (pl.mapping || []).some(m => !m || !m.slot))) throw maceErr('mace_plan', (pl && pl.reason) || '');
+  const r = await native('http', { url: base + '/preflight/print', method: 'POST', timeout: 30000, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: rep.token, mode: head ? 'head' : 'slicer', head_plan: 'loadout', deliver: 'print', bed_mesh: opts.level !== false, camera: !!opts.tl, flow_cal: !!opts.flow }) });
+  const jb = maceJ(r);
+  if (r.status >= 400 || !jb.job_id) throw maceErr('mace_refused', jb.detail || 'http ' + r.status);
+  const until = Date.now() + 900000;
+  for (;;) {
+    await new Promise(z => setTimeout(z, 2000));
+    let st = null; try { st = maceJ(await native('http', { url: base + '/preflight/print/status?job_id=' + encodeURIComponent(jb.job_id), timeout: 10000 })); } catch (e) { /* weiter fragen */ }
+    if (st && st.done) { if (st.error) throw maceErr('mace_job', st.error); break; }
+    if (st && st.detail && st.done === undefined) throw maceErr('mace_job', st.detail);   // Auftrag unbekannt (multiACE neu gestartet)
+    if (Date.now() > until) throw maceErr('mace_slow', st && st.stage);
+  }
+  live[p.id].maceLast = { at: Date.now(), swaps: +pl.swaps || 0, n: (rep.slicer_colors || []).length };
+  diag({ a: 'mace', p: 'moonraker', m: p.model || '', err: '', d: (head ? 'head' : 'multi') + ' swaps ' + (+pl.swaps || 0) });
+  return fn;
 }
 /** AFC-Spuren (Box Turtle, U1 Extended) bzw. U1-Köpfe aus print_task_config → [{material, color, load, extruder, map, spool_id}]. */
 function afcLanes(st) {
@@ -1498,7 +1588,7 @@ async function mrSync(p, force) {
   if (!L.objects || force) {
     const lst = (await mrGet(p, '/printer/objects/list')).objects || [];
     const qidi = lst.includes('box_extras') || lst.includes('multi_color_controller');
-    L.objects = MR_OBJ.filter(o => lst.includes(o) && (qidi || !['save_variables', 'multi_color_controller'].includes(o)) && (o !== 'filament_detect' || AG_ON))
+    L.objects = MR_OBJ.filter(o => lst.includes(o) && (qidi || !['save_variables', 'multi_color_controller'].includes(o)) && (o !== 'filament_detect' || AG_ON) && (o !== 'ace' || AG_ON))
       .concat(lst.filter(o => o.startsWith('AFC_lane ') || (o.startsWith('AFC_stepper ') && lst.includes('AFC')) || (qidi && /^(heater_generic|aht20_f) heater_box\d$/.test(o))).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })))
       // Weitere Köpfe (Snapmaker U1: extruder1–3, IDEX) — für die Düsentemperatur des aktiven Kopfs
       .concat(lst.filter(o => /^extruder\d+$/.test(o)))
@@ -1644,6 +1734,9 @@ async function mrSync(p, force) {
                        spool_id: sl.spool_id, pending_g: Math.round(sl.pending_g || 0), locked: false, inuse: entry.busy });
     entry.ttg_map = [0];
   }
+  // multiACE am U1 (21.12.2026, nur Agent): Einheiten + Trockner; die Köpfe bleiben die Fächer (Drucken über multiACE folgt)
+  L.mace = AG_ON && st.ace && !entry.boxes.length ? maceUnits(st.ace) : null;
+  if (L.mace) { entry.boxes = L.mace.boxes; entry.mace = L.mace.mode; }
 
   if (!entry.busy) L.spd = null;   // Pause zwischen zwei Drucken gesehen → der nächste ist neu, auch wenn er gleich heißt
   if (entry.busy) {
@@ -2746,8 +2839,63 @@ const bbBrtc = (p, pr) => !BBL_CAM6000.test(p.model || '') && (bbBit(pr && pr.fu
 const bbTunOk = async () => { try { return !!(await native('info', {})).bbtunnel; } catch (e) { return false; } };
 /** Weg des letzten Bambu-Uploads je Drucker ('ftp' | 'brtc') — für die Druckstart-Rückmeldung (det „store:brtc“ auch bei ok) */
 const bbVia = {};
-/** Entwicklermodus? print.fun Bit 29 gesetzt = Drucker verlangt signierte Befehle (kein Entwicklermodus). */
-const bbDevMode = pr => { try { return pr.fun === undefined ? null : !(BigInt('0x' + String(pr.fun)) & 0x20000000n); } catch (e) { return null; } };
+/** Merkmal Entwicklermodus aus flag3 beim letzten Start ('dev:on_flag3' | 'dev:off_flag3' | '') — zeigt auch bei ok, ob es stimmt (22.12.2026) */
+const bbDevSrc = {};
+/**
+ * Entwicklermodus? print.fun Bit 29 gesetzt = Drucker verlangt signierte Befehle (kein Entwicklermodus). P1/A1 melden „fun“ nicht (oder leer),
+ * dafür flag3 Bit 4 (22.12.2026; gemessen P1S 01.10: aus 90783, an 90767, A1 mini 01.08.01: 221855/221839 — ha-bambulab #2255/#2202).
+ * flag3 kommt nur im vollen Stand (pushall) → vor dem Start frisch holen (bbDevFresh). Quelle für die Druckstart-Meldung: bbDevBy.
+ */
+const bbDevBy = pr => !pr ? '' : pr.fun !== undefined && pr.fun !== null && String(pr.fun) !== '' ? 'fun' : Number.isInteger(pr.flag3) ? 'flag3' : '';
+const bbDevMode = pr => { const by = bbDevBy(pr); if (!by) return null; if (by === 'flag3') return !(pr.flag3 & 0x10);
+  try { return !(BigInt('0x' + String(pr.fun)) & 0x20000000n); } catch (e) { return null; } };
+/** Vollen Stand anfordern (Antwort kommt als push_status). */
+const bbPushall = p => native('live_send', { key: 'bb_' + p.id, payload: JSON.stringify({ pushing: { sequence_id: String(Math.floor(Math.random() * 2e9)), command: 'pushall', version: 1, push_target: 1 } }) });
+const bbNow = async p => { const st = await native('live_state', { key: 'bb_' + p.id }).catch(() => ({})); return { st, S: st.state || {}, pr: (st.state || {}).print || {} }; };
+/** Meldet der Drucker „aus“: vollen Stand holen und bis 5 s nachsehen — gerade eingeschaltet steht sonst noch der alte Wert da. */
+async function bbDevFresh(p) {
+  let dev = bbDevMode((await bbNow(p)).pr);
+  if (dev !== false) return dev;
+  await bbPushall(p).catch(() => {});
+  for (let i = 0; i < 10 && dev === false; i++) { await new Promise(z => setTimeout(z, 500)); dev = bbDevMode((await bbNow(p)).pr); }
+  return dev;
+}
+/** HMS 0500-0500-0001-0007 „MQTT-Prüfung fehlgeschlagen“ — so sagen P1/A1 am Bildschirm, dass sie einen unsignierten Befehl verwerfen. */
+const bbSigHms = pr => (Array.isArray(pr && pr.hms) ? pr.hms : []).some(h => h && ((+h.attr) >>> 0) === 0x05000500 && ((+h.code) >>> 0) === 0x00010007);
+const BB_VERIF = [84033543, 84033544, 84033545, 84033546, 84033547, 84033548];
+/** Filament wird gerade gewechselt (1) oder Cold Pull (7): Bambu Studio startet dann auch nicht (sonst 0502-400D / 0502-400E). */
+const bbAmsBusy = pr => [1, 7].includes(((+(pr && pr.ams_status) || 0) >> 8) & 0xFF);
+async function bbAmsWait(p, sec) { for (let i = 0; i < sec && bbAmsBusy((await bbNow(p)).pr); i++) await new Promise(z => setTimeout(z, 1000)); }
+/** Hört der Drucker noch auf Befehle? get_version kommt mit derselben sequence_id zurück, auch ohne Entwicklermodus. Nach einem langen Upload
+ *  kann die Verbindung halb tot sein (Status läuft, Befehle verschwinden) → neu aufbauen. NUR vor dem Startbefehl: wer neu verbindet, während
+ *  der Drucker die Datei liest, löst 0500-4003 aus (Bambuddy #1150). */
+async function bbChannel(p) {
+  const id = s => String(((s || {}).info || {}).sequence_id ?? '');
+  const ask = async sec => {
+    const q = String(Math.floor(Math.random() * 2e9));
+    await native('live_send', { key: 'bb_' + p.id, payload: JSON.stringify({ info: { sequence_id: q, command: 'get_version' } }) });
+    for (let i = 0; i < sec * 4; i++) { await new Promise(z => setTimeout(z, 250)); if (id((await bbNow(p)).S) === q) return true; }
+    return false;
+  };
+  if (p.bb_noecho || !id((await bbNow(p)).S)) return '';   // Antwort ohne (passende) Nummer: nicht prüfbar
+  if (await ask(6).catch(() => false)) return 'ok';
+  diag({ a: 'bb_channel', p: 'bambu', m: p.model || '', err: 'mute', d: 'reopen' });
+  await native('live_close', { key: 'bb_' + p.id }).catch(() => {});
+  await liveReady(p);
+  if (await ask(6).catch(() => false)) return 'reopened';
+  // Auch frisch verbunden keine Antwort mit unserer Nummer → dieser Drucker gibt sie nicht zurück; künftig nicht mehr prüfen (sonst jedes Mal 15 s)
+  if ((await bbNow(p)).st.connected) { p.bb_noecho = true; persist(); }
+  return 'mute';
+}
+/** Fehlernummer lesbar: „0502-400D: <Text von Bambu>“ (Texte wie auf der Karte; ohne Internet nur die Nummer, höchstens 4 s warten). */
+async function bbErrMsg(p, err) {
+  const hex = bbHex(err, 8), lang = /^[a-z]{2}$/.test(db.settings.lang || '') ? db.settings.lang : 'en', pfx = bbPfx(p);
+  const T = pfx ? await Promise.race([bbTxt(pfx, lang).catch(() => null), new Promise(z => setTimeout(() => z(null), 4000))]) : null;
+  const tx = (T && T.ok && T.err.get(hex)) || '';
+  return hex.slice(0, 4) + '-' + hex.slice(4) + (tx ? ': ' + tx.replace(/\s+/g, ' ').slice(0, 300) : '');
+}
+/** Wartezeit nach dem Startbefehl in Sekunden: angenommen bzw. Entwicklermodus an / unbekannt / aus. P1P brauchte bis 135 s, H2D bis 55 s. */
+const bbWait = () => Object.assign({ ok: 150, on: 150, na: 60, off: 45 }, globalThis.AMP_BB_WAIT || {});
 async function bbSync(p, force) {
   const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
   const entry = baseEntry(p, 'bambu');
@@ -2776,6 +2924,13 @@ async function bbSync(p, force) {
   // Hinweis „Entwicklermodus ist aus“: nach einer echten Ablehnung immer; nach dem Merkmal (fun-Bit) nur, solange ein Druck trotz „aus“
   // nicht schon geklappt hat (H2C 25.11.2026: 2× abgewiesen, ob das Bit dort stimmt, ist unbelegt — bb_bitbad lernt es)
   p.devmode = dev; entry.amp_devmode = dev === true ? true : p.bb_rej ? false : dev === false && p.bb_bitbad ? null : dev;
+  // „aus“ steht nur im vollen Stand → nachfragen, damit der Hinweis nach dem Einschalten verschwindet: kurz nach einem abgewiesenen Start
+  // alle 15 s, sonst alle 5 min (22.12.2026)
+  if (dev === true && (p.bb_pre || p.bb_rej)) { p.bb_pre = 0; p.bb_rej = 0; persist(); }
+  if (dev === false) {
+    if (!L.bbAskAt) L.bbAskAt = Date.now();
+    if (Date.now() - L.bbAskAt > (Date.now() - Math.max(p.bb_pre || 0, p.bb_rej || 0) < 900e3 ? 15e3 : 300e3)) { L.bbAskAt = Date.now(); bbPushall(p).catch(() => {}); }
+  }
   const ver = ((st.state || {}).info || {}).module;
   if (Array.isArray(ver)) { const ota = ver.find(m => m.name === 'ota'); if (ota) L.fw = ota.sw_ver; }
   entry.stats = { prints: null, hours: null, fw: L.fw || null };
@@ -3434,6 +3589,11 @@ const plugOk = () => AG_ON && typeof window.AMP_AGENT_ALLOWS === 'function' && !
 const plugHost = h => { h = String(h || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, ''); return /^[a-z0-9.\-]+(:\d{1,5})?$/i.test(h) || /^\[[0-9a-f:]+\](:\d{1,5})?$/i.test(h) ? h : ''; };
 const plugUrl = u => { u = String(u || '').trim().replace(/\/+$/, ''); return /^https?:\/\/[a-z0-9.\-\[\]:]+$/i.test(u) ? u : ''; };
 const plugEnt = e => { e = String(e || '').trim().toLowerCase(); return /^(switch|light|input_boolean|fan)\.[a-z0-9_]{1,80}$/.test(e) ? e : ''; };
+// Home Assistant: Mess-Sensoren der Steckdose (Community #103, 20.12.2026) – Leistung (W) und Zählerstand (Wh) wie bei Shelly/Tasmota
+const plugSens = e => { e = String(e || '').trim().toLowerCase(); return /^sensor\.[a-z0-9_]{1,120}$/.test(e) ? e : ''; };
+const HA_W = { mw: 0.001, w: 1, kw: 1000 }, HA_WH = { wh: 1, kwh: 1000, mwh: 1e6 };
+/** Zustand eines HA-Sensors in W bzw. Wh (Einheit aus unit_of_measurement); unbekannt/nicht verfügbar → null */
+const haNum = (st, tab) => { if (!st || typeof st.state !== 'string') return null; const v = parseFloat(st.state), f = tab[String((st.attributes || {}).unit_of_measurement || '').trim().toLowerCase()]; return Number.isFinite(v) && f ? v * f : null; };
 async function plugHttp(url, o = {}) {
   let r;
   try { r = await native('http', Object.assign({ url, timeout: 6000, max: 256 * 1024 }, o)); } catch (e) { fail('plug_net'); }
@@ -3472,7 +3632,10 @@ async function plugGet(c) {
     const r = await plugHttp(c.url + '/api/states/' + encodeURIComponent(c.ent), plugHa(c));
     if (!r || typeof r.state !== 'string') fail('plug_bad');
     if (r.state === 'unavailable' || r.state === 'unknown') fail('plug_unavail');
-    return { on: r.state === 'on', w: null };
+    // Mess-Sensoren: ein Fehler dort stört das Schalten nicht, dann eben ohne Messwert
+    const rd = async (ent, tab) => { if (!ent) return null; try { return haNum(await plugHttp(c.url + '/api/states/' + encodeURIComponent(ent), plugHa(c)), tab); } catch (e) { return null; } };
+    const w = await rd(c.entp, HA_W), e = await rd(c.ente, HA_WH);
+    return { on: r.state === 'on', w: w != null ? Math.round(w) : null, e: e != null ? Math.round(e * 10) / 10 : null };
   }
   fail('cmd');
 }
@@ -3493,6 +3656,7 @@ function plugCfg(inp, old) {
     c.url = plugUrl(inp.url) || fail('plug_url'); c.ent = plugEnt(inp.ent) || fail('plug_ent');
     const tok = String(inp.tok || '').trim();
     c.tok = tok ? (/^[A-Za-z0-9._\-]{20,600}$/.test(tok) ? tok : fail('plug_tok')) : (old && old.t === 'ha' && old.tok) || fail('plug_tok');
+    for (const k of ['entp', 'ente']) { const v = String(inp[k] || '').trim(); if (v) c[k] = plugSens(v) || fail('plug_sens'); }
   } else {
     c.host = plugHost(inp.host) || fail('plug_host');
     c.ch = t === 'shelly' ? Math.max(0, Math.min(3, parseInt(inp.ch, 10) || 0)) : Math.max(1, Math.min(8, parseInt(inp.ch, 10) || 1));
@@ -5357,6 +5521,7 @@ const SEND = {
     // Stromschalter (27.11.2026, #64): Drucker aus → jetzt einschalten, während des Hochladens hochfahren lassen, danach auf „ready“ warten
     const wake = start ? await mrWake(p) : null;
     if (start && !wake) await busyChk();
+    if (start && !wake && maceOn(p)) { const mf = await maceSend(p, file, name, opts || {}); if (mf) return mf; }   // multiACE (21.12.2026)
     const up = await native('upload', { url: mrUrl(p, '/server/files/upload'), token: file.token, filename: name, fields: { root: 'gcodes' }, timeout: 600000,
                                         headers: p.key ? { 'X-Api-Key': p.key } : {} });
     if (up.status >= 400) failUp('upload_' + up.status, up);
@@ -5409,13 +5574,25 @@ const SEND = {
     const st = await native('live_state', { key: 'bb_' + p.id }).catch(() => ({}));
     const pr = (st.state || {}).print || {};
     if (!st.connected) failConn(st);
-    // Stand vor dem Start: FAILED/print_error bleiben nach einem abgebrochenen Druck stehen (Ruhezustand) — nur Änderungen zählen
-    const g0 = String(pr.gcode_state || '').toUpperCase(), e0 = +pr.print_error || 0;
-    // Entwicklermodus (26.11.2026): nicht mehr vorab sperren — das Merkmal ist nicht bei jedem Modell belegt (H2C, Druckstarts 25.11.).
-    // Der Drucker sagt es selbst: Startantwort „verify failed“ → devmode (unten). Kostet bei wirklich ausgeschaltetem Modus nur das Hochladen.
-    const devBit = bbDevMode(pr);
+    // Stand vor dem Start (st0 unten): FAILED/print_error bleiben nach einem abgebrochenen Druck stehen (Ruhezustand) — nur Änderungen zählen
+    const BUSY = ['RUNNING', 'PAUSE', 'PREPARE', 'SLICING'];
+    // Belegt: mit Grund. Angehalten = der letzte Druck wartet am Drucker auf eine Eingabe (z. B. 0300-8005 Abdeckung) → eigener Text mit dem Fehler
+    const busyIf = async q => {
+      const g = String(q.gcode_state || '').toUpperCase(); if (!BUSY.includes(g)) return;
+      const pe = +q.print_error || 0, e = new Error(g === 'PAUSE' ? 'busy_paused' : 'printer_busy'); e.code = 'printer_busy';
+      e.detail = `state=${g} err=${pe} pct=${+q.mc_percent || 0}`; if (g === 'PAUSE' && pe) e.msg = await bbErrMsg(p, pe);
+      throw e;
+    };
+    if (start) await busyIf(pr);
+    // Entwicklermodus (22.12.2026): meldet der Drucker ihn als aus, VOR dem Hochladen sagen, wo man ihn einschaltet — bisher erst nach Upload und
+    // 45 s Warten (26 von 77 Fehlstarts der Apps). Keine Sperre: das Merkmal ist nicht bei jedem Modell belegt (26.11.2026, H2C), darum geht der
+    // zweite Versuch innerhalb von 15 Minuten durch; klappt er, merkt es sich bb_bitbad. Ohne Zuschauer (Warteschlange, Zeitplan …) kein Halt.
+    const devBit = start && !p.bb_bitbad ? await bbDevFresh(p) : bbDevMode(pr), devBy = bbDevBy(pr);
+    if (start && devBit === false && !p.bb_bitbad && !opts.unatt && !(p.bb_pre && Date.now() - p.bb_pre < 900e3)) {
+      p.bb_pre = Date.now(); persist();
+      const e = new Error('devmode_pre'); e.code = 'devmode'; e.detail = `pre dev=0 by=${devBy}`; throw e;
+    }
     if (devBit === false) diag({ a: 'send', p: 'bambu', m: p.model || '', d: 'devmode bit off, trying' });
-    if (start && ['RUNNING', 'PAUSE', 'PREPARE'].includes(String(pr.gcode_state || '').toUpperCase())) fail('printer_busy');
     // .gcode.3mf packen (Metadata/plate_1.gcode), per FTPS hochladen, per MQTT mit Fachzuordnung starten
     // Keine Leerzeichen im Namen (sonst startet der Drucker nicht)
     const base = name.replace(/\.gcode\.3mf$/i, '').replace(/\.(gcode|gco|g|3mf)$/i, '').replace(/\s+/g, '_').replace(/[^\w.\-()+]/g, '_').slice(0, 60) || 'print';
@@ -5430,13 +5607,24 @@ const SEND = {
     // Meldet der Drucker „kein Medium“, gleich dorthin; sonst erst FTPS (USB-Stick wie bisher) und nur nach 553/452/552 umsteigen.
     const brtc = bbBrtc(p, pr) && await bbTunOk();
     let via = 'ftp';
-    const tunnel = ftpDet => native('bbtunnel', { token: pk.token, host: p.host, code: p.code || '', name: remote, port: bbPort(p, 'tun', bbPort(p, 'cam', 6000)) })
-      .then(() => { via = 'brtc'; })
-      .catch(e => {
-        const tx = `${(e && e.message) || ''} ${(e && e.msg) || ''} ${(e && e.data && e.data.msg) || ''}`, t = /\btunnel_[a-z0-9_]+/.exec(tx);
-        const x = new Error(t && t[0] === 'tunnel_full' ? 'emmc_full' : 'emmc_failed'); x.code = x.message;
-        x.detail = `${ftpDet ? ftpDet + ' ' : ''}tun=${t ? t[0].slice(7) : (startDet(e) || 'err').replace(/\s+/g, '_')}`.slice(0, 110); throw x;
-      });
+    // Port 6000 bis zu dreimal (22.12.2026, P2S iPhone: 2× emmc_failed ohne Grund, von Hand klappte es danach): jeder Versuch mit neuer Verbindung.
+    // Nicht noch einmal bei „voll“ und „kein interner Speicher“; nach 4 Minuten ist Schluss. det: Fehlernummer bzw. Netzfehler + Zahl der Versuche.
+    const tunnel = async ftpDet => {
+      const t0 = Date.now(); let why = '', n = 0;
+      for (const w of [0, 3000, 8000]) {
+        if (n && (why === 'full' || why === 'no_emmc' || Date.now() - t0 > 240e3)) break;
+        if (w) await new Promise(z => setTimeout(z, w));
+        n++;
+        try { await native('bbtunnel', { token: pk.token, host: p.host, code: p.code || '', name: remote, port: bbPort(p, 'tun', bbPort(p, 'cam', 6000)) }); via = 'brtc'; return; }
+        catch (e) {
+          const tx = `${(e && e.message) || ''} ${(e && e.msg) || ''} ${(e && e.data && e.data.msg) || ''}`, t = /\btunnel_([a-z0-9_]+)/.exec(tx), io = /\b(ssl read|ssl write|handshake|connect|write|read) (-?\d{1,6})\b/.exec(tx);
+          why = t ? t[1] : (io ? io[0] : startDet(e) || 'err').replace(/\s+/g, '_');
+          diag({ a: 'bb_tunnel', p: 'bambu', m: p.model || '', err: why, d: 'try ' + n });
+        }
+      }
+      const x = new Error(why === 'full' ? 'emmc_full' : 'emmc_failed'); x.code = x.message;
+      x.detail = `${ftpDet ? ftpDet + ' ' : ''}tun=${why} n=${n}`.slice(0, 110); throw x;
+    };
     if (brtc && bbNoSd(pr) === true) await tunnel('');
     else await native('ftps', { token: pk.token, host: p.host, code: p.code || '', remote: '/' + remote, port: bbPort(p, 'ftps', 990) })
       .catch(e => {
@@ -5466,8 +5654,7 @@ const SEND = {
       map2[f] = z.ams >= 128 ? { ams_id: z.ams, slot_id: 0 } : z.ams === 16 ? { ams_id: 16, slot_id: z.tray } : { ams_id: Math.floor(z.tray / 4), slot_id: z.tray % 4 };
     });
     const useAms = !ext && fil.length > 0;
-    const sid = String(Math.floor(Math.random() * 2e9));
-    const cmd = { print: { sequence_id: sid, command: 'project_file', param: pk === file ? await bbPlateParam(file) : 'Metadata/plate_1.gcode', subtask_name: base,
+    const cmd = { print: { sequence_id: '0', command: 'project_file', param: pk === file ? await bbPlateParam(file) : 'Metadata/plate_1.gcode', subtask_name: base,
       // url „ftp://<name>“ (zwei Schrägstriche) wie der SimplyPrint Client im Betrieb — vorher „ftp:///“ (Widerspruch aus der Prüfung 11.11.2026)
       // brtc://emmc/<name> = Datei im internen Speicher (Port 6000) — ftp:// findet sie dort nicht (open-bamboo-networking §8.8.1)
       url: (via === 'brtc' ? 'brtc://emmc/' : 'ftp://') + remote, file: remote, md5, project_id: '0', profile_id: '0', task_id: '0', subtask_id: '0', job_id: 0,
@@ -5477,49 +5664,73 @@ const SEND = {
       auto_bed_leveling: 1, extrude_cali_flag: opts.flow ? 1 : 0,
       use_ams: useAms, ams_mapping: useAms ? map : [-1] } };
     cmd.print.ams_mapping2 = map2;
-    const sentAt = Date.now();
-    await liveCmd(p, () => native('live_send', { key: 'bb_' + p.id, payload: JSON.stringify(cmd) }));
-    // Start abwarten: Drucker meldet PREPARE/RUNNING. Antwort auf project_file (Live.kt bb_ack) zuerst: „failed“ mit Grund,
-    // „mqtt message verify failed“ = kein Entwicklermodus (P1/A1 melden das sonst nirgends; Bambuddy) — Prüfung 11.11.2026
-    let other = false;
-    // 27.11.2026 (Druckstart 133: P1S direkt aus der App → start_timeout, über den Agenten lief es): nach 25 s ohne Zustandswechsel
-    // einmal den vollen Stand anfordern (pushall — die P1-Reihe schickt sonst nur Änderungen) und 20 s weiter warten; der Grund
-    // (gesehene Zustände, Antwort, Verbindung, Alter der letzten Meldung) geht mit der Druckstart-Meldung mit (det)
-    const seen = [], dt = { ack: 'none', conn: '?', age: -1, push: 0 };
-    for (let i = 0; i < 45; i++) {
-      await new Promise(z => setTimeout(z, 1000));
-      if (i === 25) {
-        dt.push = 1;
-        await native('live_send', { key: 'bb_' + p.id, payload: JSON.stringify({ pushing: { sequence_id: String(Math.floor(Math.random() * 2e9)), command: 'pushall', version: 1, push_target: 1 } }) }).catch(() => { dt.push = 2; });
+    // Vor dem Startbefehl: hört der Drucker noch zu, wechselt er gerade Filament, hat inzwischen jemand anderes gestartet? (22.12.2026)
+    const chan = await bbChannel(p).catch(() => '');
+    await bbAmsWait(p, 90);
+    const now0 = (await bbNow(p)).pr;
+    await busyIf(now0);
+    const go = async (g0, e0, sig0) => {
+      const sid = cmd.print.sequence_id = String(Math.floor(Math.random() * 2e9)), W = bbWait();
+      const sentAt = Date.now();
+      await liveCmd(p, () => native('live_send', { key: 'bb_' + p.id, payload: JSON.stringify(cmd) }));
+      const refused = () => { p.bb_rej = Date.now(); p.bb_bitbad = false; persist(); };
+      const stop = async (det, err, st) => { const e = new Error(st === 'PAUSE' ? 'start_paused' : 'start_failed'); e.code = 'start_failed'; e.detail = det; e.err = err; e.msg = err ? await bbErrMsg(p, err) : ''; throw e; };
+      // Start abwarten: Drucker meldet PREPARE/RUNNING. Antwort auf project_file (Live.kt bb_ack) zuerst: „failed“ mit Grund,
+      // „mqtt message verify failed“ = kein Entwicklermodus (P1/A1 melden das sonst nirgends; Bambuddy) — Prüfung 11.11.2026
+      // bit: Merkmal Entwicklermodus, im Warten mitgeführt — wurde er inzwischen ausgeschaltet, steht das erst nach dem vollen Stand (Sekunde 10) da
+      let other = false, bit = devBit;
+      // 27.11.2026 (Druckstart 133: P1S direkt aus der App → start_timeout, über den Agenten lief es): nach 10 s (bis 0.37.0: 25 s) ohne Zustandswechsel
+      // den vollen Stand anfordern (pushall — die P1-Reihe schickt sonst nur Änderungen) und weiter warten; der Grund
+      // (gesehene Zustände, Antwort, Verbindung, Alter der letzten Meldung) geht mit der Druckstart-Meldung mit (det)
+      const seen = [], dt = { ack: 'none', conn: '?', age: -1, push: 0 };
+      for (let i = 0; i < (/succ/i.test(dt.ack) ? W.ok : bit === true ? W.on : bit === null ? W.na : W.off); i++) {
+        await new Promise(z => setTimeout(z, 1000));
+        if (i === 10 || i === 40 || i === 90) { dt.push = 1; await bbPushall(p).catch(() => { dt.push = 2; }); }
+        const { st: s2, S: S2, pr: pr2 } = await bbNow(p), g2 = String(pr2.gcode_state || '').toUpperCase();
+        const d2 = bbDevMode(pr2); if (d2 !== null) bit = d2;
+        dt.conn = s2.connected ? 1 : 0; dt.age = typeof s2.age === 'number' ? Math.round(s2.age / 1000) : -1;
+        if (g2 && seen[seen.length - 1] !== g2 && seen.length < 6) seen.push(g2);
+        if (S2.bb_ack && +S2.bb_ack.at >= sentAt) dt.ack = String(S2.bb_ack.result || 'x').slice(0, 12);
+        if (['PREPARE', 'RUNNING', 'SLICING'].includes(g2)) {
+          if (p.bb_rej || p.bb_pre || (devBit === false && !p.bb_bitbad)) { p.bb_rej = 0; p.bb_pre = 0; if (devBit === false) p.bb_bitbad = true; persist(); }   // Merkmal „aus“ war falsch
+          return remote;
+        }
+        const ack = S2.bb_ack && +S2.bb_ack.at >= sentAt && (!S2.bb_ack.seq || String(S2.bb_ack.seq) === sid) ? S2.bb_ack : null;
+        // Manche P1S antworten nur mit err_code, ohne „result“ (open-bambu-networking #112)
+        if (ack && (/fail/i.test(ack.result || '') || (!/succ/i.test(ack.result || '') && +ack.err))) {
+          if (/verif/i.test(ack.reason || '') || BB_VERIF.includes(+ack.err)) { refused(); fail('devmode'); }
+          await stop(`${ack.reason || ''} ${ack.err || ''}`.trim(), +ack.err || 0, '');
+        }
+        if (!sig0 && bbSigHms(pr2)) { refused(); const e = new Error('devmode'); e.code = 'devmode'; e.detail = `hms ack=${dt.ack} by=${devBy || '-'}`; throw e; }
+        if (g2 && g2 !== 'FAILED') other = true;
+        const err = +pr2.print_error || 0;
+        if ((g2 === 'FAILED' && (g0 !== 'FAILED' || other)) || (err && err !== e0 && i > 3)) await stop(`state=${g2} err=${err}`, err, g2);
+        dt.err = err;
       }
-      const s2 = await native('live_state', { key: 'bb_' + p.id }).catch(() => ({}));
-      const S2 = s2.state || {}, pr2 = S2.print || {}, g2 = String(pr2.gcode_state || '').toUpperCase();
-      dt.conn = s2.connected ? 1 : 0; dt.age = typeof s2.age === 'number' ? Math.round(s2.age / 1000) : -1;
-      if (g2 && seen[seen.length - 1] !== g2 && seen.length < 6) seen.push(g2);
-      if (S2.bb_ack && +S2.bb_ack.at >= sentAt) dt.ack = String(S2.bb_ack.result || 'x').slice(0, 12);
-      if (['PREPARE', 'RUNNING', 'SLICING'].includes(g2)) {
-        if (p.bb_rej || (devBit === false && !p.bb_bitbad)) { p.bb_rej = 0; if (devBit === false) p.bb_bitbad = true; persist(); }   // Merkmal „aus“ war falsch
-        return remote;
-      }
-      const ack = S2.bb_ack && +S2.bb_ack.at >= sentAt && (!S2.bb_ack.seq || String(S2.bb_ack.seq) === sid) ? S2.bb_ack : null;
-      if (ack && /fail/i.test(ack.result || '')) {
-        if (/verif/i.test(ack.reason || '') || [84033543, 84033544, 84033545, 84033546, 84033547, 84033548].includes(+ack.err)) { p.bb_rej = Date.now(); p.bb_bitbad = false; persist(); fail('devmode'); }
-        const e = new Error('start_failed'); e.code = 'start_failed'; e.detail = `${ack.reason || ''} ${ack.err || ''}`.trim(); e.msg = ack.reason || ''; throw e;
-      }
-      if (g2 && g2 !== 'FAILED') other = true;
-      const err = +pr2.print_error || 0;
-      if ((g2 === 'FAILED' && (g0 !== 'FAILED' || other)) || (err && err !== e0 && i > 3)) { const e = new Error('start_failed'); e.code = 'start_failed'; e.detail = `state=${g2} err=${err}`; throw e; }
-      dt.err = err;
+      // 29.11.2026 (Druckstart 192: A1 mini, Upload ok, auf den Startbefehl kam nichts): manche Modelle lehnen ohne Entwicklermodus nicht ab,
+      // sondern schweigen (forum.bambulab.com 153140). Meldet der Drucker ihn als aus → „devmode“; weiß er es nicht → Text mit Hinweis darauf
+      // (message …_dev, gemeldet wird weiter start_timeout).
+      const mute = dt.ack === 'none' && dt.conn === 1 && seen.every(x => x === g0);
+      const code = mute && (bit === false || (sig0 && bit === null)) ? 'devmode' : 'start_timeout';
+      if (code === 'devmode') refused();
+      const e = new Error(code === 'start_timeout' && mute && bit === null ? 'start_timeout_dev' : code); e.code = code;
+      e.detail = `seen=${seen.join('>') || '-'} ack=${dt.ack} conn=${dt.conn} age=${dt.age}s push=${dt.push} err=${dt.err || 0} was=${g0 || '-'} chan=${chan || '-'} dev=${bit === null ? '-' : bit ? 1 : 0}`;
+      diag({ a: 'bb_start_timeout', p: 'bambu', m: p.model || '', err: code, d: e.detail });
+      throw e;
+    };
+    bbDevSrc[p.id] = devBy === 'flag3' && devBit !== null ? 'dev:' + (devBit ? 'on' : 'off') + '_flag3' : '';
+    const st0 = q => [String(q.gcode_state || '').toUpperCase(), +q.print_error || 0, bbSigHms(q)];
+    try { return await go(...st0(now0)); }
+    catch (e) {
+      // 0502-400D / 0502-400E: „Filament laden/entladen bzw. Cold Pull nicht fertig“ (Druckstart 1909, P2S: zweiter Versuch von Hand klappte)
+      // → warten, bis er fertig ist, dann genau einmal neu. Der Drucker hat ausdrücklich abgelehnt, ein Doppelstart ist nicht möglich.
+      if (![84033549, 84033550].includes(+e.err)) throw e;
+      diag({ a: 'send_again', p: 'bambu', m: p.model || '', err: 'ams', d: e.detail });
+      await new Promise(z => setTimeout(z, 5000)); await bbAmsWait(p, 90);
+      const q = (await bbNow(p)).pr;
+      if (BUSY.includes(String(q.gcode_state || '').toUpperCase())) throw e;
+      return await go(...st0(q));
     }
-    // 29.11.2026 (Druckstart 192: A1 mini, Upload ok, auf den Startbefehl kam nichts): manche Modelle lehnen ohne Entwicklermodus nicht ab,
-    // sondern schweigen (forum.bambulab.com 153140). Meldet der Drucker ihn als aus → „devmode“; weiß er es nicht → Text mit Hinweis darauf
-    // (message …_dev, gemeldet wird weiter start_timeout). bb_bitbad = Merkmal „aus“ war hier schon einmal falsch.
-    const mute = dt.ack === 'none' && dt.conn === 1 && seen.every(x => x === g0);
-    const code = mute && devBit === false && !p.bb_bitbad ? 'devmode' : 'start_timeout';
-    const e = new Error(code === 'start_timeout' && mute && devBit === null ? 'start_timeout_dev' : code); e.code = code;
-    e.detail = `seen=${seen.join('>') || '-'} ack=${dt.ack} conn=${dt.conn} age=${dt.age}s push=${dt.push} err=${dt.err || 0} was=${g0 || '-'} dev=${devBit === null ? '-' : devBit ? 1 : 0}`;
-    diag({ a: 'bb_start_timeout', p: 'bambu', m: p.model || '', err: code, d: e.detail });
-    throw e;
   },
   async sdcp(p, file, name, start, plan) {
     const st = await native('live_state', { key: 'sd_' + p.id }).catch(() => ({}));
@@ -5923,9 +6134,15 @@ async function liveReady(p) {
  * also noch einmal geschickt werden. Alle anderen Fehler bleiben, wie sie sind (dort ist offen, ob der Drucker ihn bekam).
  * OrcaSlicer (ElegooLink.cpp) öffnet nach dem Upload ebenfalls eine frische Verbindung.
  */
+/** Text zu „devmode_p“, „devmode_pre_a“, „start_timeout_dev_x“: was los ist + Schritte am Drucker + was danach zu beachten ist (P1/A1: auch ohne
+ *  Entwicklermodus per „Nur hochladen“ und Start am Display). Zeilen getrennt mit \n (#psendstatus zeigt sie untereinander). Als Liste: ampBbDev in amp-views.js. */
+function bbDevText(S, m) {
+  const b = /^(devmode_pre|devmode|start_timeout_dev)_([apx])$/.exec(m || '');
+  return b && S['amp_send_' + b[1]] ? [S['amp_send_' + b[1]], [S.amp_bb_how].concat(String(S['amp_bb_where_' + b[2]] || '').split('|').map((x, i) => (i + 1) + '. ' + x)).join('\n'), S.amp_bb_after, b[2] === 'x' ? '' : S.amp_bb_display].filter(Boolean).join('\n\n') : '';
+}
 /** Zweiter Versuch beim Senden (printSend): nur Verbindungsfehler und „Datei noch nicht da“ — der Druck lief danach sicher nicht. */
-/** Bambu-Modellfamilie für „wo am Drucker“: a = P1/A1 (Einstellungen › WLAN), x = X1/H2/P2S (Einstellungen › Netzwerk), '' = unbekannt. */
-const bbFam = m => /\b(A1|P1[PS]?)\b/i.test(String(m || '')) ? 'a' : /\b(X1[CE]?|X2D?|H2[A-Z]?|P2S)\b/i.test(String(m || '')) ? 'x' : '';
+/** Bambu-Modellfamilie für „wo am Drucker“ (Menüwege laut wiki.bambulab.com enable-developer-mode, 22.12.2026): p = P1, a = A1/A2L, x = X1/X2/H2/P2S, '' = unbekannt. */
+const bbFam = m => /\bP1[PS]?\b/i.test(String(m || '')) ? 'p' : /\b(A1|A2L?)\b/i.test(String(m || '')) ? 'a' : /\b(X1[CE]?|X2D?|H[23][A-Z]?|P2S)\b/i.test(String(m || '')) ? 'x' : '';
 const SEND_AGAIN = /^(unreach|unreachable|refused|timeout|socketexception|illegalstateexception|ioexception|eofexception|sslexception|connectexception|http_404|http_50[234]|upload_0|upload_50[234])$/i;
 let SEND_AGAIN_MS = 3000;
 const liveGone = e => { const m = (e && e.data && e.data.msg) || (e && e.message); return m === 'not_connected' || m === 'not_registered'; };
@@ -5966,7 +6183,7 @@ async function printSend(inp, onProgress) {
   const t0 = Date.now();
   let fname, again = '';
   const sendOnce = () => (SEND[kindOf(p)] || SEND.moonraker)(p, file, name, !!inp.start, inp.plan || (inp.meta && inp.meta.weights ? inp.meta.weights.map((g, t) => ({ slot: inp.map && inp.map[t] != null ? +inp.map[t] : t, tool: t, g })) : []),
-                                                        { level: typeof inp.level === 'boolean' ? inp.level : null, vib: inp.vib === true, flow: inp.flow === true, tl: inp.tl === true,
+                                                        { unatt: inp.unatt === true, level: typeof inp.level === 'boolean' ? inp.level : null, vib: inp.vib === true, flow: inp.flow === true, tl: inp.tl === true,
                                                           map: inp.map && !inp.plan && inp.meta && inp.meta.weights ? inp.meta.weights.map((g, t) => [t, inp.map[t] != null ? +inp.map[t] : t]).filter(x => inp.meta.weights[x[0]] > 0) : null });;
   // Ein zweiter Versuch (04.12.2026, Auswertung amp_print_start: IllegalStateException, http_404, unreachable, timeout klappten beim zweiten
   // Senden von Hand). Nur bei Fehlern, nach denen der Druck sicher nicht lief (Start-Zeitüberschreitung, besetzt, Code falsch … nie), und nur,
@@ -5988,13 +6205,14 @@ async function printSend(inp, onProgress) {
   catch (e) {
     diag({ a: 'send', p: kindOf(p), m: p.model || '', err: e.code || e.message || 'error', d: String(e.detail || e.msg || (e.data && e.data.msg) || '').slice(0, 160) });
     // Bambu ohne Entwicklermodus / schweigt (04.12.2026): Text sagt, wo es am Drucker steht (amp_bb_where_a/x); e.code bleibt für die Rückmeldung
-    if (kindOf(p) === 'bambu' && ['devmode', 'start_timeout_dev'].includes(e.message) && bbFam(p.model)) e.message += '_' + bbFam(p.model);
+    if (kindOf(p) === 'bambu' && ['devmode', 'devmode_pre', 'start_timeout_dev'].includes(e.message) && bbFam(p.model)) e.message += '_' + bbFam(p.model);
     throw e;
   }   // #84: Sendefehler standen nicht im Protokoll; #25: Text des Android-Teils mit
   finally { if (keep) clearInterval(keep); }
   if (img) await jtPut(p.id, fname || name, img).catch(() => {});
-  const store = kindOf(p) === 'bambu' && bbVia[p.id] === 'brtc' ? 'brtc' : '';
+  const store = kindOf(p) === 'bambu' && bbVia[p.id] === 'brtc' ? 'brtc' : '', dev = (kindOf(p) === 'bambu' && inp.start && bbDevSrc[p.id]) || '';
   if (!inp.start) return { ok: true, started: false, file: fname, again, store };
+  const viaMace = !!(L && L.maceLast && L.maceLast.at >= t0);   // über multiACE gestartet: Spulen wählt der Drucker → nichts abbuchen
   // Abbuchen nach Plan: Werkzeug → Fach (ttg_map, sonst gleiche Nummer), ein Kopf → aktive Spule
   const md = inp.meta || { weights: [], colors: [], types: [] };
   const entry = L && L.entry;
@@ -6030,7 +6248,7 @@ async function printSend(inp, onProgress) {
                   state: plan.length ? 'open' : 'no_data', ours: true };
   const j = early ? Object.assign(early, fresh)
     : { id: nextId('job'), ref: null, ext_id: null, printer_id: p.id, file: fname, title: jobTitle(fname), status: 1, start: now(), end: null, print_s: 0, ...fresh };
-  if (spOff()) j.nosp = 1;
+  if (spOff() || viaMace) j.nosp = 1;
   else for (const pl of plan) {
     const sp = pl.spool_id ? db.spools.find(s => s.id === pl.spool_id) : null;
     if (sp) book(sp, pl.g, 'print', j.title, 'app:' + j.id, p.name, true, { pid: p.id, raw: pl.raw });
@@ -6041,7 +6259,7 @@ async function printSend(inp, onProgress) {
   if (!early) db.jobs.push(j);
   if (L) { L.histAt = 0; }
   persist(true);
-  return { ok: true, started: true, job: j.id, file: fname, again, store };
+  return { ok: true, started: true, job: j.id, file: fname, again, store, dev, ...(viaMace ? { mace: { swaps: L.maceLast.swaps } } : {}) };
 }
 
 // ── Slicen über OrcaSlicer: Container „AllMyPrinters Slicer“ (10.11.2026) ──────────────
@@ -6297,7 +6515,7 @@ async function qSlice({ fd, printer, map }) {
 /** Verbindungstest für Einstellungen → Slicer: antwortet dort ein AllMyPrinters Slicer, passt die Schnittstelle? */
 // Funktionen der App, die einen neueren Container brauchen (10.11.2026): Container meldet sie unter ?a=version → features.
 // Fehlt eine, sagt die App es Selbsthostern (Druckansicht, Einstellungen) — sie blockiert nichts, der Druck liefe nur ohne die Funktion.
-const SLICE_FEATURES = { multi_start: '1.0.3', nozzle_temp: '1.0.7', bed: '1.0.10' };   // bed: Plattengröße für „Passt auf“ und den Editor (19.11.2026)   // nozzle_temp: Düsengröße + Temperatur in der Druckansicht   // Mehrfarbig, wo der Startbefehl die Fächer zuordnet (Bambu, Anycubic LAN, Elegoo, Creality, Flashforge)
+const SLICE_FEATURES = { multi_start: '1.0.3', nozzle_temp: '1.0.7', bed: '1.0.10' };   // Höchsttempo (x_max_speed, 1.0.27) bewusst NICHT hier: wie Spülmenge/Reinigungsturm ignorieren ältere Container das Feld, kein Update-Zwang für Selbsthoster (21.12.2026)   // bed: Plattengröße für „Passt auf“ und den Editor (19.11.2026)   // nozzle_temp: Düsengröße + Temperatur in der Druckansicht   // Mehrfarbig, wo der Startbefehl die Fächer zuordnet (Bambu, Anycubic LAN, Elegoo, Creality, Flashforge)
 // Fehler älterer Container, die ein Update behebt (17.11.2026) — Versionsvergleich statt Kennung, betroffen ab „from“ bis vor „to“.
 // bambu_start: 1.0.4–1.0.7 (Orca 2.5) lösten „include“ der Bambu-Profile nicht auf → allgemeiner Start-G-Code, kein Laden aus dem AMS (Meldung #22)
 const SLICE_FIXES = { bambu_start: { from: '1.0.4', to: '1.0.8' } };
@@ -6359,6 +6577,7 @@ function detToks(raw) {
 function failConn(st) {
   const e = new Error('unreach'); e.code = 'unreach'; st = st || {};
   const er = String(st.err || ''), w = /^[A-Za-z_]{2,30}$/.test(er) ? er.toLowerCase() : detToks(er);
+  if (er === 'lan_off') { e.message = e.code = 'lan_off'; }   // Anycubic: LAN-Modus am Drucker aus → eigener Text statt „nicht erreichbar“ (22.12.2026)
   e.detail = 'conn=' + (st.connected ? 1 : 0) + ('registered' in st ? ' reg=' + (st.registered ? 1 : 0) : '') + (w ? ' ' + w : '');
   throw e;
 }
@@ -6402,7 +6621,7 @@ async function startReport(sj, p, res, plan, via, chkP, det) {
                    // Nur echte Codes (unreach, printer_busy, upload_404 …). Freitext von Node/Android kann eine Adresse enthalten
                    // („connect ECONNREFUSED 192.168.…“) → dann nur „other“
                    r: /^[A-Za-z0-9_]{1,40}$/.test(String(res || '')) ? String(res).toLowerCase() : 'other' };
-    if (det && (body.r !== 'ok' || /^(again:[a-z0-9_]{1,40}|store:brtc)$/.test(String(det)))) body.det = String(det).slice(0, 120);   // 27.11.2026: technischer Grund (startDet, schon bereinigt)
+    if (det && (body.r !== 'ok' || /^(again:[a-z0-9_]{1,40}|store:brtc|dev:(on|off)_flag3)$/.test(String(det)))) body.det = String(det).slice(0, 120);   // 27.11.2026: technischer Grund (startDet, schon bereinigt)
     // G-Code-Prüfung (ab 0.24.0): nur Regelname + Anzahl („tc_heat:48“), leer = unauffällig — nie etwas aus der Datei
     if (chkP) { const c = gchkStr(await Promise.race([chkP, new Promise(z => setTimeout(() => z({ skip: 'time' }), GCHK_MS + 5000))]).catch(() => null)); if (c !== null) body.chk = c; }
     // Nebenbei, ohne Warten und ohne Fehlermeldung: Drucken darf daran nie hängen
@@ -6437,23 +6656,22 @@ async function sliceSend(inp) {
     return full;
   } : null;
   const pin = { printer: p.id, file: { token: dl.token, name: dl.name, size: dl.size, plate_png: j.thumb_png || null, full3mf: fullGet }, start: !!inp.start, plan: j.plan || [],
-                thumb: j.thumb || null, level: (sj[inp.job] || {}).level, vib: (sj[inp.job] || {}).vib === true, flow: (sj[inp.job] || {}).flow === true, tl: (sj[inp.job] || {}).tl === true, plate_ok: !!inp.plate_ok };
+                thumb: j.thumb || null, level: (sj[inp.job] || {}).level, vib: (sj[inp.job] || {}).vib === true, flow: (sj[inp.job] || {}).flow === true, tl: (sj[inp.job] || {}).tl === true, plate_ok: !!inp.plate_ok, unatt: inp.unatt === true };
   try {
     const r = await printSend(pin);
     sj[inp.job] = { ...(sj[inp.job] || {}), [inp.start ? 'sent' : 'uploaded']: now() };
     if (inp.start && (sj[inp.job].lib || sj[inp.job].plate)) libLink([].concat(sj[inp.job].lib || [], sj[inp.job].plate || []), r.started ? r.job : null, p.name);
     persist();
-    if (inp.start) startReport(sj[inp.job], p, r.started ? 'ok' : 'not_started', j.plan, via, pin._chk, r.again ? 'again:' + r.again : r.store ? 'store:' + r.store : null);
-    return { ok: true, pending: false, kept: null, started: r.started };
+    if (inp.start) startReport(sj[inp.job], p, r.started ? 'ok' : 'not_started', j.plan, via, pin._chk, r.again ? 'again:' + r.again : r.store ? 'store:' + r.store : r.dev || null);
+    return { ok: true, pending: false, kept: null, started: r.started, ...(r.mace ? { mace: r.mace } : {}) };
   } catch (e) {
     if (e.message === 'plate_check') return { error: 'plate_check', img: e.img || null };   // Platte nicht leer? → Oberfläche fragt nach
     if (inp.start && e.message !== 'plate_check') startReport(sj[inp.job], p, e.code || e.message, j.plan, via, pin._chk, startDet(e));
     // „unreach“ roh im Satz verstand niemand (09.11.2026) → vorhandener Text „Nicht erreichbar unter <Adresse> …“
     // (app.js ist eine eigene Funktion — dessen t() gibt es hier nicht; die Texte liegen in window.FM.S)
     const ur = window.FM && FM.S && FM.S.amp_unreach;
-    const bw = /^(devmode|start_timeout_dev)_([ax])$/.exec(e.message || '');
-    const tx = window.FM && FM.S && (bw ? FM.S['amp_send_' + bw[1]] && FM.S['amp_send_' + bw[1]] + ' ' + (FM.S['amp_bb_where_' + bw[2]] || '') : FM.S['amp_send_' + e.message]);
-    const detail = e.message === 'unreach' && ur ? ur.split('{h}').join(p.host) : tx || e.msg || e.message;
+    const tx = window.FM && FM.S && (bbDevText(FM.S, e.message) || FM.S['amp_send_' + e.message]);
+    const detail = e.message === 'unreach' && ur ? ur.split('{h}').join(p.host) : tx ? tx + (/^(mace_|start_failed|start_paused|busy_paused)/.test(e.message) && e.msg ? ' (' + e.msg + ')' : '') : e.msg || e.message;   // multiACE: Grund des Druckers dazu
     return { error: e.message === 'printer_busy' ? 'busy' : 'send', detail };
   } finally { native('fileDrop', { token: dl.token }).catch(() => {}); if (full) native('fileDrop', { token: full.token }).catch(() => {}); }
 }
@@ -7391,6 +7609,19 @@ const A = {
     return reply(s.id);
   },
   async amp_nfc_unlink(inp) { const s = own(inp.spool), uid = nfcUid(inp.uid); s.nfc = (s.nfc || []).filter(x => x.uid !== uid); return reply(s.id); },
+  /** Etiketten: Logo je Marke (21.12.2026, Community #100 Burnie): b = Markenname, img = PNG als data:-URL (in der Oberfläche schon
+   *  zugeschnitten, verkleinert, auf Wunsch schwarz-weiß); ohne img = entfernen. Liegt in den Einstellungen (amp_lbl_logos, Schlüssel = Marke klein). */
+  async amp_lbl_logo_save(inp) {
+    const n = String((inp && inp.b) || '').replace(/\s+/g, ' ').trim().slice(0, 80), k = n.toLowerCase();
+    if (!k) fail('brand');
+    const L = db.settings.amp_lbl_logos && typeof db.settings.amp_lbl_logos === 'object' && !Array.isArray(db.settings.amp_lbl_logos) ? db.settings.amp_lbl_logos : (db.settings.amp_lbl_logos = {});
+    if (!inp.img) { delete L[k]; persist(); return { ok: true }; }
+    const img = String(inp.img);
+    if (img.length > 200000 || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(img)) fail('bad_img');
+    if (!L[k] && Object.keys(L).length >= 60) fail('too_many');
+    L[k] = { n, img, bw: !!inp.bw, at: Date.now() };
+    persist(); return { ok: true };
+  },
   async settings_save(inp) {
     if (inp.k === 'onboard') db.settings.onboard_hidden = !!(inp.v && inp.v.hidden);
     else if (inp.k === 'currency') db.settings.currency = /^[A-Z]{3}$/.test((inp.v || {}).c || '') ? inp.v.c : 'EUR';
@@ -7646,6 +7877,16 @@ const A = {
       setTimeout(() => acSend(p, 'multiColorBox', 'getInfo').catch(() => {}), 1500);
       return { ok: true };
     }
+    if ((inp.cmd === 'dry_start' || inp.cmd === 'dry_stop') && kindOf(p) === 'moonraker' && (live[p.id] || {}).mace) {
+      // multiACE (21.12.2026): wie dessen eigene Oberfläche ACE_DRY ACE=n TEMP= DURATION=<min> bzw. ACE_STOP_DRYING ACE=n (ENGINE_API.md „Dryer“)
+      const bx = (live[p.id].mace.boxes || []).find(b => b.id === int(inp.box, 0, 7)) || fail('no_dryer');
+      if (!bx.control) fail('no_dryer');
+      if (inp.cmd === 'dry_start') {
+        const temp = int(inp.temp, 35, 55) ?? 45, minutes = Math.max(30, Math.min(1440, Math.round((num(inp.hours, 0.5, 24) ?? 4) * 60)));
+        await mrPost(p, '/printer/gcode/script', { script: `ACE_DRY ACE=${bx.id} TEMP=${temp} DURATION=${minutes}` }, 20000);
+      } else await mrPost(p, '/printer/gcode/script', { script: `ACE_STOP_DRYING ACE=${bx.id}` }, 20000);
+      return { ok: true };
+    }
     if (inp.cmd === 'dry_start' || inp.cmd === 'dry_stop') {
       // ACE-Trocknung über Rinkhals (Moonraker-Komponente mmu_ace, Endpunkt filament_hub) — Grenzen wie auf 3DSEARCH
       const box = Math.max(0, int(inp.box, 0, 7) || 0);
@@ -7718,15 +7959,45 @@ const A = {
     const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
     const c = p.plug || null, L = live[p.id] || {};
     let ha = false; try { ha = (await native('info', {})).platform === 'ha'; } catch (e) {}
-    return { cfg: c ? { t: c.t, host: c.host || '', ch: c.ch ?? null, url: c.url || '', ent: c.ent || '', off: !!c.off, has_pw: !!c.pw, has_tok: !!c.tok } : null,
-             st: c && L.plugSt ? { on: L.plugSt.on, w: L.plugSt.w, err: L.plugSt.err } : null, cool: PWR_COOL, ha_app: ha, moonraker_pwr: !!(L.pwr && pwrDevs(L).length) };
+    return { cfg: c ? { t: c.t, host: c.host || '', ch: c.ch ?? null, url: c.url || '', ent: c.ent || '', entp: c.entp || '', ente: c.ente || '', off: !!c.off, has_pw: !!c.pw, has_tok: !!c.tok } : null,
+             st: c && L.plugSt ? { on: L.plugSt.on, w: L.plugSt.w, e: L.plugSt.e ?? null, err: L.plugSt.err } : null, cool: PWR_COOL, ha_app: ha, moonraker_pwr: !!(L.pwr && pwrDevs(L).length) };
   },
   /** Ausprobieren, ohne zu speichern (gespeicherte Zugangsdaten gelten, wenn das Feld leer bleibt) */
   async amp_plug_test(inp) {
     const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
     const c = plugCfg(inp, p.plug);
-    try { const r = await plugGet(c); return { ok: true, on: r.on, w: r.w, gen: c.gen || null }; }
+    try { const r = await plugGet(c); return { ok: true, on: r.on, w: r.w, e: r.e ?? null, gen: c.gen || null }; }
     catch (e) { return { ok: false, error: e.message || 'plug_net' }; }
+  },
+  /** Home Assistant: Leistungs- und Energiesensor zur Steckdose finden (Sensoren desselben Geräts über /api/template; ohne Gerät
+   *  die üblichen Namen <name>_power/_energy). Vorschlag: Leistung = device_class power bzw. W/kW, Energie = device_class energy bzw. Wh/kWh. */
+  async amp_plug_ha_find(inp) {
+    const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
+    const c = plugCfg(Object.assign({}, inp, { t: 'ha', entp: '', ente: '' }), p.plug);
+    const tpl = `{% set ns = namespace(o=[]) %}{% set d = device_id('${c.ent}') %}{% if d %}{% for x in device_entities(d) %}{% if x.startswith('sensor.') %}`
+      + `{% set ns.o = ns.o + [{'id': x, 'dc': state_attr(x, 'device_class'), 'u': state_attr(x, 'unit_of_measurement'), 'n': state_attr(x, 'friendly_name')}] %}{% endif %}{% endfor %}{% endif %}{{ ns.o | tojson }}`;
+    let list = null, noadmin = false;
+    try { const r = await plugHttp(c.url + '/api/template', Object.assign(plugHa(c), { method: 'POST', body: JSON.stringify({ template: tpl }) })); if (Array.isArray(r)) list = r; }
+    catch (e) {
+      if (e.message === 'plug_net') return { ok: false, error: e.message };
+      // 401 auf /api/template: HA erlaubt Vorlagen nur Admins (21.12.2026, Community #103 Burnie, Benutzer ohne Admin-Rechte für den Agenten).
+      // Liest derselbe Schlüssel den Zustand der Steckdose, stimmt er → übliche Namen probieren und sagen, dass die Suche einen Admin braucht.
+      if (e.message === 'plug_auth') {
+        try { await plugHttp(c.url + '/api/states/' + encodeURIComponent(c.ent), plugHa(c)); }
+        catch (e2) { if (e2.message === 'plug_auth' || e2.message === 'plug_net') return { ok: false, error: e2.message }; }
+        noadmin = true;
+      }
+    }
+    if (!list || !list.length) {   // ohne Geräte-Zuordnung: übliche Namen probieren
+      list = []; const base = c.ent.split('.')[1];
+      for (const x of [`sensor.${base}_power`, `sensor.${base}_energy`, `sensor.${base}_current_consumption`, `sensor.${base}_total_consumption`]) {
+        try { const st = await plugHttp(c.url + '/api/states/' + x, plugHa(c)); if (st && st.entity_id) list.push({ id: x, dc: (st.attributes || {}).device_class || null, u: (st.attributes || {}).unit_of_measurement || null, n: (st.attributes || {}).friendly_name || '' }); } catch (e) {}
+      }
+    }
+    const unit = x => String(x.u || '').trim().toLowerCase();
+    const power = list.filter(x => x && plugSens(x.id) && (x.dc === 'power' || (!x.dc && HA_W[unit(x)])) && HA_W[unit(x)]).map(x => ({ id: x.id, n: String(x.n || '').slice(0, 80), u: x.u }));
+    const energy = list.filter(x => x && plugSens(x.id) && (x.dc === 'energy' || (!x.dc && HA_WH[unit(x)])) && HA_WH[unit(x)]).map(x => ({ id: x.id, n: String(x.n || '').slice(0, 80), u: x.u }));
+    return { ok: true, power: power.slice(0, 20), energy: energy.slice(0, 20), noadmin };
   },
   async amp_plug_save(inp) {
     const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
@@ -8355,7 +8626,7 @@ const A = {
     let r;
     try { r = await printSend(inp, inp._progress); }
     catch (e) { if (inp.start && e.message !== 'plate_check') startReport(null, p, e.code || e.message, plan, 'file', inp._chk, startDet(e)); throw e; }
-    if (inp.start) startReport(null, p, r && r.started ? 'ok' : 'not_started', plan, 'file', inp._chk, r && r.again ? 'again:' + r.again : r && r.store ? 'store:' + r.store : null);
+    if (inp.start) startReport(null, p, r && r.started ? 'ok' : 'not_started', plan, 'file', inp._chk, r && r.again ? 'again:' + r.again : r && r.store ? 'store:' + r.store : (r && r.dev) || null);
     if (inp.lib && r && r.started) { libLink(inp.lib, r.job, (db.printers.find(x => x.id === inp.printer) || {}).name); persist(); }
     return r;
   },

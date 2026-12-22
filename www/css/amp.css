@@ -95,13 +95,28 @@ button, .btn, .fmx-bn a { -webkit-user-select: none; user-select: none; -webkit-
 #lbpages .lbl .tx .wr { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 #lbpages .lbl .tx .any { overflow-wrap: anywhere; }
 #lbpages .lbl .b { font-weight: 700; }
+/* Logo je Marke (21.12.2026, Community #100 Burnie): an der Stelle des Herstellernamens, Höhe wächst/schrumpft mit der Schrift des Etiketts */
+#lbpages .lbl .tx > .lg { line-height: 0; container-type: inline-size; }
+#lbpages .lbl .lg img { display: block; height: 1.4em; width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
+/* Gleiche Größe (21.12.2026, Burnie 364): jedes Logo bis 1,9em hoch, breite nur so hoch, wie die Zeile breit ist (--ar = Breite/Höhe aus dem PNG) */
+@supports (height: 1cqw) { #lbpages .lbl .lg img { height: min(1.9em, calc(100cqw / var(--ar, 3))); } }
+/* Marke ohne Logo, wenn „Logo“ an ist: so groß wie ein Logo (Großbuchstaben ≈ Logohöhe), wird nur kleiner, bricht nicht um */
+#lbpages .lbl .b.bl { --k: 1.75em; font-size: var(--k); font-weight: 800; line-height: 1.08; }
+.amp-lw-qrh { justify-self: start; align-self: flex-start; width: auto; margin-top: -4px; }
 #lbpages .lbl .m { --k: 1.45em; font-weight: 800; font-size: var(--k); line-height: 1.05; }
 #lbpages .lbl .c { display: flex; align-items: center; gap: 1mm; }
-#lbpages .lbl .c i { width: 0.9em; height: 0.9em; border-radius: 50%; border: 0.2mm solid #000; flex: none; margin-top: 0.14em; }
+#lbpages .lbl .c i { width: 0.9em; height: 0.9em; border-radius: 50%; border: 0.2mm solid #000; flex: none; margin-top: 0.14em; -webkit-print-color-adjust: exact; print-color-adjust: exact; }   /* Farbpunkte auch ohne „Hintergrundgrafiken“ (Community #100) */
 #lbpages .lbl .tx > .c { align-items: flex-start; }
 #lbpages .lbl .c .cn { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: .1em; margin-bottom: -.1em; }
 #lbpages .lbl .tx .cn.wr { white-space: normal; -webkit-line-clamp: 3; }
 #lbpages .lbl .tx > .id { margin-top: auto; font-family: ui-monospace, monospace; color: #333; }
+/* Farbcode und kompakte Anordnung (21.12.2026, Community #100 Burnie: Musterkarten 40 × 30 mm) */
+#lbpages .lbl .hx { white-space: nowrap; font-family: ui-monospace, monospace; font-size: .9em; }
+#lbpages .lbl.st { flex-direction: column; gap: 0.8mm; }
+#lbpages .lbl.st > .tx { flex: 1 1 auto; min-height: 0; }
+#lbpages .lbl.st > .lo { flex: none; display: flex; gap: 1.5mm; align-items: flex-end; min-height: 0; }
+#lbpages .lbl.st > .lo > .tx { height: 100%; justify-content: flex-end; }
+#lbpages .lbl.st > .lo > .qr { align-self: flex-end; }
 @media print {
   body.amp-lbl { background: #fff !important; padding: 0 !important; }
   body.amp-lbl .fmx-top, body.amp-lbl .fmx-bn, body.amp-lbl .fmx-ms, body.amp-lbl .fmx-ms-scrim, body.amp-lbl #lbside, body.amp-lbl .amp-lw-info,
@@ -847,6 +862,14 @@ body .amp-lbf select.in { width: auto; max-width: 200px; height: 40px; padding-r
 .amp-w-cmd { margin: 4px 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--line, #eef0f1); font-size: 12.5px; overflow-x: auto; white-space: pre; }
 .amp-w-ai { margin-top: 8px; display: grid; gap: 8px; }
 .amp-w-row2 small { font-weight: 400; }
+/* Erkennung im Windows-Programm (22.12.2026, Beta) */
+.amp-w-beta { display: inline-block; margin-left: 4px; padding: 2px 8px; border-radius: 999px; background: var(--accent-sub); color: var(--accent-ink); font-size: 12px; font-weight: 700; vertical-align: 2px; }
+.amp-w-prog { display: block; width: 100%; height: 8px; margin-top: 8px; accent-color: var(--accent); }
+.amp-w-bn a { font-weight: 700; }
+#swown .btn { margin-left: 6px; }
+.amp-w-oth summary { cursor: pointer; font-weight: 600; }
+.amp-w-oth .fld { margin-top: 8px; }
+.amp-w-ob { margin-top: 12px; }
 
 /* Einstellungen in aufklappbaren Gruppen (17.11.2026): #settings/<gruppe>, immer nur eine offen */
 .amp-sgs { display: grid; gap: 10px; margin-bottom: 16px; }
@@ -3241,3 +3264,43 @@ body.cm-fm .card.amp-agc { position: relative; display: flex; gap: 14px; padding
 .amp-pt-link { display: none; } .amp-mcp-says { list-style: none; margin: 8px 0; padding: 0; } .amp-mcp-says li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); } .amp-mcp-says li > span { flex: 1; min-width: 0; } .amp-mcp-says small { display: block; color: var(--muted); font-size: 14px; }
 @media (max-width: 1023px) { .amp-pt-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 99px; font-weight: 600; color: var(--text); text-decoration: none; margin: 0 0 10px; } }
 @media (max-width: 960px) { .amp-pt { grid-template-columns: minmax(0, 1fr); } .amp-pt-3d { height: 42vh; } }
+
+/* Ordner als Liste (21.12.2026): Auswahl, darunter nur bei „Neuer Ordner …“ das Textfeld; der Hinweis zu „/“ nur dann */
+.amp-lw-tdel { justify-self: start; align-self: flex-start; margin-top: -6px; } .amp-lw-tdel[hidden], .amp-lw-tbox[hidden] { display: none; }
+.amp-lgcard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px; border: 1px solid var(--line, #ddd); border-radius: 12px; } .amp-lgcard[hidden] { display: none; } .amp-lgcard .hint { margin: 0; }
+.amp-lghd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; } .amp-lghd b { flex: 1; }
+.amp-lgrow { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 4px 10px; align-items: center; } .amp-lgrow > .amp-lgth { grid-row: span 2; }
+.amp-lgact { display: flex; flex-wrap: wrap; gap: 6px; }
+.amp-lgth { width: 84px; height: 40px; flex: none; border: 1px solid var(--line, #ddd); border-radius: 8px; background: #fff; color: #71717a; font-size: 11px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.amp-lgth img { max-width: 76px; max-height: 26px; object-fit: contain; }
+.amp-lgn { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.amp-lgd { display: grid; gap: 14px; } .amp-lgd .hint, .amp-lgd .err-t { margin: 0; } .amp-lgd .err-t[hidden], .amp-lgprev[hidden] { display: none; }
+.amp-lgdrop { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 2px dashed var(--accent, #c2410c); border-radius: 12px; cursor: pointer; }
+.amp-lgdrop.on { background: color-mix(in srgb, var(--accent, #c2410c) 10%, transparent); }
+.amp-lgprev { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .amp-lgprev > div { display: grid; gap: 6px; }
+.amp-lgbox { height: 96px; border: 1px solid var(--line, #ddd); border-radius: 10px; background: #fff; display: flex; align-items: center; justify-content: center; padding: 8px; box-sizing: border-box; }
+.amp-lgbox img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.amp-lgsw { display: flex; gap: 10px; align-items: flex-start; } .amp-lgsw > span { display: grid; gap: 2px; } .amp-lgbtns { justify-content: flex-end; }
+.amp-lw-tbox { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line, #ddd); border-radius: 12px; } .amp-lw-tbox .hint { margin: 0; }
+.amp-fpick { display: grid; gap: 8px; min-width: 0; }
+.amp-fpick > select.in { width: 100%; min-width: 0; }
+.amp-fpick > input[hidden] { display: none; }
+.lbmeta:has(.amp-fpick > input[hidden]) + .lbfhint { display: none; }
+
+/* multiACE am U1 (21.12.2026): Fächer einer Einheit */
+.amp-mace { display: grid; gap: 2px; min-width: 0; }
+.amp-mace-s { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 3px 0; font-size: 13px; }
+.amp-mace-s .sw { width: 14px; height: 14px; min-width: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
+.amp-mace-s .sw.none { background: none; box-shadow: inset 0 0 0 1.5px var(--line, #ccc); }
+.amp-mace-s b { min-width: 1.2em; }
+.amp-mace-w { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.amp-mace-s.off .amp-mace-w { color: var(--mute, #888); }
+.amp-mace-h { flex: none; font-weight: 600; color: var(--accent, #0a7); }
+.box:has(.amp-mace) { align-content: start; }
+/* Bambu ohne Entwicklermodus: Schritte am Drucker (22.12.2026); im Slicer kommt derselbe Text mit Zeilenumbrüchen */
+.amp-bbdev p { margin: 0 0 10px; }
+.amp-bbdev p:last-child { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.amp-bbdev ol { margin: 0 0 12px; padding-left: 1.4em; }
+.amp-bbdev li { margin: 0 0 4px; padding-left: 2px; }
+#psendstatus { white-space: pre-line; }
+.amp-replink { border: 0; background: none; padding: 0; color: var(--accent-ink, var(--accent)); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }

@@ -347,7 +347,11 @@ html.amp-na #view .amp-lbrec h2 { font-size: 15px; font-weight: 800; letter-spac
 html.amp-na[data-nav="models"] .na-search { display: none; }
 html.amp-na #view > .lead { font-size: 15.5px; }
 html.amp-na[data-nav="models"] #msside, html.amp-na[data-nav="models"] #msquick { display: none !important; }
-html.amp-na[data-nav="models"] .amp-msmain .lbgrid.amp-msgrid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+/* höchstens 6 Karten je Reihe (21.12.2026, User: „8 in einer Reihe sind zu viel, 6 wären besser“): Spalte mindestens 180 px und mindestens ein Sechstel der Breite */
+html.amp-na[data-nav="models"] .amp-msmain .lbgrid.amp-msgrid { grid-template-columns: repeat(auto-fill, minmax(max(180px, calc((100% - 80px) / 6)), 1fr)); gap: 16px; }
+/* Alle Modell-Raster gleich (21.12.2026, User: „Wettbewerb hast du nicht angepasst, Modelle auch nicht – wenn, dann muss es überall gleich sein“):
+   Bibliothek, Modellsuche, eingereichte Modelle eines Wettbewerbs, KI-Teile – höchstens 6 Karten je Reihe, darunter (Tablet/Handy) wie bisher */
+@media (min-width: 1001px) { html.amp-na #view :is(.lbgrid, .amp-pt-grid) { grid-template-columns: repeat(auto-fill, minmax(max(180px, calc((100% - 80px) / 6)), 1fr)); gap: 16px; } }
 
 @media (prefers-reduced-motion: reduce) { .na-sw input[role="switch"], .na-sw input[role="switch"]::after { transition: none; } }
 
@@ -500,4 +504,10 @@ html.amp-na #view .amp-help + .amp-row { margin-top: 14px; }
   html.amp-na #view :is(.amp-or-card, .amp-tl-it, .amp-pg-ci):hover, html.amp-na #view :is(.amp-or-card, .amp-tl-it).sel { border-color: var(--accent); }
   html.amp-na #view :is(.amp-or-det, .amp-or-empty, .amp-tl-main) { border-radius: 22px; } html.amp-na #view :is(.amp-or-card, .amp-tl-it, .amp-pg-ci) { border-radius: 18px; }
   html.amp-na #view .amp-q-lead { margin-bottom: 14px; }
+}
+/* Drucken (Etiketten, Kosten …, Community #100, 20.12.2026): Menüs der neuen Ansicht und ihr Platz am Rand nicht mitdrucken,
+   sonst verdeckt die Leiste die erste Spalte bzw. letzte Reihe und der Bogen sitzt um den Rand verschoben */
+@media print {
+  html.amp-na :is(.na-rail, .na-menu, .na-top, .na-bar, .na-sheet) { display: none !important; }
+  html.amp-na body.cm-fm { padding: 0 !important; margin: 0 !important; }
 }
