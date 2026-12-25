@@ -54,10 +54,10 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         side.backgroundColor = .clear
         side.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(side)
-        let sw = side.trailingAnchor.constraint(equalTo: g.leadingAnchor, constant: 0)
-        sideW = sw
         view.addSubview(web)
         let g = view.safeAreaLayoutGuide
+        let sw = side.trailingAnchor.constraint(equalTo: g.leadingAnchor, constant: 0)
+        sideW = sw
         topSafe = web.topAnchor.constraint(equalTo: g.topAnchor)
         topEdge = web.topAnchor.constraint(equalTo: view.topAnchor)
         NSLayoutConstraint.activate([

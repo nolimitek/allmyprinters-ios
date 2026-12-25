@@ -9362,7 +9362,7 @@ function bars() {
   const color = barHex(top); if (!color) return;
   const fb = document.querySelector('.na-bar'); const ra = document.querySelector('.na-rail'); if (fb && !barRo && window.ResizeObserver) { barRo = new ResizeObserver(() => setTimeout(bars, 0)); barRo.observe(fb); if (ra) barRo.observe(ra); }
   const foot = (fb && fb.getClientRects().length && barHex(fb)) || color;
-  const rr = ra && ra.getClientRects().length && ra.getBoundingClientRect(), on = rr && rr.width && rr.left <= 0 && rr.right < innerWidth / 2 && rr.bottom >= innerHeight - 1, side = (on && barHex(ra)) || '', sideW = side ? Math.round(rr.right) : 0;
+  const rr = ra && ra.getClientRects().length && ra.getBoundingClientRect(), on = rr && rr.width && rr.left <= 0 && rr.right < innerWidth / 2 && rr.bottom >= innerHeight - 1, side = (on && (barHex(ra) || barHex(document.body) || barHex(document.documentElement))) || '', sideW = side ? Math.round(rr.right) : 0;
   const k = color + foot + side + sideW; if (k === barLast) return; barLast = k;
   const rgb = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
   native('bars', { color, foot, side, sideW, dark: (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 < 0.5 }).catch(() => { barLast = ''; });
