@@ -1,0 +1,31 @@
+Xcode 27.1
+Build version 27A9275
+	iOS 27.1                      	-sdk iphoneos27.1
+Bundle-ID vorhanden: com.allmyprinters.app
+Team-ID: VVWTX2F9BH
+Push-Berechtigung: an
+Bundle-ID vorhanden: com.allmyprinters.app.notify
+App in App Store Connect: AllMyPrinters (id 6838309171)
+Zertifikat aus dem Cache weiterverwendet (noch 332 Tage)
+Profil: AMP CI AppStore 446f329c-0c86-4358-bfff-9ef9914422d3 bis 2027-11-23T14:28:19.000+00:00
+Profil: AMP CI Notify 6efcf260-04a6-42ee-bb73-909716f3185a bis 2027-11-23T14:28:19.000+00:00
+  1) 11D05B4CBCBDCABFCDC8CB309E0062C449982D9D "Apple Distribution: Christian Hietzker (VVWTX2F9BH)"
+     1 valid identities found
+Archiv ok, Build 37
+total 7168
+drwxr-xr-x  6 runner  staff      192 Dec 25 18:37 .
+drwxr-xr-x  4 runner  staff      128 Dec 25 18:37 ..
+-rw-r--r--  1 runner  staff  3613391 Dec 25 18:37 AllMyPrinters.ipa
+-rw-r--r--  1 runner  staff     3151 Dec 25 18:37 DistributionSummary.plist
+-rw-r--r--  1 runner  staff      882 Dec 25 18:37 ExportOptions.plist
+-rw-r--r--  1 runner  staff    42800 Dec 25 18:37 Packaging.log
+Running altool at path '/Applications/Xcode_27.1.app/Contents/SharedFrameworks/ContentDelivery.framework/Resources/altool'...
+
+2026-12-25 18:39:11.924  INFO: [ContentDelivery.Uploader.75C902D2C0] 
+==========================================
+UPLOAD SUCCEEDED with no errors
+Delivery UUID: 10b7d96a-932a-45e6-adcb-04c57a4f403c
+Transferred 3613391 bytes in 2.537 seconds (1.4MB/s, 11.394Mbps)
+==========================================
+No errors uploading archive at 'build/export/AllMyPrinters.ipa'.
+HOCHGELADEN: 0.28.0 (37)
