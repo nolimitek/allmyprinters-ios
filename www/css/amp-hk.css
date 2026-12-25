@@ -959,3 +959,6 @@ html.na-hk .amp-lw-act { position: sticky; z-index: 5; bottom: 0; margin: 0 -4px
 
 /* Karte in „Meine Modelle“: „3× gedruckt · vor 28 Std.“ war am Handy abgeschnitten → darf umbrechen (25.12.2026) */
 html.amp-na.na-hk #view .lbcard .amp-lbst > span { display: block; white-space: normal; overflow: visible; text-wrap: balance; }
+/* schmales Suchfeld (Tablet hochkant): kurzer Hinweis statt „Datei hierher zi…“ */
+html.na-hk .na-search { container-type: inline-size; } .na-search .hk-ss { display: none; }
+@container (max-width: 415px) { html.na-hk .na-search > span:not(.hk-ss) { display: none; } html.na-hk .na-search > .hk-ss { display: block; } }

@@ -19712,7 +19712,7 @@ function naBuild() {
   const menu = document.createElement('nav'); menu.id = 'naMenu'; menu.className = 'na-menu';
   const top = document.createElement('header'); top.id = 'naTop'; top.className = 'na-top';
   top.innerHTML = `<button type="button" class="na-title" id="naTitle" aria-expanded="false" aria-controls="naSheet"><span></span>${naI('down', 16)}</button>
-    <button type="button" class="na-search" id="naSearch" aria-haspopup="dialog">${naI('search', 18)}<span>${esc(t(hk ? 'hk_search' : 'na_search'))}</span>${hk ? '' : `<kbd>${esc(nxKbd())}</kbd>`}</button><span class="na-grow"></span>
+    <button type="button" class="na-search" id="naSearch" aria-haspopup="dialog">${naI('search', 18)}<span>${esc(t(hk ? 'hk_search' : 'na_search'))}</span>${hk ? `<span class="hk-ss">${esc(t('hk_search_s'))}</span>` : ''}${hk ? '' : `<kbd>${esc(nxKbd())}</kbd>`}</button><span class="na-grow"></span>
     <div class="na-tools"><button type="button" data-nat="search" class="na-only-s" aria-label="${esc(t('na_search'))}" title="${esc(t('na_search'))}">${naI('search')}</button>
       <button type="button" data-nat="scan" aria-label="${esc(t('scan_btn'))}" title="${esc(t('scan_btn'))}">${naI('scan')}</button>
       <a href="#news" class="na-not-p nx-news" aria-label="${esc(t('amp_news_h'))}" title="${esc(t('amp_news_h'))}">${naI('bell')}<i></i></a>
