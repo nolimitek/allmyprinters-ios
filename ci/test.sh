@@ -51,6 +51,10 @@ if [ -n "$V2" ]; then
   i=0; while [ "$(VER)" != "$V2" ] && [ $i -lt 120 ]; do sleep 2; i=$((i + 2)); done
   [ "$(VER)" = "$V2" ]; ok $? "Update $V1 → $V2 über signierte Versionsliste (${i}s)"
 fi
+# eingebaute Fehldruck-Erkennung (25.12.2026) mit den installierten Dateien
+RT="$HOME/Library/Application Support/AllMyPrinters/runtime"
+APPD=$(find "$HOME/Library/Application Support/AllMyPrinters" -name spaghetti-worker.js -print 2>/dev/null | sort | tail -1); APPD=$(dirname "$(dirname "$APPD")")
+"$RT/node/bin/node" "$HERE/ci/spag.js" "$APPD" "$RT/ffmpeg/ffmpeg" > "$T/spag.txt" 2>&1; echo "---- Erkennung ($?), $(find "$HOME/Library/Application Support/AllMyPrinters" -name ort.node.min.js | wc -l | tr -d ' ')x ort" >> "$T/spag.txt"; cat "$T/spag.txt" | sed "s#$HOME#~#g" | tee -a "$REP"
 VB=$(VER)
 sudo launchctl kickstart -k system/com.allmyprinters.agent; sleep 2
 i=0; while ! H >/dev/null && [ $i -lt 60 ]; do sleep 1; i=$((i + 1)); done
