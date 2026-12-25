@@ -2,7 +2,8 @@
 //   node ci/spag.js <app-ordner> <ffmpeg>        spag.jpg ist ein selbst gezeichnetes Knäuel, kein fremdes Bild.
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { execFileSync } = require('child_process');
-const [, , APP, FF] = process.argv; process.env.AMP_PLATFORM = 'mac'; process.env.AMP_FFMPEG = FF; process.env.AMP_TEST = '1'; process.env.AMP_AI_EVERY = '0';
+const [, , APP, FF] = process.argv; process.env.AMP_PLATFORM = 'mac'; process.env.AMP_FFMPEG = FF; process.env.PATH = path.dirname(FF) + ':/usr/bin:/bin:/usr/sbin:/sbin';   // wie launcher/main.go
+ process.env.AMP_TEST = '1'; process.env.AMP_AI_EVERY = '0';
 const D = fs.mkdtempSync(path.join(os.tmpdir(), 'spag-')), img = fs.readFileSync(path.join(__dirname, 'spag.jpg')), sleep = ms => new Promise(r => setTimeout(r, ms));
 let bad = 0; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FEHL ') + 'Erkennung: ' + m); if (!c) bad++; };
 const kids = () => execFileSync('ps', ['-axo', 'pid,ppid,rss,args']).toString().split('\n').filter(l => l.includes('spaghetti-worker') && +l.trim().split(/\s+/)[1] === process.pid).map(l => l.trim().split(/\s+/));
