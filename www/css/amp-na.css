@@ -82,7 +82,7 @@ html.amp-na body.cm-fm .na-lbfind { display: inline-flex; align-items: center; g
 [aria-checked="true"] > .na-swi { background: var(--na-tape); } [aria-checked="true"] > .na-swi::after { left: 21px; }
 
 /* ── Kopf ── */
-.na-top { display: flex; align-items: center; gap: 12px; box-sizing: border-box; padding: 18px 36px 0; }
+.na-top { display: flex; align-items: center; gap: 12px; box-sizing: border-box; padding: calc(18px + env(safe-area-inset-top, 0px)) 36px 0; }
 .na-title { display: none; align-items: center; gap: 8px; min-width: 0; border: 0; background: none; padding: 6px 4px; margin: 0; font-size: 22px !important; font-weight: 800 !important; letter-spacing: -0.02em; color: var(--text); }
 .na-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .na-title svg { flex: none; }
@@ -453,9 +453,9 @@ html.amp-na #view .amp-lbrec { margin-bottom: 20px; } html.amp-na #view .amp-lbr
 @media (min-width: 768px) and (max-width: 1099px) {
   .na-rail { width: 96px; }
   html.amp-na body.cm-fm { padding-left: 96px; }
-  .na-top { padding: 16px 24px 0; } .na-title { display: inline-flex; flex: 0 0 auto; max-width: 46%; } html.amp-na #view { padding: 22px 24px 60px; }
+  .na-top { padding: calc(16px + env(safe-area-inset-top, 0px)) 24px 0; } .na-title { display: inline-flex; flex: 0 0 auto; max-width: 46%; } html.amp-na #view { padding: 22px 24px 60px; }
   .na-rail a[data-na] { font-size: 12px; } .na-rail a[data-na="settings"] { font-size: 11px; letter-spacing: -0.02em; }
-  .na-sheet { inset: 0 auto 0 96px; width: 300px; padding-top: 84px; box-shadow: 12px 0 30px rgba(0, 0, 0, 0.18); }
+  .na-sheet { inset: 0 auto 0 96px; width: 300px; padding-top: calc(84px + env(safe-area-inset-top, 0px)); box-shadow: 12px 0 30px rgba(0, 0, 0, 0.18); }
   html.na-open .na-top { position: relative; z-index: 41; pointer-events: none; } html.na-open .na-title { pointer-events: auto; } html.na-open .na-search { visibility: hidden; }
 }
 @media (max-width: 1280px) { .na-hero { flex-direction: column; gap: 18px; } .na-hero:not(.na-idle) .na-nocam { flex: none; } .na-hero .na-cam .pcam:not(.amp-full) .pcam-img { aspect-ratio: 16 / 9; min-height: 0; flex: none; } .na-hb { padding: 0 4px; } .na-hero.na-idle { flex-direction: row; } .na-hero.na-idle .na-cam:not(.na-nocam) { flex: 3 1 0; } }
