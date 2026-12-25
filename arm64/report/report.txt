@@ -1,0 +1,35 @@
+macOS 27.0.1 arm64
+OK   ffmpeg: Testfilm erzeugt
+OK   ffmpeg: Einzelbilder als MJPEG (  130265 B)
+OK   ffmpeg: Graustufen 64×48 (3072 B)
+OK   ffmpeg: https (Secure Transport)
+OK   ffmpeg: Signatur gültig
+Version 0.38.8, Update auf 0.38.8.1
+OK   install.sh läuft durch
+OK   Agent antwortet (/health 0.38.8)
+OK   Agent läuft als Benutzer, nicht als root
+OK   launchd: Dienst läuft
+OK   Verknüpfung in /Applications
+OK   Oberfläche /www/index.html
+OK   /health meldet printing (Wach halten)
+OK   FFmpeg mitinstalliert
+OK   Update 0.38.8 → 0.38.8.1 über signierte Versionsliste (16s)
+OK   Erkennung: eingebaut, noch nichts geladen
+OK   Erkennung: Modell geladen und geprüft (2 s )
+OK   Erkennung: rechnet, ms je Bild: 1441 1231 1261 1298 
+OK   Erkennung: Knäuel erkannt: 8 Treffer, höchster Wert 0.2799
+OK   Erkennung: Kamerabild eines laufenden Drucks bewertet
+OK   Erkennung: ein eigener Prozess (889 MB)
+OK   Erkennung: hart beendet → neuer rechnet weiter
+OK   Erkennung: ausgeschaltet → Prozess weg
+---- Erkennung (0), 2x ort
+OK   Neustart des Dienstes: wieder da mit 0.38.8.1
+OK   genau ein Agent-Prozess (1)
+OK   erneut installieren (Aktualisieren)
+OK   nach erneutem Installieren: 0.38.8.1 (Update bleibt)
+OK   Datenordner da
+OK   entfernen
+OK   nach dem Entfernen: Port frei
+OK   Dienst-Datei und Verknüpfung weg
+OK   Daten bleiben, Programm weg
+OK   kein Agent-Prozess mehr

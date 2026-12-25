@@ -1,0 +1,2 @@
+macOS will ask for your Mac password to remove the background service (nothing appears while you type).
+✓ AllMyPrinters Agent removed. Your data stays in /Users/runner/Library/Application Support/AllMyPrinters/data
