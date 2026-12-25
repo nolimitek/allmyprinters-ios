@@ -98,11 +98,17 @@ window.FMViewer = function (root, S) {
     var bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9;
     bed.forEach(function (p) { bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); by0 = Math.min(by0, p[1]); by1 = Math.max(by1, p[1]); });
     var hasBed = bed.length >= 3 && bx1 > bx0 && by1 > by0;
-    return {bed: bed, lod: lod, lends: lends, inst: inst.subarray(0, k * 7), core: core.subarray(0, kc * 7), ends: ends, cends: cends, zs: zs,
+    return {mb: [x0, x1, y0, y1, top], bed: bed, lod: lod, lends: lends, inst: inst.subarray(0, k * 7), core: core.subarray(0, kc * 7), ends: ends, cends: cends, zs: zs,
       cx: hasBed ? (bx0 + bx1) / 2 : (x0 + x1) / 2, cy: hasBed ? (by0 + by1) / 2 : (y0 + y1) / 2, cz: top / 2,
       ext: Math.max(20, (x1 - x0) / 2, (y1 - y0) / 2, top * 0.6, hasBed ? Math.hypot(bx1 - bx0, by1 - by0) / 2 : 0)};   // Diagonale: das Bett steht schräg im Bild
   }
 
+  function ampFit(w, h) {
+    var cY = Math.cos(yaw), sY = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), b = view.mb, P = view.bed.map(function (p) { return [p[0], p[1], 0]; }), X = 1, U = 1, D = 1;
+    [0, b[4]].forEach(function (z) { P.push([b[0], b[2], z], [b[0], b[3], z], [b[1], b[2], z], [b[1], b[3], z]); });
+    P.forEach(function (p) { var x = p[0] - view.cx, y = p[1] - view.cy, v = cp * (cY * y - sY * x) + sp * (p[2] - view.cz); X = Math.max(X, Math.abs(cY * x + sY * y)); U = Math.max(U, v); D = Math.max(D, -v); });
+    var s = Math.min(w, h) / (view.ext * 2.4); return Math.max(0.6, Math.min(3, 0.94 * w / 2 / s / X, 1.04 * h / 2 / s / U, 0.84 * h / 2 / s / D));
+  }
   function loadPreview(url) {
     view = null; draw();
     if (!gl) { layerTxtEl.textContent = S.psd_nogl; return; }
@@ -124,7 +130,7 @@ window.FMViewer = function (root, S) {
       for (var g = Math.ceil(bx0 / 25) * 25; g < bx1; g += 25) v.push(g, by0, 0, g, by1, 0);
       for (g = Math.ceil(by0 / 25) * 25; g < by1; g += 25) v.push(bx0, g, 0, bx1, g, 0);
       bedBuf = bedBuf || gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bedBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); bedCount = v.length / 3;
-      maxL = view.ends.length; zoom = 1;
+      maxL = view.ends.length; zoom = document.documentElement.classList.contains('na-hk') ? 0 : 1;
       layerEl.max = maxL; layerEl.value = maxL; layerTxt(); draw();
     }).catch(function (e) { layerTxtEl.textContent = fmt(S.psd_err_generic, e.message); });
   }
@@ -150,7 +156,8 @@ window.FMViewer = function (root, S) {
     // Welt-Y geht gespiegelt ein (Spalte y negiert, Mitte −cy): die Achsen bildeten sonst ein linkshändiges System und
     // die Vorschau zeigte alles spiegelverkehrt — Schriftzug „Hietzi“ des Anhänger-Generators (09.10.2026). So steht
     // die Kamera vorne (−Y) und sieht das Bett wie am Drucker.
-    var s = Math.min(w, h) / (view.ext * 2.4) * zoom, kx = 2 * s / w, ky = 2 * s / h, kz = 1 / (view.ext * 6);
+    if (!zoom && w > 60 && h > 60) zoom = ampFit(w, h);
+    var s = Math.min(w, h) / (view.ext * 2.4) * (zoom || 1), kx = 2 * s / w, ky = 2 * s / h, kz = 1 / (view.ext * 6);
     var cY = Math.cos(yaw), sY = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), cx = view.cx, cy = -view.cy, cz = view.cz;
     var r0 = [kx * cY, kx * sY, 0, -kx * (cY * cx - sY * cy)];
     var r1 = [-ky * cp * sY, ky * cp * cY, ky * sp, ky * (cp * (sY * cx + cY * cy) - sp * cz) - 0.12];

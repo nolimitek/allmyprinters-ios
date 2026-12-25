@@ -582,6 +582,9 @@ function colDist(a, b) {
 }
 /** Grundmaterial: „PLA Matte“, „PLA+“, „TPU-95A“ → PLA, PLA, TPU; „PLA-CF“ → PLACF */
 const matBase = m => { const u = String(m || '').toUpperCase().replace(/-?\d+A\b.*$/, '').trim(); const w = u.split(/\s+/)[0] || ''; return w.replace(/\+/g, '').replace(/[^A-Z]/g, ''); };
+/** Material-Familie zum Vergleichen vor dem Druck (24.12.2026, #118): „PLA Silk“, „Hyper PLA“, „PLA-CF“ → PLA; unbekannt → '' (dann wird nicht verglichen) */
+const MAT_FAM = [['PCTG', /PCTG/], ['PETG', /PET-?G/], ['PLA', /PLA|\bSILK\b/], ['PC', /\bPC\b/], ['ASA', /\bASA/], ['ABS', /\bABS/], ['TPU', /TP[UE]|\bFLEX/], ['PVA', /\bPVA|BVOH/], ['HIPS', /HIPS/], ['PA', /\bPA(?![B-GI-Z])|\bPPA|NYLON/], ['PP', /\bPP\b/], ['PET', /\bPET\b/]];
+const matFam = m => { const u = String(m || '').toUpperCase(), f = MAT_FAM.find(x => x[1].test(u)); return f ? f[0] : ''; };
 /** Katalogeintrag zum Chip: gleicher Hersteller, gleiches Grundmaterial, Untertyp im Namen (Basic = ohne), nächste Farbe (höchstens 150). */
 async function chipCat(c) {
   if (!c.vendor || !c.colors.length) return null;
@@ -697,6 +700,67 @@ function slotDiff(entry) {
     const cd = es.color && !sp.color_hexes ? colDist(es.color, sp.color_hex) : null;
     if (mb || (cd !== null && cd > 150)) es.diff = { material: es.material || null, color: es.color || null };
   }
+}
+
+/**
+ * Fächer beobachten (24.12.2026, Community #117 Burnie, Kobra X mit selbst beschriebenen RFID-Tags; nur Agent):
+ *  - Spule vom Fach lösen, wenn der Drucker es rund 30 s lang als leer meldet (es.gone, nur Anycubic LAN: Status 4) und vorher belegt gemeldet hatte
+ *    (sl.seen). Eine vorab in ein leeres Fach gelegte Zuordnung bleibt also. Nie während eines Drucks: Der Verbrauch wird am Druckende noch auf die
+ *    richtige Spule gebucht, die 30 s zählen danach. Kommt dieselbe Meldung zurück (Spule kurz herausgenommen), steckt auch dieselbe Spule wieder drin.
+ *  - es.sug: Material/Farbe im Fach passt genau zu einer freien Spule → „Ist das #5 …?“ (amp-views ampSlotX). Mit zugeordneter Spule nur, wenn sich die
+ *    Meldung seit der Zuordnung geändert hat (sl.base) – also nie gleich nach einer Wahl von Hand; nach „Leeren“ von Hand gilt sl.no.
+ */
+const slotMs = () => { try { return +localStorage.getItem('amp_slot_ms') || 30000; } catch (e) { return 30000; } };
+/** „#34 eSun Solid White (PETG)“ — Spoolman-Nummer wie in der Oberfläche (spoolNo) */
+const spLabel = s => ((/^spoolman:(\d+)$/.exec(s.ext_ref || '') || [])[1] ? 'Spoolman #' + s.ext_ref.slice(9) : '#' + s.id) + ' ' + [s.brand, s.color_name].filter(Boolean).join(' ') + (s.material ? ' (' + s.material + ')' : '');
+const spColDist = (sp, c) => { const L = [sp.color_hex, ...String(sp.color_hexes || '').split(',')].filter(Boolean).map(h => colDist(h, c)).filter(d => d !== null); return L.length ? Math.min(...L) : null; };
+/** Freie Spule zu Material + Farbe eines Fachs: genau gleiche Farbe geht vor, sonst fast gleiche; nur wenn es genau eine ist */
+function slotGuess(sl, es) {
+  const same = s => (matFam(s.material) && matFam(es.material) ? matFam(s.material) === matFam(es.material) : matBase(s.material) === matBase(es.material));
+  const c = db.spools.filter(s => !s.archived_at && leftOf(s) > 0 && s.id !== sl.spool_id && same(s) && !db.slots.some(x => x !== sl && x.spool_id === s.id))
+    .map(s => ({ s, d: spColDist(s, es.color) })).filter(x => x.d !== null && x.d <= 30);
+  const ex = c.filter(x => x.d < 1), L = ex.length ? ex : c;
+  return L.length === 1 ? L[0] : null;
+}
+function slotWatch(p, entry, L) {
+  if (!entry.online || spOff()) return;
+  const W = L.slW || (L.slW = {}), t = Date.now(), busy = !!(entry.busy || entry.job || (p.hist && p.hist[0] && p.hist[0].status === 'in_progress'));
+  let ch = false;
+  for (const es of entry.slots || []) {
+    if (es.single || es.unknown || es.chip) continue;
+    const sl = db.slots.find(x => x.id === es.slot_id); if (!sl) continue;
+    const val = es.material ? es.material + '|' + (es.color || '') : es.gone ? '-' : '';
+    if (!W[es.index] || W[es.index].v !== val) W[es.index] = { v: val, at: t };
+    if (busy) W[es.index].at = t;
+    const calm = t - W[es.index].at >= slotMs();
+    if (es.gone) {
+      if (sl.spool_id && sl.seen && calm) {
+        sl.prev = { id: sl.spool_id, v: sl.seen }; sl.spool_id = null; delete sl.seen; delete sl.base; es.spool_id = null; ch = true;
+        diag({ a: 'slot_out', p: kindOf(p), m: p.model || '', d: 'slot ' + (es.index + 1) });
+      }
+      continue;
+    }
+    if (!es.material) continue;
+    if (!sl.spool_id && sl.prev) {
+      const old = db.spools.find(s => s.id === sl.prev.id && !s.archived_at);
+      if (!old || (calm && sl.prev.v !== val) || db.slots.some(x => x !== sl && x.spool_id === sl.prev.id)) { delete sl.prev; ch = true; }
+      else if (sl.prev.v === val && (calm || busy)) {
+        sl.spool_id = es.spool_id = old.id; delete sl.prev; ch = true;
+        if (sl.pending_g >= 0.5) book(old, sl.pending_g * adjOf(p.id), 'print', 'pending', '', printerName(p.id), true, { pid: p.id, raw: sl.pending_g });
+        sl.pending_g = 0; es.pending_g = 0;
+      }
+    }
+    if (sl.spool_id) {
+      if (sl.seen !== val) { sl.seen = val; ch = true; }
+      if (!sl.base) { sl.base = val; ch = true; }
+    }
+    if (busy || !calm || !es.color || es.locked || sl.hidden || sl.prev || (sl.spool_id ? sl.base === val : sl.no === val)) continue;
+    const cur = sl.spool_id ? db.spools.find(s => s.id === sl.spool_id) : null, g = slotGuess(sl, es);
+    if (!g) continue;
+    if (cur && matBase(cur.material) === matBase(es.material)) { const d = spColDist(cur, es.color); if (d !== null && d <= g.d) continue; }   // die zugeordnete passt genauso gut
+    es.sug = { id: g.s.id, name: spLabel(g.s), color: g.s.color_hex || null };
+  }
+  if (ch) persist();
 }
 
 function addLocation(name) {
@@ -1206,6 +1270,7 @@ const qs = o => Object.entries(o).map(([k, v]) => encodeURIComponent(k) + (v ===
 const MR_OBJ = ['webhooks', 'print_stats', 'virtual_sdcard', 'display_status', 'extruder', 'heater_bed', 'mmu', 'mmu_machine', 'box', 'box_extras', 'save_variables', 'multi_color_controller', 'toolhead', 'print_task_config', 'AFC', 'gcode_move', 'filament_detect', 'ace'];
 // Snapmaker U1: Spulen-Chip je Kopf (14.12.2026) — nur im Agenten abgefragt (chipSlots), die App ohne Agent bleibt wie sie ist
 const AG_ON = !!(window.FM && FM.agent);
+const APP_PIC = !AG_ON && !!(window.AMPNative && AMPNative.known);   // Apps ab 0.28: Titelfoto aus der 3MF und gezeichnete Modelle (Design „Hell und Dunkel“)
 const MR_ATTRS = { gcode_move: 'speed_factor', toolhead: 'extruder', filament_detect: 'info', print_task_config: 'filament_type,filament_color_rgba,filament_exist,extruder_map_table,extruders_used,reprint_info',
                    AFC_lane: 'name,lane,extruder,map,material,color,spool_id,load,prep,tool_loaded', AFC_stepper: 'name,lane,extruder,map,material,color,spool_id,load,prep,tool_loaded',
                    AFC: 'lanes', box_extras: 'box_drying_state', save_variables: 'variables', multi_color_controller: 'box',
@@ -1811,7 +1876,7 @@ async function modelFromFile(p, fn) {
 const badModel = m => /^\s*;|=|\bprinter_(structure|technology|variant|notes|settings_id|model)\b/.test(String(m || ''));
 
 function finish(p, entry, L) {
-  if (AG_ON) slotDiff(entry);   // andere Spule im Fach? / neu vom Chip (14.12.2026)
+  if (AG_ON) { slotWatch(p, entry, L); slotDiff(entry); }   // Fach leer → Spule lösen, passende Spule vorschlagen (#117); andere Spule im Fach? / neu vom Chip (14.12.2026)
   const done = db.jobs.filter(j => j.printer_id === p.id && j.status !== 1 && j.state !== 'before_connect').sort((a, b) => ts(b.end || b.start) - ts(a.end || a.start) || (+b.id || 0) - (+a.id || 0))[0];   // gleiche Sekunde → der neuere (14.12.2026)
   if (done) entry.last = { id: done.id, status: done.status, title: done.title, end: done.end, mk: true };
   if (!entry.slots.length) {   // offline: Fächer aus der Datenbank zeigen, damit die Zuordnung sichtbar bleibt
@@ -2563,6 +2628,8 @@ function jobEntry(L, c, remainS, layer) {
 // 'jobthumbs' (nicht in den Daten und Sicherungen), höchstens 30 Bilder. Schlüssel: Drucker + Dateiname ohne Endung und Sonderzeichen —
 // Drucker melden den Namen mal mit, mal ohne Endung, Bambu/Elegoo mit _ statt Leerzeichen, manche gekürzt.
 let JT = null;
+/** Name ohne „(bearbeitet)“, „- Platte 2“ und angehängte Nummer (aus dem Editor gespeichert bzw. gedruckt): so findet ein Druck sein Grundmodell */
+const jtBase = k => { for (let i = 0; i < 6; i++) { const q = k.replace(/(bearbeitet|edited|modifie?|editado|modificato|bewerkt|(platte|plate|plateau|placa|piatto|plaat)\d{1,2})\d{0,2}$/, ''); if (q === k || q.length < 4) break; k = q; } return k; };
 const jtName = n => String(n || '').split('/').pop().replace(/\.(gcode\.3mf|gcode|bgcode|3mf|gco|g)$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 async function jtLoad() {
   if (JT) return JT;
@@ -3307,6 +3374,7 @@ function acPhase(S) {
 async function acSync(p, force) {
   const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
   const entry = baseEntry(p, 'anycubic');
+  if (acfOk(p)) entry.files = 'ac';   // Dateien am Drucker (#119)
   let st;
   try { await acOpen(p); st = await native('live_state', { key: acKey(p) }); } catch (e) { st = { connected: false, err: e.message }; }
   const S = (st && st.state) || {};
@@ -3328,7 +3396,7 @@ async function acSync(p, force) {
   entry.ctl = acCtl(p, L, S, ph.busy);
   entry.stats = { prints: null, hours: null, fw: info.version || info.firmware_version || null };
   const li = S.lanInfo || {};
-  if (!p.model || p.model === 'Anycubic') { const m = acModel(li.modelId || info.model_id, li.modelName); if (m) { p.model = m; persist(); } }
+  if (!p.model || p.model === 'Anycubic') { const m = acModel(li.modelId || info.model_id, li.modelName); if (m) { p.model = m; persist(); if (acfOk(p)) entry.files = 'ac'; } }
   // ACE: je Box 4 Fächer; eine Box „1–4“, mehrere „1-1 … 2-4“ (wie 3DSEARCH); Fach-status 5 = Spule drin, 4 = LEER, type "" = leer.
   // Status 4 behält Material/Farbe/SKU der letzten Spule (Dennys Rohdaten 29.09.2026, printer_cloud_lib.php) — vorher zählte die App
   // nur „type gesetzt“ → Phantomspule im geleerten Fach, Abbuchung darauf. SimplyPrint zählt ebenfalls nur 5 (beobachtet 17.11.2026).
@@ -3351,7 +3419,7 @@ async function acSync(p, force) {
         const sl = slotRow(p.id, idx);
         entry.slots.push({ slot_id: sl.id, index: idx, label: many ? (pos + 1) + '-' + (i + 1) : String(i + 1), material: filled ? String(s.type).slice(0, 30) : null,
           color: filled ? acRgb(s.color) : null, sku: filled ? s.sku || null : null, remain_pct: filled && +s.consumables_percent > 0 && +s.consumables_percent <= 100 ? Math.round(+s.consumables_percent) : null,
-          spool_id: sl.spool_id, pending_g: Math.round(sl.pending_g || 0), locked: false, inuse: ph.busy && +b.loaded_slot === i });
+          spool_id: sl.spool_id, pending_g: Math.round(sl.pending_g || 0), locked: false, inuse: ph.busy && +b.loaded_slot === i, ...(+s.status === 4 && boxes !== p.acBox ? { gone: true } : {}) });
       }
       const ds = b.drying_status || {};
       // Box −1 = eingebauter Fachwechsler der Kobra X: nur Zuführung, kein Trockner (anycubic_ha_local const.py, Issue #8; zweite Prüfung 11.11.2026)
@@ -3683,6 +3751,35 @@ async function plugState(p, L, force) {
   catch (e) { L.plugSt = { on: null, w: null, at: Date.now(), err: e.message || 'plug_net' }; if (!st || st.err !== L.plugSt.err) diag({ a: 'plug', p: kindOf(p), m: p.model || '', err: L.plugSt.err, d: p.plug.t }); }
   return L.plugSt;
 }
+/** Klipper nach dem Einschalten über die Steckdose (23.12.2026, Community #115 Burnie: der Pi läuft weiter, nur der Drucker hängt an der Dose).
+ *  Klipper hat dann die Platine verloren und bleibt in „shutdown“, bis jemand FIRMWARE_RESTART schickt. Bis PWR_WAIT nach dem Einschalten
+ *  nachsehen und frühestens nach 10 s (wie mrWakeWait) genau einmal neu starten — nur wenn wir selbst eingeschaltet haben (plugSet) und Klipper
+ *  den Verlust der Platine nennt (MR_LOST). Jeder andere Grund (Heizung, Not-Aus …) ist ein echter Fehler: sofort aufhören, Meldung zeigen.
+ *  Solange L.plugWake steht, zeigt die Karte „Startet“ (plugSync). */
+const MR_LOST = /Lost communication with MCU '|mcu '[^']*': Unable to connect/i;
+async function plugWake(p, L) {
+  const w = L.plugWake = { at: Date.now() }, lim = pwrWait(), sec = () => Math.round((Date.now() - w.at) / 1000) + ' s';
+  let sent = false, last = '';
+  while (Date.now() - w.at < lim) {
+    await new Promise(r => setTimeout(r, 2000));
+    if (L.plugWake !== w) return;   // inzwischen ausgeschaltet oder neu eingeschaltet
+    if (!p.plug) break;
+    const i = await mrGet(p, '/printer/info', 3000).catch(() => ({ state: 'unreach' }));
+    if (L.plugWake !== w) return;
+    last = i.state || '';
+    // „ready“ erst nach 10 s glauben: kurz aus und wieder an, dann merkt Klipper den Verlust der Platine erst einige Sekunden später
+    if (last === 'ready' && Date.now() - w.at > 10000) { L.plugWake = null; diag({ a: 'plug_ready', p: kindOf(p), m: p.model || '', d: sec() + (sent ? ' restart' : '') }); return; }
+    if (last !== 'shutdown' && last !== 'error') continue;
+    if (!MR_LOST.test(String(i.state_message || ''))) break;
+    if (!sent && Date.now() - w.at > 10000) {
+      sent = true;
+      const er = await mrPost(p, '/printer/firmware_restart', {}, 5000).then(() => '', x => x.message || 'error');
+      diag({ a: 'plug_restart', p: kindOf(p), m: p.model || '', err: er, d: sec() });
+    }
+  }
+  if (L.plugWake === w) L.plugWake = null;
+  diag({ a: 'plug_ready', p: kindOf(p), m: p.model || '', err: last || 'timeout', d: sec() + (sent ? ' restart' : '') });
+}
 /** In syncOne nach dem Abfragen: Stand an die Karte; Steckdose aus + Drucker weg → „Ausgeschaltet“ statt Fehler (Rückgabe = fertiger Eintrag). */
 async function plugSync(p, L, e) {
   const st = await plugState(p, L, false);
@@ -3691,6 +3788,11 @@ async function plugSync(p, L, e) {
   const pw = plugEntry(p, L);
   if (!e.online && st.on === false) {
     return { ...e, amp_err: undefined, amp_detail: undefined, stale: false, pwr: pw, agent: e.agent ? { ...e.agent, klippy: null, klippy_msg: '' } : e.agent };
+  }
+  // Eben über die Steckdose eingeschaltet und Klipper kommt noch: „Startet“ statt der gelben Klipper-Meldung (plugWake)
+  const ks = L.plugWake && !e.online && !e.amp_err && e.agent ? e.agent.klippy : null;
+  if (ks === 'startup' || ks === 'disconnected' || ((ks === 'shutdown' || ks === 'error') && MR_LOST.test(e.agent.klippy_msg || ''))) {
+    pw.start = true; e.agent = { ...e.agent, klippy: null, klippy_msg: '' };
   }
   e.pwr = pw;
   return null;
@@ -3756,8 +3858,11 @@ async function plugSet(p, inp) {
   const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
   const on = !!inp.on;
   if (!on && L.entry && L.entry.online && L.entry.busy) fail('printer_busy');
+  const was = on && kindOf(p) === 'moonraker' ? (await plugState(p, L, true)).on : null;
   await plugPut(p.plug, on);
   L.plugArm = null;
+  if (!on) L.plugWake = null;
+  else if (was === false) plugWake(p, L).catch(x => console.error('plug wake', x));   // war sie schon an, haben nicht wir eingeschaltet
   await plugState(p, L, true);
   diag({ a: 'plug_set', p: kindOf(p), m: p.model || '', d: p.plug.t + (on ? ' on' : ' off') });
   return { ok: true };
@@ -5057,7 +5162,7 @@ async function printers(inp) {
   await jtLoad();
   for (const e of res) if (e && e.job && !e.job.img) { const img = jtGet(e.id, e.job.name || e.job.title); if (img) { e.job.img = img; e.job.img_render = true; } }
   const off = spOff(), sp = off ? [] : await spools();
-  if (off) { for (const e of res) if (e && e.slots) e.slots = e.slots.map(s => { const x = { ...s, spool_id: null, pending_g: 0 }; delete x.diff; delete x.chip_new; return x; }); }
+  if (off) { for (const e of res) if (e && e.slots) e.slots = e.slots.map(s => { const x = { ...s, spool_id: null, pending_g: 0 }; delete x.diff; delete x.sug; delete x.chip_new; return x; }); }
   else for (const e of res) if (e && e.job) { const sh = jobShort(e.id); if (sh.length) e.job.short = sh; else delete e.job.short; }
   // Einrichtung Schritt 4 „Erster Druck abgebucht“: nur eine echte Buchung auf eine Spule (wie /filament fmp_onboard). Vorher zählte
   // jeder Auftrag 'booked' — auch Verbrauch, der in einem Fach ohne Spule nur wartet (Tester António 21.11.2026: abgehakt ohne Spule)
@@ -5136,22 +5241,25 @@ const jobItem = j => ({
 });
 /** Bild zu einem Druck (20.12.2026, neue Ansicht): Datei der Bibliothek (Druckbuch, sonst gleicher Name), sonst das Bild aus dem G-Code */
 function jobPics() {
-  const byJob = new Map(), byName = new Map();
+  const byJob = new Map(), byName = new Map(), byOrig = new Map(), lc = new Map(), cols = f => { if (!lc.has(f)) { const l = libLast(f); lc.set(f, l ? l.cols : []); } return lc.get(f); };
   for (const f of libItems()) {
-    if (f.loc === 'plate') continue;
-    for (const id of f.jobs || []) byJob.set(id, f);
-    const k = jtName(f.name); if (k.length > 3 && !byName.has(k)) byName.set(k, f);
+    if (f.want) continue;
+    // Gespeicherte Platte: sie wurde gedruckt, nicht ihre einzelnen Teile (die stehen auch im Druckbuch) — sie gewinnt
+    for (const id of f.jobs || []) if (f.loc === 'plate' || !byJob.has(id) || byJob.get(id).loc !== 'plate') byJob.set(id, f);
+    const k = jtName(String(f.name || '').replace(/\//g, ' ')); if (k.length > 3 && !byName.has(k)) byName.set(k, f);   // „/“ im Namen ist hier kein Ordner
+    const o = jtName(String(f.orig || '').replace(/\.stl$/i, '')); if (o.length > 3 && !/^(model|modell|untitled|unbenannt|print|project|projekt|object|plate|platte)\d*$/.test(o) && !byOrig.has(o)) byOrig.set(o, f);   // Dateiname, wenn der Eintrag umbenannt wurde
   }
+  const named = k => byName.get(k) || byOrig.get(k);
   return j => {
-    const f = byJob.get(j.id) || byName.get(jtName(j.title));
-    if (f) return { id: f.id, name: f.name, v: libV(f), photo: !!f.photo, thumb: +(f.plates || [])[0] || 0, remote: f.remote && f.remote.img ? { img: f.remote.img } : null };
+    const n = jtName(j.title), f = byJob.get(j.id) || named(n) || named(jtBase(n));
+    if (f) return { id: f.id, name: f.name, v: libV(f), photo: !!f.photo, thumb: +(f.plates || [])[0] || 0, remote: f.remote && f.remote.img ? { img: f.remote.img } : null, cover: !!f.cover, cs: f.cs ? 1 : 0, ext: f.ext, mesh: !!(f.mesh && f.mplates), mp: libMp(f), drawn: f.drawn || null, last: { cols: cols(f) } };
     const img = jtGet(j.printer_id, j.file || j.title); return img ? { img } : null;
   };
 }
 function jobsOut(inp) {
   const off = +inp.offset || 0, lim = 50;
   const all = db.jobs.slice().sort((a, b) => ts(b.end || b.start) - ts(a.end || a.start));
-  const pic = AG_ON ? jobPics() : null, items = all.slice(off, off + lim).map(j => { const o = jobItem(j); if (pic) { const p = pic(j); if (p) o.pic = p; } return o; });
+  const pic = AG_ON || APP_PIC ? jobPics() : null, items = all.slice(off, off + lim).map(j => { const o = jobItem(j); if (pic) { const p = pic(j); if (p) o.pic = p; } return o; });
   const m0 = Date.now() - 30 * 864e5, mj = db.jobs.filter(j => j.state !== 'before_connect' && ts(j.end || j.start) >= m0);
   const costs = mj.map(j => j.cost).filter(c => c != null);
   // Strom + Verschleiß: fertige und abgebrochene Drucke (die Maschine lief auch bei Abbruch)
@@ -5176,6 +5284,7 @@ async function slotAssign(inp) {
   // Eine Spule steckt immer nur in einem Fach
   db.slots.forEach(s => { if (s.spool_id === spool.id && s !== sl) s.spool_id = null; });
   sl.spool_id = spool.id;
+  delete sl.seen; delete sl.base; delete sl.prev; delete sl.no;   // slotWatch: ab jetzt neu beobachten
   spool.archived_at = null;
   // U1 (14.12.2026): steckt im Kopf gerade ein Chip, gehört er zu der von Hand gewählten Spule (auch fremde Chips ohne Daten)
   const chipNow = AG_ON && live[sl.printer_id] && live[sl.printer_id].chips ? live[sl.printer_id].chips[sl.index] : '';
@@ -5472,6 +5581,23 @@ async function gcodeCheck(file, name) {
 const gchkStr = r => !r ? null : r.skip ? 'skip_' + r.skip + ':1' : Object.entries(r.rules || {}).map(([k, n]) => k + ':' + Math.min(n, 99999)).join(',');
 // ── Ende G-Code-Prüfung ──
 
+/** Klipper hat den Startbefehl nicht beantwortet und druckt nach 30 s nicht (23.12.2026, Afinia H+1: 5× start_timeout ohne Angabe) → womit er gerade
+ *  beschäftigt ist, für die Druckstart-Meldung und das Protokoll. Nur Zustände und Temperaturen, nie Dateinamen oder freier Text.
+ *  err = Fehler beim Startbefehl, st = gesehene Druckzustände, fn=other = es läuft eine andere Datei, no = Abfragen ohne Antwort,
+ *  idle=printing = Klipper arbeitet noch etwas ab (Aufheizen, Referenzfahrt, Makro), ext/bed = Ist/Soll, home = Achsen mit Referenz. */
+async function mrStartWhy(p, s) {
+  const w = x => /^[A-Za-z_]{1,24}$/.test(String(x || '')) ? String(x).toLowerCase() : '-';
+  const er = String((s.err && s.err.message) || ''), out = ['err=' + (w(er) !== '-' ? w(er) : detToks(er).replace(/ /g, '_') || '-'), 'st=' + (s.st.slice(-4).join('>') || '-')];
+  if (s.other) out.push('fn=other');
+  out.push('no=' + s.no + '/' + s.n);
+  const d = s.no < s.n ? await mrGet(p, '/printer/objects/query?webhooks&idle_timeout&virtual_sdcard&toolhead&extruder&heater_bed').catch(() => null) : null;
+  if (d && d.status) {
+    const o = d.status, h = x => x && Number.isFinite(+x.temperature) ? Math.round(+x.temperature) + '/' + Math.round(+x.target || 0) : '-';
+    out.push('kl=' + w((o.webhooks || {}).state), 'idle=' + w((o.idle_timeout || {}).state), 'sd=' + ((o.virtual_sdcard || {}).is_active ? 1 : 0),
+             'ext=' + h(o.extruder), 'bed=' + h(o.heater_bed), 'home=' + (o.toolhead && typeof o.toolhead.homed_axes === 'string' ? w(o.toolhead.homed_axes || 'none') : '-'));
+  }
+  return out.join(' ').slice(0, 120);
+}
 /** Hochladen + Starten je Treiber → Dateiname auf dem Drucker. */
 /** Fertige .gcode.3mf an Bambu (10.12.2026, Druckstarts A1 vom iPhone): project_file braucht den Pfad der Platte, die in der Datei
  *  steckt. Bambu Studio/Orca legen beim Export einer einzelnen Platte nur Metadata/plate_N.gcode hinein (N = Plattennummer) und
@@ -5511,6 +5637,60 @@ async function kxFlushFile(file) {
   const r = await native('gcode_insert', { token: file.token, before: '; HEADER_BLOCK_END', text });
   return { ...file, token: r.token, size: r.size };
 }
+/** Anycubic: Druck einer Datei starten, die auf dem Drucker liegt, und auf den Start warten (nach dem Hochladen: SEND.acl; Dateien am Drucker: acfStart) */
+async function acStart(p, { fname, md5, size, map, opts = {} }) {
+  const kx = /Kobra X/i.test(p.model || '');
+  // Bett nivellieren: Häkchen in Druck- bzw. G-Code-Ansicht (17.11.2026); ohne Angabe wie bisher und wie Anycubic Slicer Next: an
+  const lev = opts.level === false ? 0 : 1;
+  // Vibrationsausgleich / Flusskalibrierung vor dem Druck: Häkchen (21.11.2026), ohne Angabe wie bisher aus
+  const vib = opts.vib ? 1 : 0, flw = opts.flow ? 1 : 0;
+  const sentAt = Date.now();
+  await liveReady(p);   // Verbindung kann während des Uploads abgerissen sein (#49)
+  await liveCmd(p, () => acSend(p, 'print', 'start', kx
+    ? { taskid: String(Math.floor(Math.random() * 1e6)), filename: fname, filepath: '/', task_mode: 1, filetype: 1, md5, filesize: size,
+        ams_settings: { use_ams: map.length > 0, ams_box_mapping: map },
+        task_settings: { auto_leveling: lev, vibration_compensation: vib, flow_calibration: flw, dry_mode: 0, ai_settings: { status: 0, count: 0, type: 1 },
+                         timelapse: { status: 0, count: 0, type: 64 }, drying_settings: { status: 0, target_temp: 0, duration: 0, remain_time: 0 }, model_objects_skip_parts: [] } }
+    : { taskid: '-1', filename: fname, filetype: 1, url: '', md5, filepath: null, project_type: 1, filesize: size,
+        ams_settings: { use_ams: map.length > 0, ams_box_mapping: map },
+        task_settings: { auto_leveling: lev, vibration_compensation: vib, flow_calibration: flw, dry_mode: 0, ai_settings: {}, timelapse: { status: 0 }, drying_settings: {}, model_objects_skip_parts: [] } }));
+  // Auf den Start warten. #84 (Denny, Kobra X, FW 2.0.2.2): nach 30 s „start_timeout“, danach meldete der Drucker „busy“ —
+  // er hatte den Druck also wohl angenommen, nur nicht in der erwarteten Form. Darum bis 60 s warten, und ist er beschäftigt
+  // (vor dem Start war er frei, siehe printer_busy oben), gilt das als unser Druck, auch wenn er die Datei anders nennt; dann mit SEINEM Namen weiter,
+  // damit der Abgleich mit seinem Verlauf den Auftrag findet. Was er gemeldet hat, steht im Protokoll („Problem melden“).
+  // Antwort des Druckers auf print/start (Live.kt print_res_start): code 200 = angenommen, sonst abgelehnt mit Grund (Prüfung 11.11.2026).
+  // Vorher zählte nur der Auftrag im info-Bericht — eine Ablehnung endete erst nach 60 s als „start_timeout“.
+  let seen = '', okAt = 0, softAt = 0, soft = null;
+  for (let i = 0; i < 80; i++) {
+    await new Promise(z => setTimeout(z, 750));
+    const s2 = (await native('live_state', { key: acKey(p) }).catch(() => ({}))).state || {};
+    const ph = acPhase(s2), pf = String(ph.pj.filename || '').split('/').pop();
+    const res = s2.print_res_start && +s2.print_res_start.at >= sentAt ? s2.print_res_start : null;
+    seen = `phase=${ph.phase || '-'} state=${(s2.info || {}).state || '-'} project=${(s2.info || {}).project ? 'yes' : 'no'} name=${!pf ? 'none' : pf === fname ? 'same' : 'other'}`
+      + (res ? ` res=${res.state || '-'}/${res.code ?? '-'}` : '');
+    // Auftrag mit unserer Datei zuerst: Toms Kobra X legte ihn an und antwortete trotzdem 10301 (#90, phase=init name=same)
+    if (ph.busy && pf === fname) { if (softAt) diag({ a: 'send', p: 'acl', m: p.model || '', err: '', d: 'started after 10301, ' + seen }); return fname; }
+    if (res && !okAt) {
+      const code = res.code == null ? null : +res.code, rs = String(res.state || '').toLowerCase();
+      if (code === 10101) fail('printer_busy');
+      // Kobra X: 10301 „Gerät beschäftigt, Zustand unbekannt“ — bis 25 s abwarten, ob der Drucker den Auftrag doch anlegt
+      if (kx && code === 10301) {
+        if (!softAt) { softAt = Date.now(); soft = res; }
+        if (Date.now() - softAt >= 25000) { const e = new Error('start_10301'); e.code = e.message; e.detail = seen + (soft.msg ? ' msg=' + soft.msg : ''); e.msg = soft.msg || ''; throw e; }
+        if (i % 2 === 1) acSend(p, 'info', 'query').catch(() => {});
+      } else if (rs === 'failed' || rs === 'stoped' || (code !== null && code !== 200 && code !== 0)) {
+        const e = new Error('start_' + (code || rs)); e.code = e.message; e.detail = seen + (res.msg ? ' msg=' + res.msg : ''); e.msg = res.msg || ''; throw e;
+      }
+      if (code === 200 || code === 0) okAt = Date.now();
+    }
+    if (ph.busy && pf === fname) return fname;
+    // angenommen, aber der Auftrag taucht im Bericht (noch) nicht auf: nach 20 s als gestartet werten
+    if (okAt && Date.now() - okAt > 20000) { diag({ a: 'send', p: 'acl', m: p.model || '', err: '', d: 'accepted, ' + seen }); return fname; }
+    if (ph.busy) { diag({ a: 'send', p: 'acl', m: p.model || '', err: '', d: (softAt ? 'started after 10301, ' : 'started, ') + seen }); return pf || fname; }   // vorher frei → das ist unser Druck
+    if (i % 4 === 3) acSend(p, 'info', 'query').catch(() => {});
+  }
+  const e = new Error('start_timeout'); e.code = 'start_timeout'; e.detail = seen; throw e;
+}
 const SEND = {
   async moonraker(p, file, name, start, plan, opts) {
     const busyChk = async () => {
@@ -5539,17 +5719,23 @@ const SEND = {
       // Zeilen 25/26). Jetzt etwa 30 s lang alle 3 s nachsehen; läuft er dann nicht, „start_timeout“ statt „timeout“,
       // damit die Tabelle Upload- und Startprobleme unterscheidet.
       if (!/^http_/.test(e.message)) {
-        const until = Date.now() + 30000;
+        const until = Date.now() + 30000, why = { err: e, st: [], other: false, no: 0, n: 0 };
         while (Date.now() < until) {
           await new Promise(r => setTimeout(r, 3000));
           const st = await mrGet(p, '/printer/objects/query?print_stats').catch(() => null);
           const ps = st && st.status && st.status.print_stats;
+          why.n++; if (!ps) why.no++;
+          else {
+            const z = /^[a-z_]{1,12}$/.test(ps.state || '') ? ps.state : '-'; if (why.st[why.st.length - 1] !== z) why.st.push(z);
+            if ((z === 'printing' || z === 'paused') && !String(ps.filename || '').endsWith(fname)) why.other = true;
+          }
           // „error“ nicht als Abbruchgrund: kann noch vom vorigen Druck stehen
           if (ps && (ps.state === 'printing' || ps.state === 'paused') && String(ps.filename || '').endsWith(fname)) { diag({ a: 'mr_start_late', p: p.id, d: e.message + ' ' + Math.round((Date.now() - until + 30000) / 1000) + ' s' }); return fname; }
         }
-        diag({ a: 'mr_start_timeout', p: p.id, err: e.message });
+        const x = new Error('start_timeout'); x.code = 'start_timeout'; x.detail = await mrStartWhy(p, why);
+        diag({ a: 'mr_start_timeout', p: p.id, m: p.model || '', err: e.message, d: x.detail });
         if (unmap) await unmap();
-        fail('start_timeout');
+        throw x;
       } else { if (unmap) await unmap(); throw e; }
     }
     return fname;
@@ -5815,6 +6001,7 @@ const SEND = {
     if (up.status !== 200) fail('upload_' + up.status);
     // Antwort {"code":200,"message":"success"}; Fehler kommen als anderer code mit HTTP 200 (Name, Platz, 3MF-Prüfung)
     { let uc = null; try { uc = JSON.parse(up.text || '').code; } catch (e) {} if (uc != null && ![0, 200].includes(+uc)) fail('upload_c' + uc); }
+    if (acfOk(p)) await acfKeep(p, fname, file, plan);   // Material merken für „Dateien am Drucker“ (#119)
     if (flushTok) native('fileDrop', { token: flushTok }).catch(() => {});
     if (!start) return fname;
     const slots = live[p.id] && live[p.id].entry ? live[p.id].entry.slots : [];
@@ -5827,56 +6014,7 @@ const SEND = {
       const sl = slots.find(z => z.index === x.slot) || {};
       return { paint_index: x.tool ?? i, ams_index: x.slot, paint_color: rgba(x.color || sl.color), ams_color: rgba(sl.color), material_type: sl.material || 'PLA' };
     });
-    // Bett nivellieren: Häkchen in Druck- bzw. G-Code-Ansicht (17.11.2026); ohne Angabe wie bisher und wie Anycubic Slicer Next: an
-    const lev = opts.level === false ? 0 : 1;
-    // Vibrationsausgleich / Flusskalibrierung vor dem Druck: Häkchen (21.11.2026), ohne Angabe wie bisher aus
-    const vib = opts.vib ? 1 : 0, flw = opts.flow ? 1 : 0;
-    const sentAt = Date.now();
-    await liveReady(p);   // Verbindung kann während des Uploads abgerissen sein (#49)
-    await liveCmd(p, () => acSend(p, 'print', 'start', kx
-      ? { taskid: String(Math.floor(Math.random() * 1e6)), filename: fname, filepath: '/', task_mode: 1, filetype: 1, md5, filesize: file.size || 0,
-          ams_settings: { use_ams: map.length > 0, ams_box_mapping: map },
-          task_settings: { auto_leveling: lev, vibration_compensation: vib, flow_calibration: flw, dry_mode: 0, ai_settings: { status: 0, count: 0, type: 1 },
-                           timelapse: { status: 0, count: 0, type: 64 }, drying_settings: { status: 0, target_temp: 0, duration: 0, remain_time: 0 }, model_objects_skip_parts: [] } }
-      : { taskid: '-1', filename: fname, filetype: 1, url: '', md5, filepath: null, project_type: 1, filesize: file.size || 0,
-          ams_settings: { use_ams: map.length > 0, ams_box_mapping: map },
-          task_settings: { auto_leveling: lev, vibration_compensation: vib, flow_calibration: flw, dry_mode: 0, ai_settings: {}, timelapse: { status: 0 }, drying_settings: {}, model_objects_skip_parts: [] } }));
-    // Auf den Start warten. #84 (Denny, Kobra X, FW 2.0.2.2): nach 30 s „start_timeout“, danach meldete der Drucker „busy“ —
-    // er hatte den Druck also wohl angenommen, nur nicht in der erwarteten Form. Darum bis 60 s warten, und ist er beschäftigt
-    // (vor dem Start war er frei, siehe printer_busy oben), gilt das als unser Druck, auch wenn er die Datei anders nennt; dann mit SEINEM Namen weiter,
-    // damit der Abgleich mit seinem Verlauf den Auftrag findet. Was er gemeldet hat, steht im Protokoll („Problem melden“).
-    // Antwort des Druckers auf print/start (Live.kt print_res_start): code 200 = angenommen, sonst abgelehnt mit Grund (Prüfung 11.11.2026).
-    // Vorher zählte nur der Auftrag im info-Bericht — eine Ablehnung endete erst nach 60 s als „start_timeout“.
-    let seen = '', okAt = 0, softAt = 0, soft = null;
-    for (let i = 0; i < 80; i++) {
-      await new Promise(z => setTimeout(z, 750));
-      const s2 = (await native('live_state', { key: acKey(p) }).catch(() => ({}))).state || {};
-      const ph = acPhase(s2), pf = String(ph.pj.filename || '').split('/').pop();
-      const res = s2.print_res_start && +s2.print_res_start.at >= sentAt ? s2.print_res_start : null;
-      seen = `phase=${ph.phase || '-'} state=${(s2.info || {}).state || '-'} project=${(s2.info || {}).project ? 'yes' : 'no'} name=${!pf ? 'none' : pf === fname ? 'same' : 'other'}`
-        + (res ? ` res=${res.state || '-'}/${res.code ?? '-'}` : '');
-      // Auftrag mit unserer Datei zuerst: Toms Kobra X legte ihn an und antwortete trotzdem 10301 (#90, phase=init name=same)
-      if (ph.busy && pf === fname) { if (softAt) diag({ a: 'send', p: 'acl', m: p.model || '', err: '', d: 'started after 10301, ' + seen }); return fname; }
-      if (res && !okAt) {
-        const code = res.code == null ? null : +res.code, rs = String(res.state || '').toLowerCase();
-        if (code === 10101) fail('printer_busy');
-        // Kobra X: 10301 „Gerät beschäftigt, Zustand unbekannt“ — bis 25 s abwarten, ob der Drucker den Auftrag doch anlegt
-        if (kx && code === 10301) {
-          if (!softAt) { softAt = Date.now(); soft = res; }
-          if (Date.now() - softAt >= 25000) { const e = new Error('start_10301'); e.code = e.message; e.detail = seen + (soft.msg ? ' msg=' + soft.msg : ''); e.msg = soft.msg || ''; throw e; }
-          if (i % 2 === 1) acSend(p, 'info', 'query').catch(() => {});
-        } else if (rs === 'failed' || rs === 'stoped' || (code !== null && code !== 200 && code !== 0)) {
-          const e = new Error('start_' + (code || rs)); e.code = e.message; e.detail = seen + (res.msg ? ' msg=' + res.msg : ''); e.msg = res.msg || ''; throw e;
-        }
-        if (code === 200 || code === 0) okAt = Date.now();
-      }
-      if (ph.busy && pf === fname) return fname;
-      // angenommen, aber der Auftrag taucht im Bericht (noch) nicht auf: nach 20 s als gestartet werten
-      if (okAt && Date.now() - okAt > 20000) { diag({ a: 'send', p: 'acl', m: p.model || '', err: '', d: 'accepted, ' + seen }); return fname; }
-      if (ph.busy) { diag({ a: 'send', p: 'acl', m: p.model || '', err: '', d: (softAt ? 'started after 10301, ' : 'started, ') + seen }); return pf || fname; }   // vorher frei → das ist unser Druck
-      if (i % 4 === 3) acSend(p, 'info', 'query').catch(() => {});
-    }
-    const e = new Error('start_timeout'); e.code = 'start_timeout'; e.detail = seen; throw e;
+    return acStart(p, { fname, md5, size: file.size || 0, map, opts });
   },
   async creality(p, file, name, start, plan) {
     const st = await native('live_state', { key: crKey(p) }).catch(() => ({}));
@@ -6140,10 +6278,11 @@ function bbDevText(S, m) {
   const b = /^(devmode_pre|devmode|start_timeout_dev)_([apx])$/.exec(m || '');
   return b && S['amp_send_' + b[1]] ? [S['amp_send_' + b[1]], [S.amp_bb_how].concat(String(S['amp_bb_where_' + b[2]] || '').split('|').map((x, i) => (i + 1) + '. ' + x)).join('\n'), S.amp_bb_after, b[2] === 'x' ? '' : S.amp_bb_display].filter(Boolean).join('\n\n') : '';
 }
-/** Zweiter Versuch beim Senden (printSend): nur Verbindungsfehler und „Datei noch nicht da“ — der Druck lief danach sicher nicht. */
+/** Zweiter Versuch beim Senden (printSend): nur Verbindungsfehler und „Datei noch nicht da“ — der Druck lief danach sicher nicht.
+ *  connectionresetexception (23.12.2026, Bambu A2L, Android): eigener Klassenname für „Verbindung zurückgesetzt“, der Agent nennt dasselbe SocketException. */
 /** Bambu-Modellfamilie für „wo am Drucker“ (Menüwege laut wiki.bambulab.com enable-developer-mode, 22.12.2026): p = P1, a = A1/A2L, x = X1/X2/H2/P2S, '' = unbekannt. */
 const bbFam = m => /\bP1[PS]?\b/i.test(String(m || '')) ? 'p' : /\b(A1|A2L?)\b/i.test(String(m || '')) ? 'a' : /\b(X1[CE]?|X2D?|H[23][A-Z]?|P2S)\b/i.test(String(m || '')) ? 'x' : '';
-const SEND_AGAIN = /^(unreach|unreachable|refused|timeout|socketexception|illegalstateexception|ioexception|eofexception|sslexception|connectexception|http_404|http_50[234]|upload_0|upload_50[234])$/i;
+const SEND_AGAIN = /^(unreach|unreachable|refused|timeout|socketexception|connectionresetexception|illegalstateexception|ioexception|eofexception|sslexception|connectexception|http_404|http_50[234]|upload_0|upload_50[234])$/i;
 let SEND_AGAIN_MS = 3000;
 const liveGone = e => { const m = (e && e.data && e.data.msg) || (e && e.message); return m === 'not_connected' || m === 'not_registered'; };
 async function liveCmd(p, send, code = 'start_conn') {
@@ -6172,6 +6311,8 @@ async function printSend(inp, onProgress) {
   let img = inp.thumb || (inp.meta && inp.meta.thumb) || null;
   if (!img && /\.(gcode|gco|g)$/i.test(name) && file.token) img = (await fileMeta(file).catch(() => ({}))).thumb || null;
   if (!file.plate_png && /^data:image\/png;base64,/.test(img || '')) file.plate_png = img.slice(22);
+  // Falsches Material? (24.12.2026, #118) — unbeaufsichtigte Starte nur, wenn sie es verlangen (mat_chk): die Warteschlange prüft selbst (queue.js fit)
+  if (inp.start && (!inp.unatt || inp.mat_chk)) await matGate(p, { plan: inp.plan, meta: inp.meta, map: inp.map }, inp.mat_ok || '');
   // „Platte leer?“ (Agent mit Überwachung, 17.11.2026): vor dem Start Kamerabild gegen das Referenzbild der leeren Platte (agent/src/watch.js).
   // Weicht es ab → erst nachfragen (Oberfläche schickt dann plate_ok). Ohne Agent, ohne Referenz oder ohne Bild: nichts hält auf.
   if (inp.start && !inp.plate_ok && window.AMP_WATCH && typeof AMP_WATCH.plate === 'function') {
@@ -6366,6 +6507,63 @@ function slotMat(s, pick) {
   if (pick && pick.index === s.index && pick.material) return { material: pick.material, color: s.color || null, need: false };
   return { material: null, color: s.color || null, need: true };
 }
+/** Spule am Drucker ohne Fachmeldung (ein Kopf) — nur Agent, nur mit Spulenverwaltung */
+function headSpool(pid) {
+  const e = live[pid] && live[pid].entry;
+  if (!AG_ON || spOff() || !e || !(e.slots || []).length || !e.slots.every(s => s.single)) return null;
+  const sl = db.slots.find(s => s.printer_id === pid && s.index === 0);
+  return (sl && sl.spool_id && db.spools.find(s => s.id === sl.spool_id && !s.archived_at)) || null;
+}
+/** Material je Fach, wie es beim Slicen gilt (für matCheck beim Senden): { Fachnummer: Material } */
+function sliceMats(p, fd) {
+  if (!AG_ON || !p) return null;
+  if (singleHead(p.id)) { const m = String(fd.get('material') || '').trim().slice(0, 30); return m ? { 0: m } : null; }
+  let pj = {}; try { pj = JSON.parse(String(fd.get('printer_json') || '{}')); } catch (e) {}
+  const m = Object.fromEntries((pj.slots || []).filter(s => s.material).map(s => [s.index, String(s.material).slice(0, 30)]));
+  return Object.keys(m).length ? m : null;
+}
+/**
+ * Passt das Material noch? (24.12.2026, Community #118 Burnie, nur Agent) Vergleicht je benutztem Fach, wofür gedruckt wird (mats beim Slicen, sonst
+ * filament_type aus dem G-Code) mit dem, was jetzt drin ist: Meldung des Druckers, bei einem Kopf ohne Fachmeldung die zugeordnete Spule. Nur Familien
+ * (matFam); weiß man es nicht, wird nichts gemeldet. → { list: [{ slot, index, want, have, empty, spool, single }], sig }
+ */
+function matCheck(p, { plan, mats, meta, map }) {
+  const e = p && AG_ON && live[p.id] && live[p.id].entry, out = [], seen = new Set();
+  if (!e || !(e.slots || []).length) return { list: out, sig: '' };
+  const one = singleHead(p.id), types = (meta && meta.types) || [], ttg = e.ttg_map || [], w = (meta && meta.weights) || [];
+  const items = Array.isArray(plan) && plan.length ? plan.map((x, i) => ({ slot: one || x.slot < 0 ? 0 : +x.slot, tool: x.tool != null ? +x.tool : i, g: +x.g }))
+    : w.map((g, t) => ({ slot: one ? 0 : map && map[t] != null ? +map[t] : ttg[t] ?? t, tool: t, g: +g }));
+  const hs = one ? headSpool(p.id) : null, offered = (p.prof && p.prof.materials) || [];
+  for (const it of items) {
+    if (!(it.g > 0)) continue;
+    const want = (mats && mats[it.slot]) || types[it.tool] || (types.length === 1 ? types[0] : '') || '', k = it.slot + '|' + matFam(want);
+    if (!matFam(want) || seen.has(k)) continue;
+    seen.add(k);
+    if (one) {
+      const h = hs ? matFam(hs.material) : '';
+      // steht das Material der Spule gar nicht in der Slicer-Liste, ließ sich nichts Besseres wählen → nicht fragen
+      if (!h || h === matFam(want) || (mats && offered.length && !offered.some(m => matFam(m) === h))) continue;
+      out.push({ slot: '1', index: 0, want, have: hs.material, empty: false, spool: spLabel(hs), single: true });
+      continue;
+    }
+    const s = e.slots.find(x => x.index === it.slot);
+    if (!e.online || !s) continue;
+    const have = slotMat(s).material || '', empty = !have && !s.filled && !s.unknown && s.index < 100 && s.label !== 'Ext';
+    if (!empty && (!matFam(have) || matFam(have) === matFam(want))) continue;
+    out.push({ slot: String(s.label || s.index + 1), index: s.index, want, have, empty, spool: null, single: false });
+  }
+  return { list: out, sig: out.map(x => x.index + ':' + matFam(x.want) + '>' + (x.empty ? '-' : matFam(x.have))).join(',') };
+}
+/** … vor dem Start mit frischem Stand vom Drucker. ok = Kennung, die der Nutzer schon bestätigt hat („Trotzdem drucken“), oder true */
+async function matGate(p, x, ok) {
+  if (!AG_ON || !p || ok === true) return;
+  if (!singleHead(p.id)) await Promise.race([syncOne(p, true).catch(() => null), new Promise(z => setTimeout(z, 6000))]);
+  const c = matCheck(p, x);
+  if (!c.list.length || c.sig === ok) return;
+  diag({ a: 'mat', p: kindOf(p), m: p.model || '', err: 'check', d: c.sig });
+  const e = new Error('mat_check'); e.code = 'mat_check'; e.mats = c.list; e.sig = c.sig; throw e;
+}
+const isAsk = e => e.message === 'plate_check' || e.message === 'mat_check';   // Rückfrage, kein gescheiterter Druckstart
 /** Beschreibung für den Server: Profil + Fächer wie ps_printers() sie braucht. */
 function printerJson(p, e, pick) {
   const bb = kindOf(p) === 'bambu' && live[p.id] && live[p.id].bbDual ? live[p.id].bbSlots || [] : [];   // zwei Düsen: an welcher das Fach hängt (20.12.2026)
@@ -6396,11 +6594,12 @@ async function slicePrinters() {
     // need_mat: belegt, Material unbekannt, keine Spule zugeordnet → im Dialog wählbar, Material daneben (amp-views ampSlotMat, Meldung #33)
     const slots = (e.slots || []).filter(s => !s.single).map(s => { const m = slotMat(s); return { index: s.index, label: s.label, material: m.material, color: m.color, need_mat: m.need, remain: null,
       locked: (tool0 !== null && s.index !== tool0) || (ttg !== null && tool0 === null && !ttg.includes(s.index)) }; });
+    const hs = any ? null : headSpool(p.id);   // Material vorauswählen (#118)
     // „über …“ in der Druckansicht: der echte Weg (Anycubic LAN, Bambu, Elegoo …), nicht pauschal Klipper
     const via = { sdcp: 'elegoo', cc2: 'elegoo', acl: 'acl' }[kindOf(p)] || kindOf(p);
-    out.push({ key: 'moonraker:' + p.id, provider: 'moonraker', id: p.id, via, name: p.name, model: p.model || '', online: !!e.online, busy: !!e.busy,
+    out.push({ key: 'moonraker:' + p.id, provider: 'moonraker', id: p.id, via, name: p.name, model: p.model || '', online: !!e.online, busy: !!e.busy, ...(e.files ? { files: true } : {}),
                // beta: Hinweis „noch in der Testphase“ in der Druckansicht — Flashforge (22.11.2026, User), ffBeta: ohne Creator 5 / 5 Pro
-               img: p.img || '', can_print: true, testers_only: false, beta: ffBeta(p), devmode_off: kindOf(p) === 'bambu' && e.amp_devmode === false, no_sd: !!e.amp_nosd, box: hasBox, slots, slot_mode: any ? 'slots' : 'material', tool0, ttg: tool0 === null ? ttg : null,
+               img: p.img || '', can_print: true, testers_only: false, beta: ffBeta(p), devmode_off: kindOf(p) === 'bambu' && e.amp_devmode === false, no_sd: !!e.amp_nosd, box: hasBox, slots, slot_mode: any ? 'slots' : 'material', ...(hs ? { spool: { name: spLabel(hs), material: hs.material } } : {}), tool0, ttg: tool0 === null ? ttg : null,
                machine: prof ? prof.machine : null, vendor: prof ? prof.vendor : null, exact: prof ? prof.exact : false, chosen: !!(prof && prof.chosen),
                // Häkchen „Bett vor dem Druck nivellieren“ (17.11.2026, Wunsch YvonneOliver Community #39): Anycubic LAN schickt die Wahl als
                // task_settings.auto_leveling im Startbefehl (vorher fest 1). Modus wie die Anycubic-Cloud auf 3DSEARCH (ps_level_info 'cloud'), Vorgabe an
@@ -6409,6 +6608,12 @@ async function slicePrinters() {
                // Mehrfarbig auch bei Druckern, deren Startbefehl die Fächer zuordnet (10.11.2026, User: „kommt keine Farbzuordnung, er würde
                // einfarbig drucken“) — der Slicer-Server liefert dann je Werkzeug Gramm + T-Nummer (amp_printer tools seq/keep)
                multi: hasBox && (['bambu', 'sdcp', 'cc2', 'creality', 'flashforge', 'acl'].includes(kindOf(p)) || (tool0 === null && ttg !== null)) });
+  }
+  // Material der Spule in der Liste (#118): ok = Einträge derselben Familie, pick = genau dieser Name, sonst das Grundmaterial
+  for (const o of out) if (o.spool) {
+    const f = matFam(o.spool.material), low = v => String(v).trim().toLowerCase();
+    o.spool.ok = f ? mats.filter(m => matFam(m) === f) : mats.filter(m => low(m) === low(o.spool.material));
+    o.spool.pick = o.spool.ok.find(m => low(m) === low(o.spool.material)) || o.spool.ok.find(m => m === f) || o.spool.ok[0] || null;
   }
   return { printers: out, materials: mats, upload_only: ['moonraker'], files: [], files_limit: 0, files_free: 0, files_sup: 0, pq_projects: [] };
 }
@@ -6640,6 +6845,8 @@ async function sliceSend(inp) {
   const j = await server('job', p && kindOf(p) === 'bambu' ? { job: inp.job, png: 1 } : { job: inp.job });
   if (j.error || j.status !== 'done') return { error: j.error || 'not_ready' };
   if (!p) return { error: 'no_printer' };
+  const asks = inp.start && (!inp.unatt || inp.mat_chk);
+  if (asks) try { await matGate(p, { plan: j.plan, mats: (sj[inp.job] || {}).mats }, inp.mat_ok || ''); } catch (e) { if (e.message !== 'mat_check') throw e; return { error: 'mat_check', mats: e.mats, sig: e.sig }; }
   const dl = await native('download', { url: slcUrl({ a: 'gcode', job: inp.job }), headers: sliceHdr(), name: (j.name || 'print') + '.gcode' });
   const via = slicer().own ? 'own' : 'amp';
   if (dl.status !== 200 || !dl.token) { if (inp.start) startReport(sj[inp.job], p, 'download_' + (dl.status || 0), j.plan, via); return { error: 'send', detail: 'download ' + dl.status }; }
@@ -6656,7 +6863,7 @@ async function sliceSend(inp) {
     return full;
   } : null;
   const pin = { printer: p.id, file: { token: dl.token, name: dl.name, size: dl.size, plate_png: j.thumb_png || null, full3mf: fullGet }, start: !!inp.start, plan: j.plan || [],
-                thumb: j.thumb || null, level: (sj[inp.job] || {}).level, vib: (sj[inp.job] || {}).vib === true, flow: (sj[inp.job] || {}).flow === true, tl: (sj[inp.job] || {}).tl === true, plate_ok: !!inp.plate_ok, unatt: inp.unatt === true };
+                thumb: j.thumb || null, level: (sj[inp.job] || {}).level, vib: (sj[inp.job] || {}).vib === true, flow: (sj[inp.job] || {}).flow === true, tl: (sj[inp.job] || {}).tl === true, plate_ok: !!inp.plate_ok, mat_ok: true, unatt: inp.unatt === true };   // mat_ok: oben schon geprüft
   try {
     const r = await printSend(pin);
     sj[inp.job] = { ...(sj[inp.job] || {}), [inp.start ? 'sent' : 'uploaded']: now() };
@@ -6666,7 +6873,7 @@ async function sliceSend(inp) {
     return { ok: true, pending: false, kept: null, started: r.started, ...(r.mace ? { mace: r.mace } : {}) };
   } catch (e) {
     if (e.message === 'plate_check') return { error: 'plate_check', img: e.img || null };   // Platte nicht leer? → Oberfläche fragt nach
-    if (inp.start && e.message !== 'plate_check') startReport(sj[inp.job], p, e.code || e.message, j.plan, via, pin._chk, startDet(e));
+    if (inp.start && !isAsk(e)) startReport(sj[inp.job], p, e.code || e.message, j.plan, via, pin._chk, startDet(e));
     // „unreach“ roh im Satz verstand niemand (09.11.2026) → vorhandener Text „Nicht erreichbar unter <Adresse> …“
     // (app.js ist eine eigene Funktion — dessen t() gibt es hier nicht; die Texte liegen in window.FM.S)
     const ur = window.FM && FM.S && FM.S.amp_unreach;
@@ -6737,6 +6944,8 @@ const libUsed = () => libItems().reduce((a, f) => a + (f.size || 0), 0);
 // neuen Datenordner unter derselben Adresse kommt dieselbe Nummer N wieder vor → der Browser zeigte das alte Bild. v trägt deshalb
 // zusätzlich eine Kennung aus Anlagezeit + Datei (gespeichert bleibt f.v eine Zahl; die Oberfläche setzt v nur in Adressen ein).
 const libV = f => { let h = 2166136261; for (const ch of `${f.created || ''}|${f.orig || ''}|${f.size || 0}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (f.v || 1) + '-' + (h >>> 0).toString(36); };
+/** Erste Platte mit Inhalt (für das gezeichnete Bild): { n, cols } */
+const libMp = f => { const p = f.mesh && f.mplates && f.mplates.find(x => !x.empty); return p ? { n: p.n, cols: (p.cols || []).slice(0, 8) } : null; };
 const libOut = f => {
   const th = f.plates || [], mp = f.mesh && f.mplates ? f.mplates : null;
   const busy = f.preview === 'busy' && Date.now() - ts(f.busy_at || '') < 10 * 60000;   // App zu während des Baus → nicht ewig „wird erstellt“
@@ -6746,7 +6955,7 @@ const libOut = f => {
     loc: 'want', printer: null, prints: 0, can3d: false, gone: false, parent: null };
   const last = libLast(f), pcols = mp ? mp.map(p => (p.cols || []).length).reduce((a, b) => Math.max(a, b), 0) : 0;
   const multi = pcols > 1 || (f.gcode && (f.gcode.types || []).length > 1) || (last && last.cols.length > 1);
-  return { id: f.id, name: f.name, folder: f.folder || '', tags: f.tags || [], notes: f.notes || '', photo: !!f.photo, book: (f.jobs || []).length, remote: f.remote || null,
+  return { id: f.id, name: f.name, folder: f.folder || '', tags: f.tags || [], notes: f.notes || '', photo: !!f.photo, cover: !!f.cover, cs: f.cs ? 1 : 0, drawn: f.drawn || null, mp: libMp(f), book: (f.jobs || []).length, remote: f.remote || null,
     ext: f.ext, size: f.size, orig: f.orig, created: f.created, printed: f.printed || null, last, multi: !!multi,
     preview: busy ? 'busy' : th.length || mp ? 'ok' : 'none', mesh: !!mp, thumbs: th.length > 0,
     plates: mp ? mp.map(p => ({ ...p, thumb: th.includes(p.n) })) : (th.length ? th : [1]).map(n => ({ n, empty: false, thumb: th.includes(n), name: '' })),
@@ -6779,6 +6988,143 @@ function pfLast(p, path, w) {
   const j = js.reduce((a, b) => ts(b.end || b.start) >= ts(a.end || a.start) ? b : a);
   const s = [...new Set((j.paint || []).filter(x => x && (x.g == null || x.g > 0)).map(x => +x.index))];
   return s.length === 1 ? [{ t: tl[0], s: s[0], m: (j.paint.find(x => +x.index === s[0]) || {}).material || '' }] : [];
+}
+// ── Dateien am Anycubic im LAN-Modus (24.12.2026, Community #119 Burnie, nur Agent) ─────────────────────────────────────────────────
+// Von Burnie am echten Kobra X (FW 2.0.2.8) beobachtet: MQTT file/listLocal → records [{ filename, size, timestamp (ms), is_dir }], file/fileDetails
+// { root: 'local', filename } → file_details { estimated_time_s, file_size, total_filament_used, thumbnail (PNG base64), print_parameters.temperatures,
+// paint_infos [{ paint_index, material_type, paint_color, filament_used }] }. Start = print/start wie nach dem Hochladen, nur ohne Upload und mit
+// md5 "". paint_index steht in der Datei (Anycubic Slicer lässt Nummern aus). Nur Kobra X: andere Anycubic sind ungeprüft, ebenso USB-Stick und Löschen.
+const acfOk = p => AG_ON && !!p && kindOf(p) === 'acl' && /Kobra X/i.test(p.model || '');
+const ACF_DAY1 = 1577836800;   // vor 2020 = Uhr des Druckers nie gestellt (Kobra X ohne Internet beginnt bei 1970)
+async function acfAsk(p, action, data, ms) {
+  let r;
+  try { r = await native('live_ask', { key: acKey(p), type: 'file', action, data, ms: ms || 8000 }); }
+  catch (e) { const w = (e.data && e.data.msg) || e.message; diag({ a: 'pfiles', p: 'acl', m: p.model || '', err: String(w).slice(0, 40), d: action }); fail(w === 'timeout' ? 'ac_timeout' : 'offline'); }
+  if (r.code != null && ![0, 200].includes(+r.code)) { diag({ a: 'pfiles', p: 'acl', m: p.model || '', err: 'code_' + r.code, d: action }); fail('ac_' + r.code); }
+  return r.data || {};
+}
+/** Verbunden? → Stand des Druckers, sonst „offline“ */
+async function acfState(p) {
+  await liveReady(p);
+  const st = await native('live_state', { key: acKey(p) }).catch(() => ({}));
+  if (!st.connected) fail('offline');
+  return st.state || {};
+}
+const acfBusy = S => acPhase(S).busy || String((S.info || {}).state || '') === 'busy';
+/** Alle G-Code-Dateien im Hauptordner, neueste zuerst. Ohne gültige Druckeruhr gilt der letzte Druck oder Upload aus AMP. */
+async function acfList(p) {
+  const d = await acfAsk(p, 'listLocal', { path: '/', keyword: '', page_num: 1, page_size: 1000 }, 12000);
+  const bn = f => String(f || '').split('/').pop(), last = new Map();
+  for (const j of db.jobs) if (j.printer_id === p.id && j.file) { const a = Math.round((ts(j.end || j.start) || 0) / 1000); if (a > (last.get(bn(j.file)) || 0)) last.set(bn(j.file), a); }
+  const list = (Array.isArray(d.records) ? d.records : []).filter(r => r && !r.is_dir && typeof r.filename === 'string' && r.filename.length <= 300 && /\.(gcode|gco|g)$/i.test(r.filename) && !/^\./.test(r.filename))
+    .map(r => { const raw = Math.round((+r.timestamp || 0) / 1000), up = (p.acFiles || {})[r.filename];
+      return { path: r.filename, size: +r.size || 0, raw, at: raw > ACF_DAY1 ? raw : Math.max(up && up.size === +r.size ? up.at : 0, last.get(bn(r.filename)) || 0) }; })
+    .sort((a, b) => b.at - a.at || b.raw - a.raw);
+  const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
+  L.acfList = list;
+  return list;
+}
+const acfKey = f => f.path + '|' + f.size + '|' + f.raw;
+const acfHex = c => typeof c === 'string' ? (/^#?[0-9a-f]{6}/i.test(c) ? '#' + c.replace('#', '').slice(0, 6).toLowerCase() : null) : acRgb(c);
+/** Angaben zu einer Datei (gemerkt, solange der Agent läuft): { time, g, img, pi: [{ i, mat, color, g }], tn, tb } */
+async function acfInfo(p, f) {
+  const L = live[p.id], C = L.acf || (L.acf = new Map()), k = acfKey(f);
+  if (C.has(k)) return C.get(k);
+  let d = null;
+  for (let n = 0; n < 2 && !d; n++) {
+    const x = (await acfAsk(p, 'fileDetails', { root: 'local', filename: f.path })).file_details, sz = x && +x.file_size;
+    if (!x || typeof x !== 'object') fail('ac_details');
+    // Fragt gleichzeitig ein anderes Programm (Anycubic Slicer), kann dessen Antwort zuerst kommen: Größe passt genau zu einer anderen Datei → noch einmal
+    if (!(sz > 0 && f.size > 0 && sz !== f.size && (L.acfList || []).some(q => q.size === sz))) d = x;
+  }
+  if (!d) fail('ac_details');
+  const num = x => { const v = parseFloat(x); return v > 0 ? v : 0; };
+  let pi = (Array.isArray(d.paint_infos) ? d.paint_infos : []).filter(x => x && Number.isInteger(+x.paint_index) && +x.paint_index >= 0 && +x.paint_index < 32).slice(0, 16)
+    .map(x => ({ i: +x.paint_index, mat: String(x.material_type || '').trim().slice(0, 30), color: acfHex(x.paint_color), g: num(x.filament_used) }));
+  if (pi.some(x => x.g > 0)) pi = pi.filter(x => x.g > 0);
+  const m = (p.acFiles || {})[f.path], own = m && m.size === f.size ? m : null;   // von AMP hochgeladen → Material gemerkt
+  let g = num(d.total_filament_used) || pi.reduce((a, x) => a + x.g, 0) || (own && own.g) || 0;
+  if (!pi.length) pi = [{ i: 0, mat: (own && own.mat) || '', color: (own && own.color) || null, g }];
+  else if (pi.length === 1) { if (!pi[0].g) pi[0].g = g; if (!pi[0].mat && own) pi[0].mat = own.mat || ''; }
+  const th = String(d.thumbnail || '').replace(/^data:[^,]*,/, '').replace(/\s+/g, ''), T = (d.print_parameters || {}).temperatures;
+  const deg = re => { let v = null; const go = (o, n) => { for (const [q, x] of Object.entries(o || {})) { if (v !== null || n > 3) return; if (x && typeof x === 'object') go(x, n + 1); else if (re.test(q) && +x > 20 && +x < 400) v = Math.round(+x); } }; if (T && typeof T === 'object') go(T, 0); return v; };
+  const out = { time: Math.round(num(d.estimated_time_s)) || null, g: g ? Math.round(g * 10) / 10 : null, pi, tn: deg(/nozzle/i), tb: deg(/bed/i),
+                img: th.length > 100 && th.length < 700000 && /^[A-Za-z0-9+\/]+=*$/.test(th) ? 'data:image/' + (th.startsWith('/9j/') ? 'jpeg' : 'png') + ';base64,' + th : null };
+  C.set(k, out); if (C.size > 80) C.delete(C.keys().next().value);
+  return out;
+}
+/** Beim Hochladen merken, was in der Datei steckt: einfarbige Dateien nennen am Drucker kein Material (paint_infos leer) */
+async function acfKeep(p, fname, file, plan) {
+  try {
+    const md = await fileMeta(file), w = md.weights || [], used = w.map((g, i) => g > 0 ? i : -1).filter(i => i >= 0), ty = md.types || [], px = (plan || []).filter(x => x.g > 0);
+    const i = used.length === 1 ? used[0] : 0, same = ty.length && ty.every(x => matFam(x) === matFam(ty[0]));
+    const mat = used.length > 1 && !same ? '' : (ty.length === w.length && ty[i]) || (same && ty[0]) || (px.length === 1 && px[0].material) || '';
+    const A = p.acFiles || (p.acFiles = {});
+    A[fname] = { size: +file.size || 0, at: Math.round(Date.now() / 1000), mat: String(mat).slice(0, 30), color: (px.length === 1 && px[0].color) || null, g: Math.round(w.reduce((a, b) => a + b, 0) * 10) / 10 };
+    Object.keys(A).sort((a, b) => A[b].at - A[a].at).slice(200).forEach(k => delete A[k]);
+    persist();
+  } catch (e) { /* nur Komfort */ }
+}
+/** Vorauswahl: je Filament das Fach mit demselben Material und der nächsten Farbe, sonst wie beim letzten Druck, sonst ein belegtes Fach. Nur belegte. */
+function acfPick(p, f, pi) {
+  const es = (((live[p.id] || {}).entry || {}).slots || []).filter(s => !s.single).map(s => ({ s, m: slotMat(s) })).filter(x => x.m.material);
+  const taken = new Set(), old = pi.length === 1 ? pfLast(p, f.path, [1])[0] : null;
+  return pi.map(x => {
+    const fit = x.mat ? es.filter(y => matFam(y.m.material) === matFam(x.mat)) : [], free = a => a.filter(y => !taken.has(y.s.index));
+    const near = a => a.map(y => [x.color && y.m.color ? colDist(x.color, y.m.color) ?? 1e6 : 1e6, y]).sort((a, b) => a[0] - b[0])[0];
+    const o = old && es.find(y => y.s.index === old.s && (!x.mat || matFam(y.m.material) === matFam(x.mat)));
+    const hit = (o && !(x.color && fit.length) ? [0, o] : null) || near(free(fit)) || near(fit) || near(free(es)) || near(es);
+    if (!hit) return null;
+    taken.add(hit[1].s.index);
+    return { t: x.i, s: hit[1].s.index, m: '' };
+  }).filter(Boolean);
+}
+const acfOut = (p, f) => { const n = ((live[p.id] || {}).acf || new Map()).get(acfKey(f));
+  return { path: f.path, name: f.path.split('/').pop(), size: f.size, modified: f.at, ...(n ? { time: n.time, g: n.g, colors: n.pi.length, img: n.img, tools: n.pi.map(x => x.i), fil: n.pi.map(x => ({ mat: x.mat, color: x.color })), tn: n.tn, tb: n.tb, last: acfPick(p, f, n.pi) }
+    : { time: null, g: null, colors: null, img: null }) }; };
+/** Liste sofort, Angaben holt die Oberfläche danach je Datei (print_pfile_info) — am Drucker eine Frage nach der anderen, nie während eines Drucks */
+async function acfFiles(p) {
+  const S = await acfState(p), list = await acfList(p);
+  return { ac: true, busy: acfBusy(S), total: list.length, disk: null, files: list.slice(0, 100).map(f => acfOut(p, f)) };
+}
+async function acfOne(p, path) {
+  const S = await acfState(p), hit = l => (l || []).find(x => x.path === path), f = hit((live[p.id] || {}).acfList) || hit(await acfList(p)) || fail('file_missing');
+  if (!((live[p.id].acf || new Map()).has(acfKey(f)))) { if (acfBusy(S)) fail('printer_busy'); await acfInfo(p, f); }
+  return acfOut(p, f);
+}
+async function acfStart(p, inp) {
+  const path = String(inp.path || '');
+  if (acfBusy(await acfState(p))) fail('printer_busy');
+  const f = (await acfList(p)).find(x => x.path === path) || fail('file_missing'), n = await acfInfo(p, f);
+  await Promise.race([syncOne(p, true).catch(() => null), new Promise(z => setTimeout(z, 6000))]);   // Fächer: frischer Stand
+  const slots = (((live[p.id] || {}).entry || {}).slots || []).filter(s => !s.single), want = inp.map && typeof inp.map === 'object' ? inp.map : {};
+  const use = slots.length ? n.pi.map(x => ({ x, s: want[x.i] == null ? null : slots.find(s => s.index === +want[x.i]) })) : [];
+  if (use.some(u => !u.s)) fail('slot_needed');   // nie raten, aus welchem Fach gedruckt wird
+  if (!inp.force) {
+    const w = [], types = [], map = {};
+    use.forEach(({ x, s }) => { w[x.i] = x.g || 0.01; types[x.i] = x.mat; map[x.i] = s.index; });
+    const items = use.filter(u => u.x.g > 0).map(u => ({ slot: u.s.index, g: u.x.g }));
+    const short = shortList(p.id, items), mats = matCheck(p, { meta: { weights: Array.from(w, v => v || 0), types: Array.from(types, v => v || '') }, map }).list;
+    // Material der Datei unbekannt: leeres Fach trotzdem melden
+    for (const { x, s } of use) if (!matFam(x.mat) && !slotMat(s).material && !s.filled) mats.push({ slot: String(s.label || s.index + 1), index: s.index, want: '', have: '', empty: true, spool: null, single: false });
+    const plate = await pfPlate(p);   // die Fachwahl (Pflicht) kennt nur eine Seite, die auch diese Frage kennt
+    if (short.length || mats.length || plate) return { short, mats, plate };
+  }
+  const rgba = c => [...acArr(c), 255];
+  await acStart(p, { fname: path, md5: '', size: f.size, opts: { level: typeof inp.level === 'boolean' ? inp.level : null, vib: inp.vib === true, flow: inp.flow === true },
+    map: use.map(({ x, s }) => { const m = slotMat(s); return { paint_index: x.i, ams_index: s.index, paint_color: rgba(x.color || m.color), ams_color: rgba(m.color), material_type: m.material || x.mat || 'PLA' }; }) })
+    .catch(e => { diag({ a: 'pfile_start', p: 'acl', m: p.model || '', err: e.code || e.message, d: String(e.detail || '').slice(0, 160) }); throw e; });
+  if (n.img) await jtPut(p.id, path, n.img).catch(() => {});
+  diag({ a: 'pfile_start', p: 'acl', m: p.model || '', err: '', d: path.slice(0, 60) });
+  return { ok: true };
+}
+/** „Platte leer?“ auch beim Start einer Datei vom Drucker (Agent mit Überwachung, wie printSend) → true = dort liegt wohl noch etwas */
+async function pfPlate(p) {
+  if (!window.AMP_WATCH || typeof AMP_WATCH.plate !== 'function') return false;
+  const c = await AMP_WATCH.plate(p.id).catch(() => null);
+  if (!c || c.state !== 'check') return false;
+  diag({ a: 'plate', p: kindOf(p), m: p.model || '', err: 'check', d: 'score ' + c.score });
+  return true;
 }
 /** Letzter Druck eines Bibliothekseintrags (Bibliothek-Redesign 18.11.2026: Status, Farbpunkte, „Weiter drucken“, „wie zuletzt“) */
 function libLast(f) {
@@ -6917,7 +7263,7 @@ async function libMeshBuild(f) {
       await native('lib_mesh_put', { id: f.id, n: p.n, b64: btoa(bin) });
     }
     f.mplates = res.plates.map(({ gz, thumb, ...p }) => p);
-    f.mesh = true; f.lcv = 1; f.v = (f.v || 1) + 1;
+    f.mesh = true; f.lcv = 1; f.v = (f.v || 1) + 1; delete f.drawn;
   } catch (e) {
     f.mesh = false; f.err = String(e && e.message || 'mesh').slice(0, 40);
     diag({ a: 'lib_mesh', err: f.err, d: f.ext + ' ' + Math.round((f.size || 0) / 1048576) + ' MB' });
@@ -6927,6 +7273,29 @@ async function libMeshBuild(f) {
 }
 // Farbwechsel nach Höhe (27.11.2026): mehrfarbige 3MF, deren 3D-Ansicht vor dem farbigen Vorschaubild gebaut wurde (ohne lcv), einmal
 // neu bauen — nacheinander im Hintergrund, angestoßen beim Öffnen der Bibliothek. Bemalte Dateien behalten ihr Bild (thumb nur bei lc).
+/** Bilder aus der 3MF übernehmen: Platten und, nur im Agenten, das Titelfoto der Modellseite (cover) */
+function libTh3(it, r) { it.plates = ((r && r.plates) || []).map(Number).sort((a, b) => a - b); if (r && r.cover !== undefined) { it.cover = r.cover ? 1 : 0; delete it.cs; } }
+// Titelfoto für 3MF, die schon in der Bibliothek liegen (24.12.2026): einmal je Datei, nacheinander im Hintergrund, nur im Agenten.
+// Dateien auf einem NAS werden dafür einmal geholt (höchstens 80 MB); klappt das nicht, beim nächsten Start noch einmal.
+let libCvRun = null; const libCvNo = new Set();
+function libCoverMig() {
+  if (libCvRun || !(AG_ON || APP_PIC)) return;
+  const todo = libItems().filter(f => f.ext === '3mf' && f.cover === undefined && !f.want && !f.gone && f.loc !== 'plate' && !(f.remote && f.remote.img) && !libCvNo.has(f.id) && !(f.loc === 'dav' && f.size > 80 * 1048576) && (AG_ON || (f.loc === 'app' && f.key)));   // Handy: nur Dateien in der App, nichts vom NAS holen
+  if (!todo.length) return;
+  libCvRun = (async () => {
+    for (const f of todo) {
+      if (!libItems().includes(f)) continue;
+      let tok = null;
+      try {
+        if (f.loc === 'app' && f.key) { const r = await native('lib_3mf_photo', { id: f.id, key: f.key }); f.cover = r.cover ? 1 : 0; }
+        else { const r = await libGrab(f); tok = r && r.token; if (!tok) throw new Error('get'); f.cover = (await native('lib_3mf_photo', { id: f.id, token: tok })).cover ? 1 : 0; }
+        if (f.cover) f.v = (f.v || 1) + 1; persist();
+      } catch (e) { libCvNo.add(f.id); diag({ a: 'lib_cover', err: String(e && e.message || 'cover').slice(0, 40) }); }
+      finally { if (tok) native('fileDrop', { token: tok }).catch(() => {}); }
+      await new Promise(z => setTimeout(z, f.loc === 'app' ? 250 : 3000));
+    }
+  })().finally(() => { libCvRun = null; });
+}
 let libLcRun = null;
 function libLcMig() {
   if (libLcRun) return;
@@ -7057,7 +7426,7 @@ function libPvNext() {
         if (!r || !r.token) throw new Error('get ' + (r && r.status || ''));
         tok = r.token;
         if (r.size && !it.size) it.size = +r.size;
-        if (it.ext === '3mf') it.plates = ((await native('lib_3mf_thumbs', { token: tok, id: it.id })).plates || []).map(Number).sort((a, b) => a - b);
+        if (it.ext === '3mf') libTh3(it, await native('lib_3mf_thumbs', { token: tok, id: it.id }));
         else if (it.ext !== 'stl') {
           const md = await fileMeta({ token: tok });
           if (md.thumb) { await native('lib_thumb_put', { id: it.id, n: 1, b64: md.thumb }); it.plates = [1]; }
@@ -7237,7 +7606,7 @@ const A = {
   },
   // Bibliothek (Schnittstelle wie library_api.php)
   async lib_list() {
-    libLcMig();
+    libLcMig(); libCoverMig();
     const sp = await native('lib_space').catch(() => ({ free: 0 }));
     const used = libUsed();
     return { files: libItems().slice().sort((a, b) => b.id - a.id).map(libOut), used, quota: used + Math.max(+sp.free || 0, LIB_MAX), max: LIB_MAX, exts: LIB_EXTS, sup_quota: 0,
@@ -7269,7 +7638,7 @@ const A = {
     const it = { id, name: orig.replace(/\.[^.]+$/, '').slice(0, 120) || orig, folder: libCanParent(par) ? par.folder || '' : libFolder(inp.folder), tags: [], notes: '', ext, size: +r.size || +inp.size || 0, orig, created: now(),
                  printed: null, prints: 0, loc, key: r.key || null, doc: r.doc || null, plates: [], v: 1, ...(libCanParent(par) ? { parent: par.id } : {}) };
     try {
-      if (ext === '3mf') it.plates = ((await native('lib_3mf_thumbs', { token: inp.token, id })).plates || []).map(Number).sort((a, b) => a - b);
+      if (ext === '3mf') libTh3(it, await native('lib_3mf_thumbs', { token: inp.token, id }));
       else if (ext === 'stl' && inp.thumb) { await native('lib_thumb_put', { id, n: 1, b64: inp.thumb }); it.plates = [1]; }
       else if (ext !== 'stl') {
         const md = await fileMeta({ token: inp.token });
@@ -7349,6 +7718,24 @@ const A = {
     }
     f.v = (f.v || 1) + 1; persist();
     return { ok: true, file: libOut(f) };
+  },
+  /** Selbst gezeichnetes Bild (Studio im Browser, 24.12.2026) ablegen: { id, n, t: l|d, c: Farbe, v, b64 } – v von einer älteren Datei zählt nicht */
+  async lib_draw_put(inp) {
+    const f = libItems().find(x => x.id === +inp.id) || fail('not_found'), n = Math.max(1, Math.min(99, +inp.n || 1)), c = String(inp.c || '').toLowerCase(), th = inp.t === 'd' ? 'd' : 'l', b = String(inp.b64 || '');
+    if (!(AG_ON || APP_PIC) || !f.mesh || String(inp.v) !== libV(f)) return { ok: false };
+    if (!/^[0-9a-f]{6}$/.test(c) || !/^data:image\/(png|webp);base64,/.test(b) || b.length > 1400000) fail('bad_file');
+    if (AG_ON) await native('lib_draw_put', { id: f.id, n: String(n), t: th, c, b64: b });
+    else await native('lib_thumb_put', { id: f.id, n: String(991000 + n * 2 + (th === 'd' ? 1 : 0)), b64: b });   // Nummern wie stNr/stDr in amp-studio.js
+    f.drawn = { ...(f.drawn || {}), [th]: n + '-' + c }; persist();
+    return { ok: true };
+  },
+  /** Verkleinertes Titelfoto für Listen (24.12.2026), vom Browser gerechnet: { id, v, b64 } */
+  async lib_cover_put(inp) {
+    const f = libItems().find(x => x.id === +inp.id) || fail('not_found'), b = String(inp.b64 || '');
+    if (!(AG_ON || APP_PIC) || !f.cover || String(inp.v) !== libV(f)) return { ok: false };
+    if (!/^data:image\/jpeg;base64,/.test(b) || b.length > 700000) fail('bad_file');
+    await (AG_ON ? native('lib_cover_put', { id: f.id, b64: b }) : native('lib_thumb_put', { id: f.id, n: '990002', b64: b })); f.cs = 1; persist();
+    return { ok: true };
   },
   /** Druckbuch einer Datei: Aufträge wie in „Druckaufträge“, neueste zuerst; before = ältere Drucke ohne Eintrag */
   async amp_lib_book(inp) {
@@ -7770,7 +8157,8 @@ const A = {
   },
   async slot_unassign(inp) {
     const sl = db.slots.find(s => s.id === +inp.slot_id) || fail('not_found');
-    sl.spool_id = null;
+    sl.spool_id = null; delete sl.seen; delete sl.base; delete sl.prev;
+    { const e = AG_ON && live[sl.printer_id] && live[sl.printer_id].entry, es = e && (e.slots || []).find(x => x.slot_id === sl.id); if (es && es.material) sl.no = es.material + '|' + (es.color || ''); else delete sl.no; }   // slotWatch: nicht gleich wieder vorschlagen
     // U1 mit Chip im Kopf (Meldung #70): „leeren“ gilt, bis ein anderer Chip steckt oder von Hand eine Spule gewählt wird
     const ch = AG_ON && live[sl.printer_id] && live[sl.printer_id].chips ? live[sl.printer_id].chips[sl.index] : '';
     if (ch) sl.chip_hold = ch; else delete sl.chip_hold;
@@ -8047,12 +8435,15 @@ const A = {
     if (sj && sj.sent) r.sent = true;
     if (r.status === 'done' && r.plan) r.cost = planCost(sj && sj.printer, r.plan);
     if (r.status === 'done' && r.plan && sj && sj.printer) r.short = shortList(sj.printer, slicePlanItems(sj.printer, r.plan));
+    if (r.status === 'done' && r.plan && sj && !sj.sent) { const mc = matCheck(db.printers.find(x => x.id === sj.printer), { plan: r.plan, mats: sj.mats }); if (mc.list.length) r.mat_mis = mc.list; }
     return r;
   },
   async print_map(inp) {
     const sj = (db.slicejobs || {})[inp.job]; const p = sj && db.printers.find(x => x.id === sj.printer);
     if (!p) return { error: 'no_printer' };
-    const r = await server('map', {}, { job: inp.job, map: inp.map, printer: printerJson(p, live[p.id] && live[p.id].entry) });
+    const pjm = printerJson(p, live[p.id] && live[p.id].entry);
+    const r = await server('map', {}, { job: inp.job, map: inp.map, printer: pjm });
+    if (r && r.ok && AG_ON) { sj.mats = Object.fromEntries(pjm.slots.filter(s => s.material).map(s => [s.index, s.material])); persist(); }   // matCheck
     // Zuordnung merken: die Warteschlange slict damit für andere Druckermodelle nach (Etappe 2, 07.12.2026)
     if (r && r.ok && inp.map && typeof inp.map === 'object') { sj.map = Object.fromEntries(Object.entries(inp.map).slice(0, 32).map(([k, v]) => [String(k).slice(0, 4), +v])); persist(); }
     return r;
@@ -8069,6 +8460,13 @@ const A = {
     return { keys: out };
   },
   async print_send(inp) { return sliceSend(inp); },
+  // „Vor dem Druck“ nach dem Slicen geändert (Übersicht in „Hell und Kino“, 24.12.2026): gilt fürs Senden, Planen und Anstellen; der G-Code bleibt gleich
+  async amp_slice_opts(inp) {
+    const s = (db.slicejobs || {})[inp.job]; if (!s) return { error: 'not_found' };
+    if (typeof inp.level === 'boolean') s.level = inp.level;
+    for (const k of ['vib', 'flow', 'tl']) if (typeof inp[k] === 'boolean') { if (inp[k]) s[k] = true; else delete s[k]; }
+    persist(); return { ok: true };
+  },
   // „Später starten“ / „In die Warteschlange“ nach dem Slicen (Agent, 07.12.2026): geslicte Datei als Druckdatei – Zuordnung (plan) und Einstellungen wie beim Senden
   async amp_slice_token(inp) {
     const s = (db.slicejobs || {})[inp.job];
@@ -8089,6 +8487,7 @@ const A = {
   // starten“). Nur Klipper/Moonraker: /server/files/list (gcodes), neueste zuerst; Zeit, Gramm und Vorschaubild aus den Metadaten
   // (meta(), Bild über die Brücke) für die ersten 30. Start wie SEND.moonraker ohne Upload, vorher „Reicht die Spule?“.
   async print_pfiles(inp) {
+    const pa = db.printers.find(x => x.id === inp.printer); if (acfOk(pa)) return acfFiles(pa);
     const p = pfPrinter(inp.printer), L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
     let list, st;
     try { [list, st] = await Promise.all([mrGet(p, '/server/files/list?' + qs({ root: 'gcodes' }), 8000), mrGet(p, '/printer/objects/query?print_stats', 4000).catch(() => null)]); }
@@ -8109,6 +8508,11 @@ const A = {
                         colors: w ? w.filter(x => x > 0).length : null, img: L.thumbs[f.path] || null,
                         ...(isU1(p) && w ? { tools: w.map((x, i) => x > 0 ? i : -1).filter(i => i >= 0), last: pfLast(p, f.path, w) } : {}) }; }) };
   },
+  /** Zeit, Gramm, Bild und Filamente einer Datei nachladen (nur Anycubic LAN, 24.12.2026) */
+  async print_pfile_info(inp) {
+    const p = db.printers.find(x => x.id === inp.printer) || fail('not_found'); if (!acfOk(p)) fail('unsupported');
+    return acfOne(p, String(inp.path || ''));
+  },
   /** G-Code am Drucker löschen (27.11.2026) — nicht die Datei, die gerade gedruckt wird */
   async print_pfile_del(inp) {
     const p = pfPrinter(inp.printer), path = String(inp.path || '');
@@ -8119,6 +8523,7 @@ const A = {
     return { ok: true, disk: await mrDisk(p, 'gcodes') };
   },
   async print_pfile_start(inp) {
+    const pa = db.printers.find(x => x.id === inp.printer); if (acfOk(pa)) return acfStart(pa, inp);
     const p = pfPrinter(inp.printer), path = String(inp.path || ''), pmap = isU1(p) && inp.map && typeof inp.map === 'object' ? inp.map : null;
     if (!path || path.length > 500 || /(^|\/)\.\.(\/|$)/.test(path)) fail('not_found');
     const busyChk = async () => {
@@ -8131,9 +8536,13 @@ const A = {
     if (ready) await busyChk();
     if (!inp.force) {
       const L = live[p.id] || (live[p.id] = { meta: {}, thumbs: {}, histAt: 0 });
-      const w = pfWeights(await meta(p, L, path));
+      const mdf = await meta(p, L, path), w = pfWeights(mdf);
       const short = w ? shortList(p.id, gcodeItems(p.id, w, pmap)) : [];
-      if (short.length) return { short };
+      const types = String((mdf && mdf.filament_type) || '').split(/[;,]/).map(x => x.replace(/["\s]+/g, ' ').trim());
+      const mats = w ? matCheck(p, { meta: { weights: w, types }, map: pmap }).list : [];   // falsches Material? (#118)
+      // „Platte leer?“ wie bei jedem anderen Start (24.12.2026); pl = die Seite kennt die Frage — ein beim Update offener Tab meldete sonst „gestartet“
+      const plate = !!inp.pl && ready && await pfPlate(p);
+      if (short.length || mats.length || plate) return { short, mats, plate };
     }
     if (!ready) { const wk = await mrWake(p).catch(e => { if (e.message === 'unauthorized') throw e; return null; }); if (wk) await mrWakeWait(p, wk); await busyChk(); }
     const unmap = pmap ? await u1Map(p, Object.entries(pmap)) : null;
@@ -8190,6 +8599,13 @@ const A = {
     const r = await native('download', { url: tlUrl(p, root, path), headers: p.key ? { 'X-Api-Key': p.key } : {}, name });
     if (!r || r.status !== 200 || !r.token) fail(r && r.status === 404 ? 'file_missing' : r && (r.status === 401 || r.status === 403) ? 'unauthorized' : 'offline');
     try { return (await native('lib_save_as', { token: r.token, name })) || { ok: false }; } finally { native('fileDrop', { token: r.token }).catch(() => {}); }
+  },
+  /** Falsches Material? (#118) Für die Rückfrage vor dem Start und beim Einplanen: { job } = geslicter Auftrag, sonst { printer, meta, map, plan } */
+  async amp_mat_check(inp) {
+    const sj = inp.job ? (db.slicejobs || {})[inp.job] : null, p = db.printers.find(x => x.id === (sj ? sj.printer : inp.printer));
+    if (!p) return { list: [], sig: '' };
+    const plan = sj && !inp.plan ? ((await server('job', { job: inp.job }).catch(() => null)) || {}).plan : inp.plan;
+    return matCheck(p, { plan, mats: sj && sj.mats, meta: inp.meta, map: inp.map });
   },
   async print_short(inp) {
     const p = db.printers.find(x => x.id === inp.printer);
@@ -8625,7 +9041,7 @@ const A = {
     const plan = inp.plan || (inp.meta && inp.meta.weights ? inp.meta.weights.map((g, t) => ({ slot: inp.map && inp.map[t] != null ? +inp.map[t] : t, tool: t, g })) : []);
     let r;
     try { r = await printSend(inp, inp._progress); }
-    catch (e) { if (inp.start && e.message !== 'plate_check') startReport(null, p, e.code || e.message, plan, 'file', inp._chk, startDet(e)); throw e; }
+    catch (e) { if (inp.start && !isAsk(e)) startReport(null, p, e.code || e.message, plan, 'file', inp._chk, startDet(e)); throw e; }
     if (inp.start) startReport(null, p, r && r.started ? 'ok' : 'not_started', plan, 'file', inp._chk, r && r.again ? 'again:' + r.again : r && r.store ? 'store:' + r.store : (r && r.dev) || null);
     if (inp.lib && r && r.started) { libLink(inp.lib, r.job, (db.printers.find(x => x.id === inp.printer) || {}).name); persist(); }
     return r;
@@ -8766,7 +9182,8 @@ async function form(fd) {
     const r = await sliceForm(fd);
     // level: Häkchen „Bett vor dem Druck nivellieren“ ('1'/'0', leer = Drucker hat keins) — geht beim Senden in den Startbefehl
     const lvl = fd.get('level') === '0' ? false : fd.get('level') === '1' ? true : null;
-    if (r.ok && r.job) { (db.slicejobs = db.slicejobs || {})[r.job] = { printer: (pkOf(fd.get('printer')) || {}).id, at: now(), ...(lib ? { lib } : {}), ...(plate ? { plate } : {}), ...(lvl !== null ? { level: lvl } : {}), ...(vib ? { vib } : {}), ...(flow ? { flow } : {}), ...(tl ? { tl } : {}) }; persist(); }
+    const mats = r.ok && r.job ? sliceMats(pkOf(fd.get('printer')), fd) : null;
+    if (r.ok && r.job) { (db.slicejobs = db.slicejobs || {})[r.job] = { printer: (pkOf(fd.get('printer')) || {}).id, at: now(), ...(mats ? { mats } : {}), ...(lib ? { lib } : {}), ...(plate ? { plate } : {}), ...(lvl !== null ? { level: lvl } : {}), ...(vib ? { vib } : {}), ...(flow ? { flow } : {}), ...(tl ? { tl } : {}) }; persist(); }
     return r;
   }
   if (fd.get('a') === 'printer_photo') {

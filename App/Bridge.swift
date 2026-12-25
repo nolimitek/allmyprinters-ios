@@ -88,6 +88,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, UIDocumentPickerDelegate {
         case "lib_thumb_get":
             if let u = store.libThumb(s(a, "id"), s(a, "n", "1")), let d = try? Data(contentsOf: u) { return ["b64": d.base64EncodedString()] }
             return [String: Any]()
+        case "lib_3mf_photo": return try lib3mfPhoto(a)
         case "lib_mesh_put":
             let id0 = try req(a, "id"), b64 = try req(a, "b64")
             let id = Store.digits(id0), n = Store.digits(s(a, "n", "1"))
@@ -437,6 +438,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, UIDocumentPickerDelegate {
         let id = Store.digits(id0)
         let es = try Zip.entries(src)
         var plates: [Int] = []
+        let cover = (try? lib3mfCover(src, es, id)) ?? false
         let re = try NSRegularExpression(pattern: "^Metadata/plate_(\\d+)\\.png$", options: .caseInsensitive)
         for e in es {
             guard let m = re.firstMatch(in: e.name, range: NSRange(e.name.startIndex..., in: e.name)), let r = Range(m.range(at: 1), in: e.name),
@@ -447,7 +449,59 @@ final class Bridge: NSObject, WKScriptMessageHandler, UIDocumentPickerDelegate {
         if plates.isEmpty, let t = es.first(where: { $0.name == "Metadata/thumbnail.png" || $0.name == "Metadata/Thumbnail.png" }) {
             try Zip.read(src, t).write(to: store.libThumbs.appendingPathComponent("\(id)-1.png")); plates.append(1)
         }
-        return ["plates": plates]
+        return ["plates": plates, "cover": cover]
+    }
+
+    /// Titelfoto einer 3MF (25.12.2026, wie Bridge.kt lib3mfCover): Fotos der Modellseite unter Auxiliaries. Reihenfolge: gewähltes Titelbild
+    /// (DesignCover), erstes Foto des Modells, Vorschau der Seite, Foto des Druckprofils. Liegt als Bild Nr. 990001, das kleine für Listen als 990002.
+    private func lib3mfCover(_ src: URL, _ es: [ZipEntry], _ id: String) throws -> Bool {
+        func dec(_ s: String) -> String { s.removingPercentEncoding ?? s }
+        func base(_ s: String) -> String { (dec(s).split(separator: "/").last.map(String.init) ?? "").lowercased() }
+        func dir(_ re: String) -> [ZipEntry] {
+            es.filter { dec($0.name).range(of: re, options: [.regularExpression, .caseInsensitive]) != nil && $0.name.range(of: "\\.(png|jpe?g|webp)$", options: [.regularExpression, .caseInsensitive]) != nil }
+                .sorted { dec($0.name).localizedStandardCompare(dec($1.name)) == .orderedAscending }
+        }
+        let mod = dir("^/?Auxiliaries/Model ?Pictures/[^/]+$"), prof = dir("^/?Auxiliaries/Profile ?Pictures/[^/]+$"), th = dir("^/?Auxiliaries/\\.thumbnails/thumbnail_middle\\.png$")
+        if mod.isEmpty && prof.isEmpty && th.isEmpty { return false }
+        var want = ""
+        if let m = es.first(where: { $0.name.lowercased().hasSuffix("3d/3dmodel.model") }), m.usize <= 8 << 20, let d = try? Zip.read(src, m) {
+            let head = String(decoding: d.prefix(65536), as: UTF8.self)
+            if let r = head.range(of: "name=\"DesignCover\">[^<]{1,300}<", options: .regularExpression) {
+                want = base(String(head[r].dropFirst("name=\"DesignCover\">".count).dropLast()).replacingOccurrences(of: "&amp;", with: "&"))
+            }
+        }
+        var seen = Set<String>()
+        var todo: [ZipEntry] = []
+        if !want.isEmpty { todo += mod.filter { base($0.name) == want } }
+        todo += Array(mod.prefix(3)); todo += th; todo += Array(prof.prefix(2))
+        for e in todo {
+            guard seen.insert(e.name).inserted, e.usize <= 6 << 20, let b = try? Zip.read(src, e), Self.isPhoto(b) else { continue }
+            try b.write(to: store.libThumbs.appendingPathComponent("\(id)-990001.png"))
+            try? store.fm.removeItem(at: store.libThumbs.appendingPathComponent("\(id)-990002.png"))
+            return true
+        }
+        return false
+    }
+
+    /// Foto oder gerechnetes Bild? PNG mit durchsichtiger Ecke und Bilder unter 200 × 150 zählen nicht
+    private static func isPhoto(_ b: Data) -> Bool {
+        guard let c = UIImage(data: b)?.cgImage, c.width >= 200, c.height >= 150 else { return false }
+        if b.prefix(2) != Data([0x89, 0x50]) { return b.count > 4096 }
+        switch c.alphaInfo { case .none, .noneSkipFirst, .noneSkipLast: return true; default: break }
+        var px = [UInt8](repeating: 0, count: 4)
+        guard let k = c.cropping(to: CGRect(x: 0, y: 0, width: 1, height: 1)) else { return false }
+        return px.withUnsafeMutableBytes { p in
+            guard let x = CGContext(data: p.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            x.draw(k, in: CGRect(x: 0, y: 0, width: 1, height: 1)); return p[3] > 200
+        }
+    }
+
+    /// Titelfoto für eine 3MF, die schon in der App liegt (key)
+    private func lib3mfPhoto(_ a: [String: Any]) throws -> [String: Any] {
+        let key = s(a, "key"), id = Store.digits(s(a, "id"))
+        let f = store.libDir.appendingPathComponent((key as NSString).lastPathComponent)
+        guard !id.isEmpty, !key.isEmpty, store.fm.fileExists(atPath: f.path) else { return ["cover": false, "gone": true] }
+        return ["cover": try lib3mfCover(f, try Zip.entries(f), id)]
     }
 
     // ── Dateien wählen / speichern (UIDocumentPicker) ──

@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.27.1"
+    MARKETING_VERSION: "0.28.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -43,7 +43,11 @@ targets:
         AMPKeychainGroup: $(AppIdentifierPrefix)com.allmyprinters.shared
         # nur Standard-Verschlüsselung des Systems (TLS, CommonCrypto) → keine Exportdokumente
         ITSAppUsesNonExemptEncryption: false
-        UILaunchScreen: {}
+        # Startbildschirm: Symbol auf Weiß bzw. Dunkel (Support/Assets.xcassets, 25.12.2026)
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchLogo
+          UIImageRespectsSafeAreaInsets: false
         # UIScene ist mit dem iOS-27-SDK Pflicht (App/AppDelegate.swift SceneDelegate) — ein Fenster
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -75,6 +79,7 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_ENTITLEMENTS: Support/App.entitlements
         # TestFlight-Lauf setzt AMP_PROFILE / AMP_PROFILE_NSE (je Ziel ein eigenes Profil)
         PROVISIONING_PROFILE_SPECIFIER: $(AMP_PROFILE)

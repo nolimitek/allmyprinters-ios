@@ -102,7 +102,7 @@
       let start = 0;
       head.groups.forEach((g, i) => {
         geo.addGroup(start, g.n * 3, i); start += g.n * 3;
-        mats.push(new T.MeshPhongMaterial({ color: new T.Color(g.c), flatShading: true, shininess: 18, specular: 0x1a1a1a, side: T.DoubleSide }));
+        mats.push(new T.MeshPhongMaterial({ color: new T.Color(opt.color && head.groups.length === 1 ? opt.color(g.c) : g.c), flatShading: true, shininess: 18, specular: 0x1a1a1a, side: T.DoubleSide }));
       });
       geo.computeBoundingBox();
       model = new T.Mesh(geo, mats);

@@ -189,6 +189,9 @@ html.amp-na .na-camx .btn { min-height: 44px; } .na-camd { gap: 8px; } .na-camx 
 html.amp-na body.cm-fm .na-stop { color: var(--na-badink) !important; }
 .na-strip { display: flex; align-items: center; justify-content: space-between; gap: 14px 20px; background: var(--na-warn); color: var(--na-warnink); border-radius: 16px; padding: 14px 16px 14px 20px; margin: 0 0 26px; }
 .na-strip p { margin: 0; line-height: 1.45; } .na-strip .btn { flex: none; }
+/* „Ist das #5 …?“ in der Zeile eines Fachs (24.12.2026, #117) */
+.na-ft .amp-ssug { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
+.na-ft .amp-ssug .sw { display: none; } .na-ft .amp-ssug .hint { flex: 1 1 0; min-width: 130px; max-width: max-content; margin: 0; }
 .na-notes { margin: 0 0 22px; display: grid; gap: 10px; } .na-notes > * { margin: 0; } @media (min-width: 768px) { .na-notes .amp-acts .btn.pri { flex: 0 0 auto; } }
 .na-row { display: flex; align-items: center; gap: 14px; border: 1px solid var(--line); border-radius: 16px; padding: 10px 16px 10px 10px; margin: 0 0 12px; }
 .na-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 16px; margin: 0 0 26px; } .na-cell { min-width: 0; } .na-cell > :last-child { margin-bottom: 0; } .na-row:not(:last-child) { margin-bottom: 12px; }

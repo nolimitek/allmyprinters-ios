@@ -38,6 +38,20 @@ button, .btn, .fmx-bn a { -webkit-user-select: none; user-select: none; -webkit-
 .amp-tool small { display: block; color: var(--muted); }
 .amp-tool .warn-t { color: var(--warn, #b45309); }
 .amp-pf-map { margin-top: 8px; }
+.amp-pf-opts { margin-top: 12px; }
+.amp-pf-w { margin-top: 12px; }
+.amp-pf-w .amp-pf-short + .btn { margin-top: 10px; }
+.amp-pf-r [hidden] { display: none; }
+.amp-pf-w { scroll-margin: 90px 0 110px; }
+@media (max-width: 640px) {   /* Handy: Schalter als flache Zeilen, sonst liegt der Startknopf weit unter dem Bild */
+  .amp-opts.amp-pf-opts, html.amp-na #view .amp-opts.amp-pf-opts { grid-template-columns: 1fr; gap: 8px; }
+  .amp-pf-opts .amp-opt { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; row-gap: 2px; align-items: center; padding: 10px 12px; }
+  .amp-pf-opts .amp-opt-h { grid-column: 2; grid-row: 1 / 3; }
+  .amp-pf-opts .amp-opt-ic, .amp-pf-opts .amp-opt-t small { display: none; }
+  .amp-pf-opts .amp-opt-t { grid-column: 1; grid-row: 1; }
+  .amp-pf-opts .amp-opt-tm { grid-column: 1; grid-row: 2; margin: 0; padding: 0; background: none; }
+  .amp-pf-opts .amp-opt:has(input:checked) .amp-opt-tm { background: none; }
+}
 .amp-tool .amp-gcslot { margin-top: 6px; width: auto; max-width: 100%; }
 .amp-prog { height: 8px; border-radius: 4px; background: var(--track, #e3e5e8); overflow: hidden; margin: 12px 0 6px; }
 .amp-prog i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
@@ -397,17 +411,16 @@ body.cm-fm .spool .t .s { display: -webkit-box; -webkit-box-orient: vertical; -w
 .amp-imp .amp-gcard{margin:0 0 14px}
 .amp-imp .linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--accent-ink,var(--accent));text-decoration:underline;cursor:pointer}
 
-/* Startbildschirm E1 „Schicht für Schicht“: von unten nach oben wie im Drucker, oberste Schicht Mint. Weg, sobald die erste Ansicht steht */
-#amp-splash{position:fixed;inset:0;z-index:9999;background:var(--bg,#f4f5f3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;transition:opacity .28s ease}
+/* Startbildschirm E1 „Schicht für Schicht“: von unten nach oben wie im Drucker, Farben des Logos (25.12.2026), wie der Startbildschirm des Handys. Weg, sobald die erste Ansicht steht */
+#amp-splash{position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;transition:opacity .28s ease}
 #amp-splash.off{opacity:0;pointer-events:none}
 .amp-sp-stack{width:180px;height:130px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
-.amp-sp-stack i{display:block;height:14px;border-radius:7px;margin-bottom:5px;background:var(--accent,#0f766e);transform-origin:left center;transform:scaleX(0);opacity:0;animation:amp-sp 1.5s cubic-bezier(.4,0,.2,1) infinite}
-.amp-sp-stack i:first-child{background:#2dd4bf}
-.amp-sp-stack b{display:block;height:6px;width:180px;border-radius:3px;background:#d5dad7;margin-top:3px}
+.amp-sp-stack i{display:block;height:14px;border-radius:7px;margin-bottom:5px;background:#715e3e;transform-origin:left center;transform:scaleX(0);opacity:0;animation:amp-sp 1.5s cubic-bezier(.4,0,.2,1) infinite}
+.amp-sp-stack b{display:block;height:6px;width:180px;border-radius:3px;background:#dcdfe2;margin-top:3px}
 @keyframes amp-sp{0%{transform:scaleX(0);opacity:0}20%{opacity:1}55%,85%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1);opacity:0}}
 .amp-sp-name{font:800 26px/1 Manrope,system-ui,sans-serif;letter-spacing:-.02em;color:var(--text,#17201e)}
 .amp-sp-sub{font:500 14px Manrope,system-ui,sans-serif;color:var(--muted,#56625f);margin-top:-14px;min-height:1.2em}
-html[data-theme="dark"] .amp-sp-stack b{background:#2a3532}
+html[data-theme="dark"] #amp-splash{background:#0c0a09}html[data-theme="dark"] .amp-sp-stack i{background:#c4ab7d}html[data-theme="dark"] .amp-sp-stack b{background:#33302b}html[data-theme="dark"] .amp-sp-name{color:#f4f1ec}
 @media (prefers-reduced-motion:reduce){.amp-sp-stack i{animation:none;transform:none;opacity:1}}
 
 /* Eigene Slicer-Profile (Experten-Einstellungen) */
@@ -2388,6 +2401,12 @@ body.cm-fm #view .lcol.amp-lcol.over { border: 2px dashed var(--accent); backgro
 .slot .amp-snote .hint { flex: 1 1 calc(100% - 30px); min-width: 0; margin: 0; font-size: 12.5px; line-height: 1.3; overflow-wrap: anywhere; }
 .slot .amp-snote .sw { width: 14px; height: 14px; min-width: 14px; margin-top: 1px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
 .slot .amp-snote .btn.sm { padding: 5px 10px; max-width: 100%; white-space: normal; }
+/* „Ist das #5 …?“ über den Fächern, bisherige Ansicht (24.12.2026, #117) */
+.amp-tsug { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 0 0 10px; padding: 10px 14px; border-radius: 12px; background: var(--fm-warn-sub); font-size: 14px; line-height: 1.4; }
+.amp-tsug > span { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+/* Material der Spule am Drucker (24.12.2026, #118): Zeile unter der Materialwahl; der allgemeine Satz „meldet sein Filament nicht“ entfällt dann */
+#pslots .amp-matsp { grid-column: 1 / -1; flex: 1 0 100%; margin: 0; }
+#pslots:has(> #pmatsp) ~ #pnote { display: none; }
 /* Steckdose (Pro „plug“, 14.12.2026): Dialog amp-views ampPlugDlg */
 .amp-plugd .amp-plug-now { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; padding: 10px 12px; border-radius: 14px; background: var(--fm-tag); }
 .amp-plugd .amp-plug-now .amp-pf-t { flex: 1; }
@@ -2585,18 +2604,35 @@ body.cm-fm #view .lcol.amp-lcol.over { border: 2px dashed var(--accent); backgro
 .amp-tl-tt b, .amp-tl-tt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .amp-tl-tt span { font-size: 13px; color: var(--muted); }
 .amp-tl-tt small { font-size: 12px; color: var(--faint); }
-.amp-tl-main { display: grid; grid-template-columns: minmax(200px, 360px) 1fr; gap: 18px; padding: 18px; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); align-items: start; }
-.amp-tl-prev { position: relative; width: 100%; max-height: 640px; border-radius: 14px; overflow: hidden; background: #17201e; display: grid; place-items: center; }
-.amp-tl-prev video, .amp-tl-prev img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.amp-tl-busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(15,22,20,.55); color: #fff; font-weight: 600; }
+/* Vorschau: feste Höhe für alle Formate (beim Umstellen springt nichts), das Bild darin so groß wie möglich. --tlr Seitenverhältnis (amp-views.js), --tlh Höhe */
+.amp-tl-main { --tlh: clamp(260px, calc(100vh - 330px), 640px); display: flex; flex-wrap: wrap; gap: 18px; padding: 18px; border: 1px solid var(--line); border-radius: 20px; background: var(--panel); align-items: flex-start; min-width: 0; scroll-margin-top: calc(var(--tltop, 0px) + 12px); }
+.amp-tl-stage { flex: 999 1 380px; min-width: 0; display: grid; gap: 10px; justify-items: center; }
+.amp-tl-prev { position: relative; width: min(100%, calc(var(--tlh) * var(--tlr, .5625))); aspect-ratio: var(--tlr, .5625); margin: auto; border-radius: 14px; overflow: hidden; background: #17201e; }
+.amp-tl-prev :is(video, img, canvas) { width: 100%; height: 100%; object-fit: contain; display: block; }
+.amp-tl-prev [hidden] { display: none; }
+.amp-tl-what { margin: 0; font-size: 13px; color: var(--muted); text-align: center; }
+.amp-tl-what b { display: inline-block; margin-right: 4px; padding: 2px 9px; border-radius: 999px; background: var(--panel-2); color: var(--text); font-weight: 600; }
+.amp-tl-main.neu .amp-tl-what b { background: var(--accent-ink, var(--accent)); color: var(--panel); }
+.amp-tl-what b.amp-tl-rec { background: #17201e; color: #ff8f8f; }
+.amp-tl-busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; text-align: center; background: rgba(15,22,20,.62); color: #fff; font-weight: 600; }
+.amp-tl-side { flex: 1 1 290px; min-width: 0; }
+.amp-tl-new.on { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--accent-sub); color: var(--text); font-size: 13.5px; line-height: 1.45; }
+.amp-tl-new b { display: block; }
+.amp-tl-go { margin-top: 0; }
+.amp-tl-go .btn { flex: 1 1 160px; justify-content: center; }
+.amp-tl-fin { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.amp-tl-fin .amp-acts { margin-top: 8px; }
 .amp-tl-side h2 { margin: 0 0 4px; font-size: 18px; word-break: break-word; }
 .amp-tl-side .hint { margin: 0 0 6px; }
 .amp-tl-err { color: var(--bad); }
 .amp-tl-opts { display: grid; gap: 12px; margin: 12px 0; }
 .amp-tl-ovs { display: flex; gap: 6px 14px; flex-wrap: wrap; }
+.amp-tl-opts :disabled { cursor: default; } .amp-tl-opts .seg button:disabled:not(.on) { opacity: .5; }
 .amp-tl-prs { padding-left: 22px; }
-@media (max-width: 960px) { .amp-tl-main { grid-template-columns: 1fr; } .amp-tl-prev { max-width: 360px; margin: 0 auto; } }
-@media (max-width: 760px) { .amp-tl-grid { grid-template-columns: 1fr; } }
+@media (min-width: 1200px) { .amp-tl-stage { min-height: calc(var(--tlh) + 32px); align-content: center; } }
+@media (max-width: 760px) { .amp-tl-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Handy: Vorschau bleibt beim Umstellen oben stehen – sonst sähe man die Änderung nicht */
+@media (max-width: 760px) and (min-height: 560px) { .amp-tl-main { --tlh: clamp(200px, 39vh, 360px); } .amp-tl-stage { position: sticky; top: var(--tltop, 0px); z-index: 2; flex: 1 1 100%; height: calc(var(--tlh) + 48px); padding: 8px 0; box-sizing: border-box; align-content: center; background: inherit; } }
 
 /* Druck teilen: Titel für Zuschauer + Übersicht „Geteilte Drucke“ (0.27.1, Community #91) */
 .amp-sh-tl { margin-top: 12px; }
@@ -3304,3 +3340,26 @@ body.cm-fm .card.amp-agc { position: relative; display: flex; gap: 14px; padding
 .amp-bbdev li { margin: 0 0 4px; padding-left: 2px; }
 #psendstatus { white-space: pre-line; }
 .amp-replink { border: 0; background: none; padding: 0; color: var(--accent-ink, var(--accent)); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+/* ═══ Etiketten: welche Spulen, wie viele je Spule (24.12.2026, Community #122 Burnie) ═══ */
+.amp-lpick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; } .amp-lpick[hidden], .amp-lpl > .amp-lpr[hidden] { display: none; } .amp-lphd { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; } .amp-lphd .hint { margin: 0; font-variant-numeric: tabular-nums; }
+.amp-lpb { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .amp-lpb .btn { justify-content: center; min-width: 0; white-space: normal; line-height: 1.2; }
+.amp-lpl { max-height: 318px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line, #ddd); border-radius: 12px; }
+.amp-lpl > .amp-lpr { display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; } .amp-lpl > .amp-lpr + .amp-lpr { border-top: 1px solid var(--line, #ddd); }
+.amp-lpl > .amp-lpr > label { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 11px; cursor: pointer; } .amp-lpl > .amp-lpr input { flex: none; width: 19px; height: 19px; margin: 0; accent-color: var(--accent); }
+.amp-lpl > .amp-lpr label > i { flex: none; width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); } .amp-lpl > .amp-lpr label > span:last-child { min-width: 0; line-height: 1.3; } .amp-lpl > .amp-lpr :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .amp-lpl > .amp-lpr label b { font-size: 14.5px; font-weight: 600; } .amp-lpl > .amp-lpr small { font-size: 12.5px; color: var(--muted); }
+.amp-lpc { flex: none; display: flex; align-items: center; gap: 2px; } .amp-lpc b { min-width: 20px; text-align: center; font-size: 14.5px; font-variant-numeric: tabular-nums; } .amp-lpc button { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: inherit; font: 500 20px/1 inherit; cursor: pointer; } .amp-lpc button { font-size: 20px; line-height: 1; } .amp-lpc button:hover { background: var(--panel-2, #eee); } .amp-lpc button:disabled { opacity: 0.35; cursor: default; }
+.amp-lpl > .hint { margin: 0; padding: 16px 12px; } .amp-lpno { margin: 0; padding: 40px 12px; text-align: center; }
+@media (pointer: coarse) { .amp-lpc button { width: 44px; height: 44px; } }
+/* Geteilte Drucke auf der eigenen Website (24.12.2026, Community #120 Chad) */
+.amp-sh-own { margin-top: 16px; border-top: 1px solid var(--line, #ddd); padding-top: 4px; } .amp-sh-own > summary { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; font-weight: 600; cursor: pointer; } .amp-sh-own > summary small { font-weight: 400; color: var(--muted); overflow-wrap: anywhere; } .amp-sh-own > summary::after { content: ''; margin-left: auto; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); } .amp-sh-own[open] > summary::after { transform: rotate(225deg) translate(-2px, -2px); } .amp-sh-own > summary::-webkit-details-marker { display: none; }
+.amp-sh-own > * + * { margin-top: 10px; } .amp-sh-own .hint { margin-bottom: 0; }
+/* Rückfrage mit drei Antworten in den anderen Ansichten (hkAsk; in „Hell und Dunkel“ gilt amp-hk.css) */
+html:not(.na-hk) dialog.hk-ask { box-sizing: border-box; width: min(420px, calc(100% - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 22px; border: 1px solid var(--line, #ddd); border-radius: 18px; overflow-y: auto; background: var(--panel, #fff); color: var(--text, inherit); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); } html:not(.na-hk) dialog.hk-ask::backdrop { background: rgba(0, 0, 0, 0.45); }
+html:not(.na-hk) .hk-ask h2 { margin: 0; font-size: 18px; line-height: 1.3; overflow-wrap: anywhere; } html:not(.na-hk) .hk-ask p { font-size: 15px; } html:not(.na-hk) .hk-ask .btn { justify-content: center; min-height: 44px; } html:not(.na-hk) .hk-ask .btn.danger-fill { background: #b42318; border-color: #b42318; color: #fff; }
+.amp-lw-g2:has(> [data-sheet][hidden]) > label:has(#lb_mode), .amp-lw-g2:has(> [data-sheet][style*="none"]) > label:has(#lb_mode) { grid-column: 1 / -1; }
+
+/* QR-Scanner: Knopf 1×/2×/3× (25.12.2026) */
+.scanbox{position:relative}
+.scanbox .amp-szoom{position:absolute;right:12px;bottom:12px;min-width:48px;height:44px;padding:0 12px;border:0;border-radius:22px;background:rgba(0,0,0,.62);color:#fff;font-family:inherit;font-weight:700;font-size:16px;line-height:1;cursor:pointer;z-index:2}
+.scanframe{pointer-events:none}

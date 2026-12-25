@@ -15,7 +15,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
 
     override func loadView() {
         view = UIView()
-        view.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.07, alpha: 1) : UIColor(white: 0.97, alpha: 1) }
+        view.backgroundColor = UIColor(named: "LaunchBackground") ?? .systemBackground   // wie der Startbildschirm
     }
 
     override func viewDidLoad() {
@@ -26,7 +26,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         let h = WeakHandler(bridge)
         uc.add(h, name: "amp")
         uc.add(h, name: "amplog")
-        uc.addUserScript(WKUserScript(source: Self.shim(dark: traitCollection.userInterfaceStyle == .dark), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        uc.addUserScript(WKUserScript(source: Self.shim(dark: traitCollection.userInterfaceStyle == .dark, known: Self.hadData), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController = uc
         cfg.allowsInlineMediaPlayback = true
         cfg.websiteDataStore = .default()
@@ -67,7 +67,12 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
     }
 
     /// JS-Seite der Brücke: dieselbe Schnittstelle wie Androids addJavascriptInterface („AMPNative“), Fehler/Konsole ins Protokoll.
-    static func shim(dark: Bool) -> String {
+    /// Gab es beim Start schon gespeicherte Daten? Neue Nutzer bekommen das Design „Hell und Dunkel“, alle anderen behalten ihre Ansicht (25.12.2026, amp-na.js naStd)
+    static let hadData: Bool = {
+        guard let sup = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return false }
+        return FileManager.default.fileExists(atPath: sup.appendingPathComponent("amp/data.json").path)
+    }()
+    static func shim(dark: Bool, known: Bool) -> String {
         """
         (function(){
           if (window.AMPNative) return;
@@ -77,6 +82,7 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
           window.AMPNative = {
             call: function(id, m, a){ window.webkit.messageHandlers.amp.postMessage({ id: String(id), m: String(m), a: a == null ? '{}' : String(a) }); },
             night: function(){ return !!window.__ampNight; },
+            known: function(){ return \(known ? "true" : "false"); },
             platform: 'ios'
           };
           // Kameras mit H.264 (Kobra X als FLV, Bambu X1/H2 per RTSP → FLV): flv.js braucht MediaSource — das iPhone hat dafür
