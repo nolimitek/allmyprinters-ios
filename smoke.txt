@@ -1,0 +1,118 @@
+== iphone
+Test-Kamera: Bild     8477 B, /snap     8477 B, /stream   111033 B
+node 127.0.0.1:11880
+node 127.0.0.1:11883
+node 127.0.0.1:13030
+node 127.0.0.1:13031
+node 127.0.0.1:16000
+node 127.0.0.1:18086
+node 127.0.0.1:18088
+node 127.0.0.1:18095
+node 127.0.0.1:18322
+node 127.0.0.1:18323
+node 127.0.0.1:18883
+node 127.0.0.1:18890
+node 127.0.0.1:18911
+node 127.0.0.1:18990
+node 127.0.0.1:19883
+node 127.0.0.1:19990
+node 127.0.0.1:19999
+node 127.0.0.1:8765
+node 127.0.0.1:8766
+node 127.0.0.1:8767
+iPhone 18 Pro Max com.apple.CoreSimulator.SimRuntime.iOS-27-2
+[17:13:27] Simulator startet
+[17:18:58] Simulator bereit
+läuft: 01-start (17:22:16)
+läuft: 02-drucker (17:23:09)
+läuft: 03-spulen (17:23:39)
+läuft: 04-bibliothek (17:24:09)
+läuft: 04b-modelle (17:24:38)
+läuft: 05-einstellungen (17:25:40)
+läuft: 05b-agent (17:26:10)
+läuft: 05c-teilen (17:26:33)
+Teilen-Menü offen: 05c-teilen
+läuft: 06-drucker-dunkel (17:27:03)
+[17:27:21] Systemprotokoll
+Größe amp.log: 18 KB
+Größe system.log: 2069 KB
+total 16688
+drwxr-xr-x  25 runner  staff      800 Dec 25 17:27 .
+drwxr-xr-x  17 runner  staff      544 Dec 25 17:12 ..
+-rw-r--r--@  1 runner  staff   262084 Dec 25 17:22 01-start.png
+-rw-r--r--@  1 runner  staff   262464 Dec 25 17:23 02-drucker.png
+-rw-r--r--@  1 runner  staff   239017 Dec 25 17:23 03-spulen.png
+-rw-r--r--@  1 runner  staff  1175039 Dec 25 17:24 04-bibliothek.png
+-rw-r--r--@  1 runner  staff  1213301 Dec 25 17:24 04b-modelle.png
+-rw-r--r--@  1 runner  staff   322933 Dec 25 17:25 05-einstellungen.png
+-rw-r--r--@  1 runner  staff   369696 Dec 25 17:26 05b-agent.png
+-rw-r--r--@  1 runner  staff   791996 Dec 25 17:26 05c-teilen.png
+-rw-r--r--@  1 runner  staff   306932 Dec 25 17:27 06-drucker-dunkel.png
+-rw-r--r--@  1 runner  staff   321960 Dec 25 17:27 07-agent.png
+-rw-r--r--   1 runner  staff    18872 Dec 25 17:27 amp.log
+-rw-r--r--   1 runner  staff      646 Dec 25 17:27 diag-agent.json
+-rw-r--r--   1 runner  staff     1800 Dec 25 17:27 diag-library.json
+-rw-r--r--   1 runner  staff     1994 Dec 25 17:27 diag-models.json
+-rw-r--r--   1 runner  staff     1706 Dec 25 17:27 diag-printers.json
+-rw-r--r--   1 runner  staff      212 Dec 25 17:27 diag-push.json
+-rw-r--r--   1 runner  staff     1989 Dec 25 17:27 diag-settings.json
+-rw-r--r--   1 runner  staff     1638 Dec 25 17:27 diag-spools.json
+-rw-r--r--   1 runner  staff    49071 Dec 25 17:27 diag-start.json
+-rw-r--r--   1 runner  staff       18 Dec 25 17:13 mocks-iphone.log
+-rw-r--r--   1 runner  staff       62 Dec 25 17:13 simulator-iphone.txt
+-rw-r--r--   1 runner  staff      995 Dec 25 17:27 smoke-iphone.txt
+-rw-r--r--   1 runner  staff  2119255 Dec 25 17:27 system.log
+[17:27:29] TEIL OK: iphone
+== ipad
+Test-Kamera: Bild     8477 B, /snap     8477 B, /stream   111033 B
+node 127.0.0.1:11880
+node 127.0.0.1:11883
+node 127.0.0.1:13030
+node 127.0.0.1:13031
+node 127.0.0.1:16000
+node 127.0.0.1:18086
+node 127.0.0.1:18088
+node 127.0.0.1:18095
+node 127.0.0.1:18322
+node 127.0.0.1:18323
+node 127.0.0.1:18883
+node 127.0.0.1:18890
+node 127.0.0.1:18911
+node 127.0.0.1:18990
+node 127.0.0.1:19883
+node 127.0.0.1:19990
+node 127.0.0.1:19999
+node 127.0.0.1:8765
+node 127.0.0.1:8766
+node 127.0.0.1:8767
+iPad Pro 13-inch (M5)
+[16:39:15] Simulator startet
+[16:43:14] Simulator bereit
+läuft: iPad printers (16:44:06)
+läuft: iPad models (16:44:40)
+läuft: iPad settings (16:45:13)
+läuft: 08-ipad-teilen (16:48:09)
+Teilen-Menü offen: 08-ipad-teilen
+Größe amp-ipad.log: 1 KB
+[16:48:46] Simulator startet
+[16:52:22] Simulator bereit
+läuft: iPhone Duo (16:54:36)
+    --display=1  LCD (primary) 1398x2034
+Invalid argument
+total 6744
+drwxr-xr-x  11 runner  staff      352 Dec 25 16:48 .
+drwxr-xr-x  17 runner  staff      544 Dec 25 16:38 ..
+-rw-r--r--@  1 runner  staff  2064928 Dec 25 16:44 08-ipad-models.png
+-rw-r--r--@  1 runner  staff   304352 Dec 25 16:44 08-ipad-printers.png
+-rw-r--r--@  1 runner  staff   407653 Dec 25 16:45 08-ipad-settings.png
+-rw-r--r--@  1 runner  staff   650608 Dec 25 16:48 08-ipad-teilen.png
+-rw-r--r--   1 runner  staff     1665 Dec 25 16:48 amp-ipad.log
+-rw-r--r--   1 runner  staff        0 Dec 25 16:48 ipad-fehler.txt
+-rw-r--r--   1 runner  staff       18 Dec 25 16:39 mocks-ipad.log
+-rw-r--r--   1 runner  staff       22 Dec 25 16:39 simulator-ipad.txt
+-rw-r--r--   1 runner  staff      901 Dec 25 16:54 smoke-ipad.txt
+[16:54:47] TEIL OK: ipad
+bestanden in einem früheren Lauf mit demselben Code
+== geraet
+bestanden in einem früheren Lauf mit demselben Code
+SMOKE OK

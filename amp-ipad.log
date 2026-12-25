@@ -1,0 +1,21 @@
+2026-12-25T16:43:43Z news schedule: Error Domain=BGTaskSchedulerErrorDomain Code=1 "BGTaskScheduler is not available on this platform." UserInfo={NSLocalizedDescription=BGTaskScheduler is not available on this platform.}
+2026-12-25T16:43:43Z start 0.28.0 iOS 27.2
+2026-12-25T16:43:45Z scene connect
+2026-12-25T16:43:48Z geladen amp://app/www/index.html#printers
+2026-12-25T16:43:49Z randlos oben: true
+2026-12-25T16:44:20Z news schedule: Error Domain=BGTaskSchedulerErrorDomain Code=1 "BGTaskScheduler is not available on this platform." UserInfo={NSLocalizedDescription=BGTaskScheduler is not available on this platform.}
+2026-12-25T16:44:20Z start 0.28.0 iOS 27.2
+2026-12-25T16:44:20Z scene connect
+2026-12-25T16:44:23Z geladen amp://app/www/index.html#models
+2026-12-25T16:44:23Z randlos oben: true
+2026-12-25T16:44:45Z news schedule: Error Domain=BGTaskSchedulerErrorDomain Code=1 "BGTaskScheduler is not available on this platform." UserInfo={NSLocalizedDescription=BGTaskScheduler is not available on this platform.}
+2026-12-25T16:44:45Z start 0.28.0 iOS 27.2
+2026-12-25T16:44:45Z scene connect
+2026-12-25T16:44:48Z geladen amp://app/www/index.html#settings
+2026-12-25T16:44:48Z randlos oben: true
+2026-12-25T16:47:41Z news schedule: Error Domain=BGTaskSchedulerErrorDomain Code=1 "BGTaskScheduler is not available on this platform." UserInfo={NSLocalizedDescription=BGTaskScheduler is not available on this platform.}
+2026-12-25T16:47:41Z start 0.28.0 iOS 27.2
+2026-12-25T16:47:42Z scene connect
+2026-12-25T16:47:45Z geladen amp://app/www/index.html#agent
+2026-12-25T16:47:45Z randlos oben: true
+2026-12-25T16:47:56Z getippt gtsend: UIActivityViewController
