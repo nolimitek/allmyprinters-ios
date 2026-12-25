@@ -4,12 +4,13 @@ import WebKit
 /// Eine WKWebView mit der Oberfläche unter amp://app/www/index.html (wie Android https://appassets…/www/index.html).
 /// Seiten der App (CSS-Variable --amp-edge, amp.css ab 24.11.2026) reichen oben bis an den Rand — die Kopfleiste läuft unter
 /// Statusleiste/Dynamic Island durch und hält selbst Abstand (env(safe-area-inset-top)). Ältere Seiten (Agent ohne diese CSS) bleiben im
-/// sicheren Bereich. Unten immer bis zur Home-Leiste bzw. Tastatur; die Farbe drumherum folgt der Kopfzeile (bars).
+/// sicheren Bereich. Unten immer bis zur Home-Leiste bzw. Tastatur; die Farbe drumherum folgt der Kopfzeile, unter der Seite der Fußleiste (bars).
 final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDelegate {
     static let start = "amp://app/www/index.html"
     var web: WKWebView!
     let bridge = Bridge()
     private var darkBar = false
+    private let foot = UIView()   // Streifen an der Home-Leiste in der Farbe der Fußleiste (25.12.2026)
     private var topSafe: NSLayoutConstraint!   // Seite beginnt unter der Statusleiste
     private var topEdge: NSLayoutConstraint!   // Seite beginnt am oberen Rand (randlos)
 
@@ -45,6 +46,9 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.allowsBackForwardNavigationGestures = false
         web.translatesAutoresizingMaskIntoConstraints = false
+        foot.backgroundColor = .clear
+        foot.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(foot)
         view.addSubview(web)
         let g = view.safeAreaLayoutGuide
         topSafe = web.topAnchor.constraint(equalTo: g.topAnchor)
@@ -52,6 +56,8 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         NSLayoutConstraint.activate([
             topSafe, web.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
             web.leadingAnchor.constraint(equalTo: g.leadingAnchor), web.trailingAnchor.constraint(equalTo: g.trailingAnchor),
+            foot.topAnchor.constraint(equalTo: g.bottomAnchor), foot.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            foot.leadingAnchor.constraint(equalTo: view.leadingAnchor), foot.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
         bridge.web = web
         bridge.vc = self
@@ -159,9 +165,10 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         else { DispatchQueue.main.async { self.web?.evaluateJavaScript(s, completionHandler: nil) } }
     }
 
-    // ── Kopfzeilenfarbe / Statusleiste (backend.js native('bars', {color, dark})) ──
-    func setBars(_ hex: String, dark: Bool) {
+    // ── Kopfzeilenfarbe / Statusleiste, unten Farbe der Fußleiste (backend.js native('bars', {color, foot, dark})) ──
+    func setBars(_ hex: String, foot f: String?, dark: Bool) {
         if let c = UIColor(hex: hex) { view.backgroundColor = c }
+        foot.backgroundColor = f.flatMap { UIColor(hex: $0) } ?? .clear
         darkBar = dark
         setNeedsStatusBarAppearanceUpdate()
     }

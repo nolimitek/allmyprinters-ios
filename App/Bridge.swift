@@ -31,7 +31,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, UIDocumentPickerDelegate {
         case "lib_save_as": saveAs(id, a); return
         case "lib_dir_pick": FolderPicker.shared.pick(self, id); return   // eigener Ordner (App/Lib.swift)
         case "bars":
-            vc?.setBars(a["color"] as? String ?? "#ffffff", dark: a["dark"] as? Bool ?? false)
+            vc?.setBars(a["color"] as? String ?? "#ffffff", foot: a["foot"] as? String, dark: a["dark"] as? Bool ?? false)
             reply(id, true, [String: Any]()); return
         case "open":
             if let s = a["url"] as? String, let u = URL(string: s) { UIApplication.shared.open(u) }

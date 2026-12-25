@@ -9353,14 +9353,19 @@ if (APL_ON && window.AMPNative) {
 }
 const plan = { allows: planAllows, limit: planLimit, status: planStatus, refresh: planRefresh, ready: planReady };
 
-// Leisten des Handys in der Farbe der Kopfzeile (hell/dunkel), bei jedem Umschalten
+// Leisten des Handys: oben in der Farbe der Kopfzeile, unten in der Farbe der Fußleiste, solange eine zu sehen ist (foot, ab App 0.28.0;
+// ältere Apps nehmen color für beide) – bei jedem Umschalten hell/dunkel und wenn die Fußleiste kommt oder geht (ResizeObserver)
+const barHex = e => { const m = e && /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(e).backgroundColor); return m && m[4] !== '0' ? '#' + m.slice(1, 4).map(v => (+v).toString(16).padStart(2, '0')).join('') : ''; };
+let barLast = '', barRo = null;
 function bars() {
   const top = document.querySelector('.fmx-top'); if (!top || !window.AMPNative) return;
-  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(top).backgroundColor); if (!m) return;
-  const rgb = m.slice(1, 4).map(Number), color = '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
-  native('bars', { color, dark: (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 < 0.5 }).catch(() => {});
+  const color = barHex(top); if (!color) return;
+  const fb = document.querySelector('.na-bar'); if (fb && !barRo && window.ResizeObserver) { barRo = new ResizeObserver(() => setTimeout(bars, 0)); barRo.observe(fb); }
+  const foot = (fb && fb.getClientRects().length && barHex(fb)) || color, k = color + foot; if (k === barLast) return; barLast = k;
+  const rgb = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+  native('bars', { color, foot, dark: (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 < 0.5 }).catch(() => { barLast = ''; });
 }
-new MutationObserver(() => setTimeout(bars, 50)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+new MutationObserver(() => setTimeout(bars, 50)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
 document.addEventListener('DOMContentLoaded', () => setTimeout(bars, 50));
 
 window.AMP = { api, form, native, on, boot, gcodeMeta, plan: APL_ON ? plan : null, get db() { return db; } };

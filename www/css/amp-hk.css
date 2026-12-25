@@ -962,3 +962,5 @@ html.amp-na.na-hk #view .lbcard .amp-lbst > span { display: block; white-space: 
 /* schmales Suchfeld (Tablet hochkant): kurzer Hinweis statt „Datei hierher zi…“ */
 html.na-hk .na-search { container-type: inline-size; } .na-search .hk-ss { display: none; }
 @container (max-width: 415px) { html.na-hk .na-search > span:not(.hk-ss) { display: none; } html.na-hk .na-search > .hk-ss { display: block; } }
+/* „Chercher des modèles“ passte nicht in den schwarzen Knopf der Seitenleiste */
+html.na-hk:lang(fr) .na-rail .na-menu .na-mi.na-mbig { font-size: 14.5px; letter-spacing: -0.01em; gap: 8px; padding: 8px 9px; }
