@@ -19703,11 +19703,13 @@ function naLibView() { const v = NA.libWant; NA.libWant = null; if (v && lb.view
 // ── Aufbau ──
 function naTheme() { AMP_THEME.set(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); setTimeout(naSync, 0); if (NA.sheet) naSheetDraw(); }
 const naEx = k => `<button type="button" class="na-ex" data-nax="${k}" aria-expanded="false" aria-controls="naMenu" aria-label="${esc(naAreaT(k) + ', ' + t('na_pages'))}">${naI('down', 16)}</button>`;
+// Zeichen „Druck läuft“ (25.12.2026, wie App-Symbol und Website): drei Schichten, die oberste halb fertig, die Düse an ihrem Ende
+const naMark = '<svg viewBox="0 0 38 42.6" fill="currentColor" aria-hidden="true"><rect x="0" y="17" width="21.5" height="7.2" rx="3.6"/><rect x="0" y="26.2" width="38" height="7.2" rx="3.6"/><rect x="0" y="35.4" width="38" height="7.2" rx="3.6"/><path d="M15.46,0h14.28a2.04,2.04 0,0 1,2.04 2.04v6.12a2.04,2.04 0,0 1,-0.714 1.53l-5.1,4.692a2.04,2.04 0,0 1,-1.326 0.51h-4.08a2.04,2.04 0,0 1,-1.326 -0.51l-5.1,-4.692a2.04,2.04 0,0 1,-0.714 -1.53v-6.12a2.04,2.04 0,0 1,2.04 -2.04z"/></svg>';
 function naBuild() {
   const H = document.documentElement; H.classList.add('amp-na'); H.classList.toggle('na-kt', naKt()); const hk = naHk(); H.classList.toggle('na-hk', hk);   // „Hell und Dunkel“ (amp-hk.js)
   const areas = [['print', 1], ['printers'], ['models'], ['spools'], ['workshop'], ['settings', 2], ['help']];   // Hilfe nur am PC und nur, solange sie offen ist
   const rail = document.createElement('nav'); rail.id = 'naRail'; rail.className = 'na-rail'; rail.setAttribute('aria-label', t('na_areas'));
-  rail.innerHTML = `<a class="na-logo" href="#printers" aria-label="AllMyPrinters"><span><i></i><i></i><i></i></span><strong>AllMyPrinters</strong></a>` + (hk ? hkRail() : areas.map(([k, x]) => `<div class="na-ar" data-nar="${k}"><a href="${naHome[k]}" data-na="${k}"${x === 1 ? ' class="na-go"' : x === 2 ? ' class="na-last"' : ''}>${naI(k, 24)}<span>${esc(naAreaT(k))}</span><b data-nan="${k}" hidden></b></a>${x === 1 ? '' : naEx(k)}</div>`).join(''));
+  rail.innerHTML = `<a class="na-logo" href="#printers" aria-label="AllMyPrinters"><span>${naMark}</span><strong>AllMyPrinters</strong></a>` + (hk ? hkRail() : areas.map(([k, x]) => `<div class="na-ar" data-nar="${k}"><a href="${naHome[k]}" data-na="${k}"${x === 1 ? ' class="na-go"' : x === 2 ? ' class="na-last"' : ''}>${naI(k, 24)}<span>${esc(naAreaT(k))}</span><b data-nan="${k}" hidden></b></a>${x === 1 ? '' : naEx(k)}</div>`).join(''));
   rail.addEventListener('click', naNavClick);
   const menu = document.createElement('nav'); menu.id = 'naMenu'; menu.className = 'na-menu';
   const top = document.createElement('header'); top.id = 'naTop'; top.className = 'na-top';

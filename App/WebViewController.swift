@@ -11,6 +11,8 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
     let bridge = Bridge()
     private var darkBar = false
     private let foot = UIView()   // Streifen an der Home-Leiste in der Farbe der Fußleiste (25.12.2026)
+    private let side = UIView()   // links darin die Seitenleiste (iPad), damit sie bis ganz nach unten reicht
+    private var sideW: NSLayoutConstraint?
     private var topSafe: NSLayoutConstraint!   // Seite beginnt unter der Statusleiste
     private var topEdge: NSLayoutConstraint!   // Seite beginnt am oberen Rand (randlos)
 
@@ -49,6 +51,11 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         foot.backgroundColor = .clear
         foot.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(foot)
+        side.backgroundColor = .clear
+        side.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(side)
+        let sw = side.trailingAnchor.constraint(equalTo: g.leadingAnchor, constant: 0)
+        sideW = sw
         view.addSubview(web)
         let g = view.safeAreaLayoutGuide
         topSafe = web.topAnchor.constraint(equalTo: g.topAnchor)
@@ -58,6 +65,8 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
             web.leadingAnchor.constraint(equalTo: g.leadingAnchor), web.trailingAnchor.constraint(equalTo: g.trailingAnchor),
             foot.topAnchor.constraint(equalTo: g.bottomAnchor), foot.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             foot.leadingAnchor.constraint(equalTo: view.leadingAnchor), foot.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            side.topAnchor.constraint(equalTo: g.bottomAnchor), side.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            side.leadingAnchor.constraint(equalTo: view.leadingAnchor), sw,
         ])
         bridge.web = web
         bridge.vc = self
@@ -165,10 +174,12 @@ final class WebViewController: UIViewController, WKUIDelegate, WKNavigationDeleg
         else { DispatchQueue.main.async { self.web?.evaluateJavaScript(s, completionHandler: nil) } }
     }
 
-    // ── Kopfzeilenfarbe / Statusleiste, unten Farbe der Fußleiste (backend.js native('bars', {color, foot, dark})) ──
-    func setBars(_ hex: String, foot f: String?, dark: Bool) {
+    // ── Kopfzeilenfarbe / Statusleiste, unten Farbe der Fußleiste (backend.js native('bars', {color, foot, side, sideW, dark})) ──
+    func setBars(_ hex: String, foot f: String?, side s: String?, sideW w: Double, dark: Bool) {
         if let c = UIColor(hex: hex) { view.backgroundColor = c }
         foot.backgroundColor = f.flatMap { UIColor(hex: $0) } ?? .clear
+        side.backgroundColor = w > 0 ? s.flatMap { UIColor(hex: $0) } ?? .clear : .clear
+        sideW?.constant = CGFloat(w)
         darkBar = dark
         setNeedsStatusBarAppearanceUpdate()
     }

@@ -9356,14 +9356,16 @@ const plan = { allows: planAllows, limit: planLimit, status: planStatus, refresh
 // Leisten des Handys: oben in der Farbe der Kopfzeile, unten in der Farbe der Fußleiste, solange eine zu sehen ist (foot, ab App 0.28.0;
 // ältere Apps nehmen color für beide) – bei jedem Umschalten hell/dunkel und wenn die Fußleiste kommt oder geht (ResizeObserver)
 const barHex = e => { const m = e && /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(getComputedStyle(e).backgroundColor); return m && m[4] !== '0' ? '#' + m.slice(1, 4).map(v => (+v).toString(16).padStart(2, '0')).join('') : ''; };
-let barLast = '', barRo = null;
+let barLast = '', barRo = null;   // side/sideW (25.12.2026): Farbe und Breite der Seitenleiste am Tablet, sie reicht dann bis ganz nach unten
 function bars() {
   const top = document.querySelector('.fmx-top'); if (!top || !window.AMPNative) return;
   const color = barHex(top); if (!color) return;
-  const fb = document.querySelector('.na-bar'); if (fb && !barRo && window.ResizeObserver) { barRo = new ResizeObserver(() => setTimeout(bars, 0)); barRo.observe(fb); }
-  const foot = (fb && fb.getClientRects().length && barHex(fb)) || color, k = color + foot; if (k === barLast) return; barLast = k;
+  const fb = document.querySelector('.na-bar'); const ra = document.querySelector('.na-rail'); if (fb && !barRo && window.ResizeObserver) { barRo = new ResizeObserver(() => setTimeout(bars, 0)); barRo.observe(fb); if (ra) barRo.observe(ra); }
+  const foot = (fb && fb.getClientRects().length && barHex(fb)) || color;
+  const rr = ra && ra.getClientRects().length && ra.getBoundingClientRect(), on = rr && rr.width && rr.left <= 0 && rr.right < innerWidth / 2 && rr.bottom >= innerHeight - 1, side = (on && barHex(ra)) || '', sideW = side ? Math.round(rr.right) : 0;
+  const k = color + foot + side + sideW; if (k === barLast) return; barLast = k;
   const rgb = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
-  native('bars', { color, foot, dark: (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 < 0.5 }).catch(() => { barLast = ''; });
+  native('bars', { color, foot, side, sideW, dark: (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 < 0.5 }).catch(() => { barLast = ''; });
 }
 new MutationObserver(() => setTimeout(bars, 50)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
 document.addEventListener('DOMContentLoaded', () => setTimeout(bars, 50));

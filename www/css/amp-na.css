@@ -33,10 +33,10 @@ html.amp-na :is(a, button, summary, input, select, textarea):focus-visible { out
 /* ── Leiste der Bereiche ── */
 .na-rail { position: fixed; z-index: 30; inset: 0 auto 0 0; width: 116px; box-sizing: border-box; background: var(--na-rail); padding: calc(20px + env(safe-area-inset-top, 0px)) 8px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 4px; overflow-y: auto; scrollbar-width: none; }
 .na-rail::-webkit-scrollbar { display: none; }
-.na-logo { display: block; flex: none; margin: 0 auto 20px; padding: 0 6px; border-radius: 6px; } .na-logo > span { display: grid; justify-items: center; gap: 3px; } .na-logo strong, .na-ex, .na-ar[data-nar="help"] { display: none; }
+.na-logo { display: block; flex: none; margin: 0 auto 20px; padding: 0 6px; border-radius: 6px; } .na-logo > span { display: grid; justify-items: center; } .na-logo strong, .na-ex, .na-ar[data-nar="help"] { display: none; }
 .na-ar { display: contents; } .na-ar[hidden] { display: none; }
-.na-logo i { display: block; height: 5px; border-radius: 3px; background: var(--text); width: 14px; }
-.na-logo i:nth-child(2) { width: 24px; } .na-logo i:nth-child(3) { width: 34px; }
+.na-logo svg { display: block; width: 29px; height: auto; color: var(--text); }
+
 .na-rail a[data-na] { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 70px; box-sizing: border-box; border-radius: 14px; font-size: 13px; font-weight: 600; text-align: center; padding: 4px 2px; }
 .na-rail a[data-na] span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .na-rail a[data-na][hidden] { display: none; }
