@@ -117,7 +117,9 @@ if [ "$TEIL" = iphone ]; then
   schluss "$OUT/amp.log" "$OUT/system.log"
   grep -q "^.*start " "$OUT/amp.log" 2>/dev/null || { echo "kein Startprotokoll (amp.log)"; FAIL=1; }
   [ -s "$OUT/diag-start.json" ] || { echo "keine Diagnose (diag-start.json)"; FAIL=1; }
-  kauf "$U"   # zuletzt: installiert die App neu
+  # 29.12.2026: Die Simulatoren iOS 27.0 + 27.2 liefern über xcodebuild die echten Produkte statt ci/AllMyPrinters.storekit → hier nicht prüfbar.
+  # Der Kauf läuft deshalb getrennt (Zweig kauf-test); KAUF=1 schaltet ihn hier wieder ein, sobald Apple das behebt
+  if [ "${KAUF:-0}" = 1 ]; then kauf "$U"; else echo "Kauf HIER NICHT geprüft (getrennt: Zweig kauf-test)"; fi   # zuletzt: installiert die App neu
 else
   # iPad (25.11.2026, App Store: die App ist auch fürs iPad freigeschaltet, Apple prüft dort ebenfalls) — Drucker, Modellsuche, Einstellungen
   P=$(xcrun simctl list devices available -j | python3 -c "
