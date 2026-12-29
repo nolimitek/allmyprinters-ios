@@ -1,0 +1,6 @@
+18:12:58 Start (frei: 96 GB)
+18:13:27 Bau (frei: 96 GB)
+18:14:07 Bau fertig (frei: 95 GB)
+18:14:11 Test iOS 26.2 (frei: 95 GB)
+18:15:37 Simulator bereit (frei: 95 GB)
+18:17:53 Ende, geht auf: 26.2 (frei: 94 GB)

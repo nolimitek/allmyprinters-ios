@@ -1,0 +1,108 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project AllMyPrinters.xcodeproj -scheme Kauf -configuration Debug -destination "platform=iOS Simulator,id=9BCEBB3C-0C28-41F3-AB47-A863C2F4A483" -destination-timeout 180 -derivedDataPath build -parallel-testing-enabled NO
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:9BCEBB3C-0C28-41F3-AB47-A863C2F4A483, OS:26.2, name:iPhone 16e }
+{ platform:iOS Simulator, arch:x86_64, id:9BCEBB3C-0C28-41F3-AB47-A863C2F4A483, OS:26.2, name:iPhone 16e }
+2026-12-29 18:17:28.357897+0000 AllMyPrinters[6296:23446] [amp] news schedule: Error Domain=BGTaskSchedulerErrorDomain Code=1 "(null)"
+2026-12-29 18:17:28.360437+0000 AllMyPrinters[6296:23446] [amp] start 0.31.0 iOS 26.2
+2026-12-29 18:17:28.713067+0000 AllMyPrinters[6296:23879] [default] Failed to resolve host network app id to config: bundleID: com.apple.WebKit.Networking instance ID: Optional([_EXExtensionInstanceIdentifier: 9EDA3973-064C-44E0-8866-2FE504AD773C])
+2026-12-29 18:17:28.787794+0000 AllMyPrinters[6296:23446] [amp] scene connect
+2026-12-29 18:17:29.097214+0000 AllMyPrinters[6296:23878] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-29 18:17:29.130251+0000 AllMyPrinters[6296:23878] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+2026-12-29 18:17:30.307491+0000 AllMyPrinters[6296:23446] [Process] Networking process (0x11313c100) took 1.596542 seconds to launch
+2026-12-29 18:17:30.307954+0000 AllMyPrinters[6296:23446] [ResourceLoadStatistics] Failed to request storage access quirks from WebPrivacy.
+2026-12-29 18:17:30.308128+0000 AllMyPrinters[6296:23446] [ResourceLoadStatistics] Failed to request storage access user agent string quirks from WebPrivacy.
+2026-12-29 18:17:30.308582+0000 AllMyPrinters[6296:23446] [ResourceLoadStatistics] Failed to request known fingerprinting scripts from WebPrivacy: Error Domain=WebPrivacyErrorDomain Code=1001 "List data not found" UserInfo={NSLocalizedDescription=List data not found}
+Test Suite 'All tests' started at 2026-12-29 18:17:30.363.
+Test Suite 'AllMyPrintersKauf.xctest' started at 2026-12-29 18:17:30.365.
+Test Suite 'KaufTests' started at 2026-12-29 18:17:30.366.
+Test Case '-[AllMyPrintersKauf.KaufTests test1Preise]' started.
+2026-12-29 18:17:30.969850+0000 AllMyPrinters[6296:23446] [ResourceLoadStatistics] Failed to request query parameters from WebPrivacy.
+2026-12-29 18:17:31.076440+0000 AllMyPrinters[6296:23988] [ResourceLoadStatistics] WebContent[6389] Unable to filter tracking query parameters (missing data)
+2026-12-29 18:17:34.909211+0000 AllMyPrinters[6296:23988] [ResourceLoadStatistics] WebContent[6389] Unable to hide query parameters from script (missing data)
+2026-12-29 18:17:34.916178+0000 AllMyPrinters[6296:23446] [ResourceLoadStatistics] Failed to request allowed query parameters from WebPrivacy.
+2026-12-29 18:17:35.495303+0000 AllMyPrinters[6296:23446] [amp] geladen amp://app/www/index.html
+2026-12-29 18:17:35.501168+0000 AllMyPrinters[6296:23446] [ResourceLoadStatistics] Failed to request restricted opener domains from WebPrivacy
+2026-12-29 18:17:35.530040+0000 AllMyPrinters[6296:23446] [amp] randlos oben: true
+Test Case '-[AllMyPrintersKauf.KaufTests test1Preise]' passed (6.152 seconds).
+Test Case '-[AllMyPrintersKauf.KaufTests test2Kauf]' started.
+2026-12-29 18:17:36.815234+0000 AllMyPrinters[6296:23446] [amp] billing buy: amp_pro_yearly Xcode
+Test Case '-[AllMyPrintersKauf.KaufTests test2Kauf]' passed (0.978 seconds).
+Test Case '-[AllMyPrintersKauf.KaufTests test3Fehler]' started.
+2026-12-29 18:17:37.623445+0000 AllMyPrinters[6296:23878] [Default] Purchase did not return a transaction: Error Domain=ASDErrorDomain Code=511 "Received failure in response from Xcode" UserInfo={NSDebugDescription=Received failure in response from Xcode, NSUnderlyingError=0x600000c48b40 {Error Domain=AMSErrorDomain Code=305 "Server Error The server encountered an error" UserInfo={AMSURL=http://localhost:50109/WebObjects/MZBuy.woa/wa/inAppBuy, AMSDescription=Server Error, NSDebugDescription=Server Error The server encountered an error, AMSServerErrorCode=511, AMSStatusCode=200, AMSServerPayload={
+    "app-list" =     (
+                {
+            "app-item-id" = 0;
+            bid = "com.allmyprinters.app";
+            environment = Xcode;
+            "offer-name" = "amp_pro_monthly";
+            "original-purchase-date" = "2026-12-29 18:17:37 +0000";
+            "purchase-date" = "2026-12-29 18:17:37 +0000";
+            quantity = 1;
+            "transaction-id" = 1;
+            "transaction-receipt" = "eyJ0eXAiOiJKV1QiLCJraWQiOiJBcHBsZV9YY29kZV9LZXkiLCJ4NWMiOlsiTUlJQnlqQ0NBWEdnQXdJQkFnSUJBVEFLQmdncWhrak9QUVFEQWpCSU1TSXdJQVlEVlFRREV4bFRkRzl5WlV0cGRDQlVaWE4wYVc1bklHbHVJRmhqYjJSbE1TSXdJQVlEVlFRS0V4bFRkRzl5WlV0cGRDQlVaWE4wYVc1bklHbHVJRmhqYjJSbE1CNFhEVEkyTVRJeU9URTRNVGN6TmxvWERUSTNNVEl5T1RFNE1UY3pObG93U0RFaU1DQUdBMVVFQXhNWlUzUnZjbVZMYVhRZ1ZHVnpkR2x1WnlCcGJpQllZMjlrWlRFaU1DQUdBMVVFQ2hNWlUzUnZjbVZMYVhRZ1ZHVnpkR2x1WnlCcGJpQllZMjlrWlRCWk1CTUdCeXFHU000OUFnRUdDQ3FHU000OUF3RUhBMElBQk9aY3BRb2RHRGxTcGMzcUFCV1RMNnJcLzJVeTVVSVpZY2orNm9VV0h3ZWJPQVljclR3eUEzd3NhS1RVSmhHTFFwc1wvSWxGUVdsRHYreWdqXC9VcXVub1FpalREQktNQklHQTFVZEV3RUJcL3dRSU1BWUJBZjhDQVFBd0pBWURWUjBSQkIwd0c0RVpVM1J2Y21WTGFYUWdWR1Z6ZEdsdVp5QnBiaUJZWTI5a1pUQU9CZ05WSFE4QkFmOEVCQU1DQjRBd0NnWUlLb1pJemowRUF3SURSd0F3UkFJZ2ZkYmpKT2htc0FBZTRIYUc2bGk3VzhFdWNUOW8rQXNuSmppbUlcL2VHUTNzQ0lGNkFmMVdoNjNVUFBWZ0JHVm9waUM1WUQ2ZllFMmtjQ2xkR2ZHZThwRlRWIl0sImFsZyI6IkVTMjU2In0.eyJlbnZpcm9ubWVudCI6Ilhjb2RlIiwicXVhbnRpdHkiOjEsInN0b3JlZnJvbnQiOiJERVUiLCJvcmlnaW5hbFB1cmNoYXNlRGF0ZSI6MTc5ODU2ODI1NzYwNiwiYXBwQWNjb3VudFRva2VuIjoiMDEyMzQ1NjctODlhYi1jZGVmLTAxMjMtNDU2Nzg5YWJjZGVmIiwid2ViT3JkZXJMaW5lSXRlbUlkIjoiMSIsImRldmljZVZlcmlmaWNhdGlvbiI6InRDcjd1MlpZZDd2S0FzUjBoMnFFYnhvTmpkTE8wdE1jeW41ZXhVb20rZ1pmajNEYlRRVTlWWDVETVpcL1Y2TTFLIiwic3Vic2NyaXB0aW9uR3JvdXBJZGVudGlmaWVyIjoiQTNFMTAwMDEiLCJpc1VwZ3JhZGVkIjpmYWxzZSwiY3VycmVuY3kiOiJFVVIiLCJ0cmFuc2FjdGlvblJlYXNvbiI6IlBVUkNIQVNFIiwicHVyY2hhc2VEYXRlIjoxNzk4NTY4MjU3NjA2LCJleHBpcmVzRGF0ZSI6MTgwMTI0NjY1NzYwNiwiaW5BcHBPd25lcnNoaXBUeXBlIjoiUFVSQ0hBU0VEIiwicHJpY2UiOjExMDksInN0b3JlZnJvbnRJZCI6IjE0MzQ0MyIsInByb2R1Y3RJZCI6ImFtcF9wcm9fbW9udGhseSIsInRyYW5zYWN0aW9uSWQiOiIxIiwidHlwZSI6IkF1dG8tUmVuZXdhYmxlIFN1YnNjcmlwdGlvbiIsImFwcFRyYW5zYWN0aW9uSWQiOiIwIiwiZGV2aWNlVmVyaWZpY2F0aW9uTm9uY2UiOiIwNThjZjZlYS1mNjI0LTQ5ZTctOTc4Mi0wZTViYTQwZDM2ZjMiLCJidW5kbGVJZCI6ImNvbS5hbGxteXByaW50ZXJzLmFwcCIsIm9yaWdpbmFsVHJhbnNhY3Rpb25JZCI6IjEiLCJzaWduZWREYXRlIjoxNzk4NTY4MjU3NjA3fQ.gaQzLdTFOume6dMkrJfddI0P4tHsJiDC7yc3RVV7tcQ89W069h1gIys55oGb9uNv_F3IucnP1-e2GUJUs8BfiQ";
+        }
+    );
+    "cancel-purchase-batch" = 1;
+    "download-queue-item-count" = 1;
+    dsid = 17322632127;
+    failureType = 511;
+    jingleAction = inAppBuy;
+    jingleDocType = inAppSuccess;
+    pings =     (
+    );
+}, AMSFailureReason=The server encountered an error}}}
+2026-12-29 18:17:37.642981+0000 AllMyPrinters[6296:23446] [amp] billing buy: net networkError(Foundation.URLError(_nsError: Error Domain=NSURLErrorDomain Code=-1009 "(null)"))
+2026-12-29 18:17:37.698207+0000 AllMyPrinters[6296:23878] [Default] Purchase did not return a transaction: Error Domain=ASDErrorDomain Code=1050 "Received failure in response from Xcode" UserInfo={NSDebugDescription=Received failure in response from Xcode, NSUnderlyingError=0x600000c46130 {Error Domain=AMSErrorDomain Code=305 "Server Error The server encountered an error" UserInfo={AMSURL=http://localhost:50109/WebObjects/MZBuy.woa/wa/inAppBuy, AMSDescription=Server Error, NSDebugDescription=Server Error The server encountered an error, AMSServerErrorCode=1050, AMSStatusCode=200, AMSServerPayload={
+    "app-list" =     (
+                {
+            "app-item-id" = 0;
+            bid = "com.allmyprinters.app";
+            environment = Xcode;
+            "offer-name" = "amp_pro_monthly";
+            "original-purchase-date" = "2026-12-29 18:17:37 +0000";
+            "purchase-date" = "2026-12-29 18:17:37 +0000";
+            quantity = 1;
+            "transaction-id" = 2;
+            "transaction-receipt" = "eyJ4NWMiOlsiTUlJQnlqQ0NBWEdnQXdJQkFnSUJBVEFLQmdncWhrak9QUVFEQWpCSU1TSXdJQVlEVlFRREV4bFRkRzl5WlV0cGRDQlVaWE4wYVc1bklHbHVJRmhqYjJSbE1TSXdJQVlEVlFRS0V4bFRkRzl5WlV0cGRDQlVaWE4wYVc1bklHbHVJRmhqYjJSbE1CNFhEVEkyTVRJeU9URTRNVGN6TmxvWERUSTNNVEl5T1RFNE1UY3pObG93U0RFaU1DQUdBMVVFQXhNWlUzUnZjbVZMYVhRZ1ZHVnpkR2x1WnlCcGJpQllZMjlrWlRFaU1DQUdBMVVFQ2hNWlUzUnZjbVZMYVhRZ1ZHVnpkR2x1WnlCcGJpQllZMjlrWlRCWk1CTUdCeXFHU000OUFnRUdDQ3FHU000OUF3RUhBMElBQk9aY3BRb2RHRGxTcGMzcUFCV1RMNnJcLzJVeTVVSVpZY2orNm9VV0h3ZWJPQVljclR3eUEzd3NhS1RVSmhHTFFwc1wvSWxGUVdsRHYreWdqXC9VcXVub1FpalREQktNQklHQTFVZEV3RUJcL3dRSU1BWUJBZjhDQVFBd0pBWURWUjBSQkIwd0c0RVpVM1J2Y21WTGFYUWdWR1Z6ZEdsdVp5QnBiaUJZWTI5a1pUQU9CZ05WSFE4QkFmOEVCQU1DQjRBd0NnWUlLb1pJemowRUF3SURSd0F3UkFJZ2ZkYmpKT2htc0FBZTRIYUc2bGk3VzhFdWNUOW8rQXNuSmppbUlcL2VHUTNzQ0lGNkFmMVdoNjNVUFBWZ0JHVm9waUM1WUQ2ZllFMmtjQ2xkR2ZHZThwRlRWIl0sImFsZyI6IkVTMjU2IiwidHlwIjoiSldUIiwia2lkIjoiQXBwbGVfWGNvZGVfS2V5In0.eyJleHBpcmVzRGF0ZSI6MTgwMTI0NjY1NzY4NiwiaXNVcGdyYWRlZCI6ZmFsc2UsIm9yaWdpbmFsUHVyY2hhc2VEYXRlIjoxNzk4NTY4MjU3Njg2LCJwdXJjaGFzZURhdGUiOjE3OTg1NjgyNTc2ODYsInN1YnNjcmlwdGlvbkdyb3VwSWRlbnRpZmllciI6IkEzRTEwMDAxIiwid2ViT3JkZXJMaW5lSXRlbUlkIjoiMiIsImluQXBwT3duZXJzaGlwVHlwZSI6IlBVUkNIQVNFRCIsImRldmljZVZlcmlmaWNhdGlvbk5vbmNlIjoiZmJjZmNlYjQtNDgxYy00NDgxLWJhNzctZjM4YzE0OTMxZGVjIiwicHJpY2UiOjExMDksImJ1bmRsZUlkIjoiY29tLmFsbG15cHJpbnRlcnMuYXBwIiwib3JpZ2luYWxUcmFuc2FjdGlvbklkIjoiMiIsInRyYW5zYWN0aW9uUmVhc29uIjoiUFVSQ0hBU0UiLCJzdG9yZWZyb250IjoiREVVIiwic2lnbmVkRGF0ZSI6MTc5ODU2ODI1NzY4OCwiYXBwQWNjb3VudFRva2VuIjoiMDEyMzQ1NjctODlhYi1jZGVmLTAxMjMtNDU2Nzg5YWJjZGVmIiwicXVhbnRpdHkiOjEsInRyYW5zYWN0aW9uSWQiOiIyIiwic3RvcmVmcm9udElkIjoiMTQzNDQzIiwidHlwZSI6IkF1dG8tUmVuZXdhYmxlIFN1YnNjcmlwdGlvbiIsImFwcFRyYW5zYWN0aW9uSWQiOiIwIiwiZGV2aWNlVmVyaWZpY2F0aW9uIjoia3N3OFlBeHYxTFlVc0ptVFdSd0lreGExQzI1TXBWaDZXU2Z4a1JRQjRiRnd1SXBZN0VCNlFHU2Z4cTVjbVZOSSIsImN1cnJlbmN5IjoiRVVSIiwicHJvZHVjdElkIjoiYW1wX3Byb19tb250aGx5IiwiZW52aXJvbm1lbnQiOiJYY29kZSJ9.TteOoZjNFI4CcMsLOMrUsMqWd4zDAYWAE6leoBaDbygF2qDpi04sqzMlKLQgKto5-ywSmwAyU1amXrbxLbcY1Q";
+        }
+    );
+    "cancel-purchase-batch" = 1;
+    "download-queue-item-count" = 1;
+    dsid = 17322632127;
+    failureType = 1050;
+    jingleAction = inAppBuy;
+    jingleDocType = inAppSuccess;
+    pings =     (
+    );
+}, AMSFailureReason=The server encountered an error}}}
+2026-12-29 18:17:37.707070+0000 AllMyPrinters[6296:23446] [amp] billing buy: unavailable purchaseNotAllowed
+Test Case '-[AllMyPrintersKauf.KaufTests test3Fehler]' passed (0.223 seconds).
+Test Case '-[AllMyPrintersKauf.KaufTests test4Eltern]' started.
+2026-12-29 18:17:38.382166+0000 AllMyPrinters[6296:23446] [amp] billing Ereignis: amp_pro_monthly purchased
+Test Case '-[AllMyPrintersKauf.KaufTests test4Eltern]' passed (1.077 seconds).
+Test Case '-[AllMyPrintersKauf.KaufTests test5VerlaengerungUndErstattung]' started.
+2026-12-29 18:17:38.875591+0000 AllMyPrinters[6296:23446] [amp] billing buy: amp_pro_monthly Xcode
+2026-12-29 18:17:39.527879+0000 AllMyPrinters[6296:23446] [amp] billing: abgelaufene Transaktion amp_pro_monthly
+2026-12-29 18:17:39.537171+0000 AllMyPrinters[6296:23446] [amp] billing Ereignis: amp_pro_monthly purchased
+2026-12-29 18:17:40.551137+0000 AllMyPrinters[6296:23446] [amp] billing Ereignis: amp_pro_monthly revoked
+Test Case '-[AllMyPrintersKauf.KaufTests test5VerlaengerungUndErstattung]' passed (2.290 seconds).
+Test Case '-[AllMyPrintersKauf.KaufTests test6Kennung]' started.
+Test Case '-[AllMyPrintersKauf.KaufTests test6Kennung]' passed (0.022 seconds).
+Test Suite 'KaufTests' passed at 2026-12-29 18:17:41.111.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 10.741 (10.745) seconds
+Test Suite 'AllMyPrintersKauf.xctest' passed at 2026-12-29 18:17:41.111.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 10.741 (10.746) seconds
+Test Suite 'All tests' passed at 2026-12-29 18:17:41.111.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 10.741 (10.748) seconds
+2026-12-29 18:17:42.550 xcodebuild[3998:16944] [MT] IDETestOperationsObserverDebug: 45.354 elapsed -- Testing started completed.
+2026-12-29 18:17:42.556 xcodebuild[3998:16944] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-29 18:17:42.556 xcodebuild[3998:16944] [MT] IDETestOperationsObserverDebug: 45.354 sec, +45.354 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/allmyprinters-ios/allmyprinters-ios/build/Logs/Test/Test-Kauf-2026.12.29_18-16-49-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

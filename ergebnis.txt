@@ -1,0 +1,14 @@
+== iOS 26.2 Ende 0
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[AllMyPrintersKauf.KaufTests test1Preise]' passed (6.152 seconds).
+Test Case '-[AllMyPrintersKauf.KaufTests test1Preise]' started.
+Test Case '-[AllMyPrintersKauf.KaufTests test2Kauf]' passed (0.978 seconds).
+Test Case '-[AllMyPrintersKauf.KaufTests test2Kauf]' started.
+Test Case '-[AllMyPrintersKauf.KaufTests test3Fehler]' passed (0.223 seconds).
+Test Case '-[AllMyPrintersKauf.KaufTests test3Fehler]' started.
+Test Case '-[AllMyPrintersKauf.KaufTests test4Eltern]' passed (1.077 seconds).
+Test Case '-[AllMyPrintersKauf.KaufTests test4Eltern]' started.
+Test Case '-[AllMyPrintersKauf.KaufTests test5VerlaengerungUndErstattung]' passed (2.290 seconds).
+Test Case '-[AllMyPrintersKauf.KaufTests test5VerlaengerungUndErstattung]' started.
+Test Case '-[AllMyPrintersKauf.KaufTests test6Kennung]' passed (0.022 seconds).
+Test Case '-[AllMyPrintersKauf.KaufTests test6Kennung]' started.
