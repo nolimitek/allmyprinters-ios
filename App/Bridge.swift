@@ -57,8 +57,8 @@ final class Bridge: NSObject, WKScriptMessageHandler, UIDocumentPickerDelegate {
         q.async {
             do { self.reply(id, true, try self.run(id, m, a)) }
             catch {
-                Log.write("native \(m): \(errName(error)) \(error)")
-                self.reply(id, false, ["error": errName(error), "msg": String(String(describing: error).prefix(200))])
+                Log.write("native \(m): \(errName(error)) \(errText(error))")
+                self.reply(id, false, ["error": errName(error), "msg": String(errText(error).prefix(200))])
             }
         }
     }
@@ -250,7 +250,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, UIDocumentPickerDelegate {
     private func http(_ a: [String: Any]) throws -> [String: Any] {
         var r = try httpOnce(a, auth: nil)
         if let d = a["digest"] as? [String: Any], r["status"] as? Int == 401,
-           let ch = (r["hdr"] as? [String: String])?["www-authenticate"], ch.lowercased().hasPrefix("digest"), let u = URL(string: s(a, "url")) {
+           let w = (r["hdr"] as? [String: String])?["www-authenticate"], let u = URL(string: s(a, "url")), case let ch = CamHttp.pick(w), CamHttp.isDigest(ch) {   // Gerät bietet evtl. mehrere Verfahren an
             r = try httpOnce(a, auth: Net.digest(ch, method: s(a, "method", "GET"), url: u, user: s(d, "user"), pass: s(d, "pass")))
         }
         return r

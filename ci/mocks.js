@@ -21,6 +21,17 @@ http.createServer((req, res) => {
   if (req.url.startsWith('/snap')) { res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': jpg.length }); return res.end(jpg); }
   mjpeg(res);
 }).listen(8765, '127.0.0.1');
+// Eigene Kamera mit Anmeldung (26.12.2026): /basic/… | /digest/… (MD5, SHA-256 und Basic zur Wahl) + snap oder stream; Benutzer amp, Passwort p+%@:w
+{ const cr = require('crypto'), PW = 'p+%@:w', nn = cr.randomBytes(8).toString('hex'), hh = (a, s) => cr.createHash(a).update(s).digest('hex');
+  http.createServer((req, res) => {
+    const a = req.headers.authorization || '', g = n => { const m = new RegExp('[ ,]' + n + '=(?:"([^"]*)"|([^, ]*))').exec(a) || []; return m[1] !== undefined ? m[1] : m[2]; };
+    const alg = g('algorithm') === 'SHA-256' ? 'sha256' : 'md5', dig = req.url.startsWith('/digest');
+    const good = dig ? /^Digest /.test(a) && g('uri') === req.url && g('nonce') === nn && g('response') === hh(alg, [hh(alg, `amp:cam:${PW}`), nn, g('nc'), g('cnonce'), 'auth', hh(alg, `${req.method}:${req.url}`)].join(':'))
+      : a === 'Basic ' + Buffer.from('amp:' + PW).toString('base64');
+    if (!good) { const d = x => `Digest realm="cam", nonce="${nn}", qop="auth", algorithm=${x}`; res.writeHead(401, { 'WWW-Authenticate': dig ? [d('MD5'), d('SHA-256'), 'Basic realm="cam"'] : 'Basic realm="cam"' }); return res.end(); }
+    if (/snap/.test(req.url)) { res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': jpg.length }); return res.end(jpg); }
+    mjpeg(res);
+  }).listen(8768, '127.0.0.1'); }
 // WebSocket-Echo (Agent-Modus: Ersatz für ws:// auf der https-Seite), ohne Zusatzpakete
 const crypto = require('crypto');
 http.createServer().on('upgrade', (req, sock) => {
@@ -96,6 +107,8 @@ http.createServer((req, res) => {
   if (newsN > 1) items.push({ id: 3, at: at(0), t: { de: 'Neu: Version 0.20.0', en: 'New: version 0.20.0' }, b: { de: 'Objekt für Objekt drucken', en: 'Print object by object' } });
   res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ v: 1, items }));
 }).listen(8767, '127.0.0.1');
+// ── Eigene Kamera: rtsp:// ohne TLS, Benutzer amp, Passwort g+e%h@im, auf 18554 (26.12.2026) ──
+try { require(M + 'mock_rtsp.js').rtsp({ port: 18554, user: 'amp', code: 'g+e%h@im', plain: true, tmp: TMP, h264: path.join(__dirname, 'fixtures', 'cam.h264') }); } catch (e) { console.log('RTSP-Nachbau (eigene Kamera) fehlt: ' + e.message); }
 // ── Bambu X1/H2: RTSPS-Kamera (H.264, Digest bblp/12345678) auf 18322 (24.11.2026) ──
 let RT = null;
 try { RT = require(M + 'mock_rtsp.js').rtsp({ port: 18322, code: '12345678', tmp: TMP, h264: path.join(__dirname, 'fixtures', 'cam.h264') }); } catch (e) { console.log('RTSP-Nachbau fehlt: ' + e.message); }

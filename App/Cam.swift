@@ -91,11 +91,11 @@ enum Cam {
             var tried: [String] = []
             for u in order {
                 if !f.watched { break }
-                let short = String((u.components(separatedBy: "://").last ?? u).prefix(60))
+                let short = CamHttp.short(u)   // ohne Zugangsdaten: steht im Protokoll und in cam_status
                 if !privateURL(u) { tried.append("\(short): not in home network"); continue }
                 let before = f.frames
                 do { try read(f, u) } catch {
-                    tried.append("\(short): \(String("\((error as? BErr)?.description ?? "\(error)")".prefix(60)))")
+                    tried.append("\(short): \(String(errText(error).prefix(60)))")
                     f.cond.lock(); if f.src == u { f.src = nil }; f.cond.unlock()
                 }
                 if f.frames > before { ok = true; break }
@@ -112,7 +112,7 @@ enum Cam {
 
     /// HTTP-GET über einen eigenen Socket (ohne URLSession: die zerlegt multipart/x-mixed-replace in lauter Einzelantworten)
     /// → Socket steht hinter den Kopfzeilen; Status und Kopfzeilen (klein geschrieben)
-    static func rawGet(_ url: URL, timeoutMs: Int = 4000) throws -> (Sock, Int, [String: String]) {
+    static func rawGet(_ url: URL, auth: String? = nil, timeoutMs: Int = 4000) throws -> (Sock, Int, [String: String]) {
         guard let host = url.host else { throw BErr("IllegalArgumentException", "bad_url") }
         let port = url.port ?? 80
         let s = try Sock(host: host, port: port, tls: false, connectTimeoutMs: timeoutMs)
@@ -121,13 +121,17 @@ enum Cam {
         var path = c?.percentEncodedPath ?? "/"; if path.isEmpty { path = "/" }
         if let q = c?.percentEncodedQuery { path += "?" + q }
         do {
-            try s.write(Data("GET \(path) HTTP/1.0\r\nHost: \(host):\(port)\r\nUser-Agent: AllMyPrinters\r\nAccept: */*\r\nConnection: close\r\n\r\n".utf8))
+            try s.write(Data("GET \(path) HTTP/1.0\r\nHost: \(host):\(port)\r\nUser-Agent: AllMyPrinters\r\nAccept: */*\r\n\(auth.map { "Authorization: \($0)\r\n" } ?? "")Connection: close\r\n\r\n".utf8))
             var head = Data()
             while !head.suffix(4).elementsEqual([13, 10, 13, 10]) { head.append(try s.byte()); if head.count > 16384 { throw BErr("IOException", "bad header") } }
             let lines = String(decoding: head, as: UTF8.self).components(separatedBy: "\r\n")
             let status = Int(lines.first?.split(separator: " ").dropFirst().first.map(String.init) ?? "") ?? 0
             var h: [String: String] = [:]
-            for l in lines.dropFirst() { if let i = l.firstIndex(of: ":") { h[l[..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces) } }
+            for l in lines.dropFirst() {
+                guard let i = l.firstIndex(of: ":") else { continue }
+                let k = l[..<i].lowercased(), v = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces)
+                if k == "www-authenticate", let w = h[k] { h[k] = w + ", " + v } else { h[k] = v }   // je Verfahren eine Zeile
+            }
             return (s, status, h)
         } catch { s.close(); throw error }
     }
@@ -135,9 +139,9 @@ enum Cam {
     /// Eine Quelle lesen, solange jemand zusieht. Wirft, wenn sie kein Bild (mehr) liefert.
     private static func read(_ f: CamFeed, _ u: String) throws {
         if u.hasPrefix("bambu6000://") { try bambu6000(f, u); return }
-        guard let url = URL(string: u) else { throw BErr("IllegalArgumentException", "bad_url") }
-        if url.scheme?.lowercased() == "http" {
-            let (s, st, h) = try rawGet(url)
+        let c = try CamHttp(u)   // Zugangsdaten in der Adresse: eigene Kamera (26.12.2026)
+        if c.url.scheme?.lowercased() == "http" {
+            let (s, st, h) = try c.open()
             defer { s.close() }
             guard (200...299).contains(st) else { throw BErr("IOException", "HTTP \(st)") }
             let ct = (h["content-type"] ?? "").lowercased()
@@ -156,27 +160,32 @@ enum Cam {
             guard isJpeg(img) else { throw BErr("IOException", "no jpeg (\(ct))") }
             f.set(src: u, err: "")
             f.put(img)
-            try poll(f, url)
+            try poll(f, c)
             return
         }
-        var rq = URLRequest(url: url); rq.timeoutInterval = 8; rq.setValue("AllMyPrinters", forHTTPHeaderField: "User-Agent")
         // MJPEG: JPEGs zwischen FFD8 und FFD9 herausschneiden; Einzelbild: erstes Bild, dann im Takt neu holen
         // https: URLSession liefert jeden Teil eines multipart-Stroms als eigene Antwort → Teil = Bild
-        let job = Net.Job()
-        var multipart = false, responses = 0
+        var multipart = false, responses = 0, status = 0
         var single = Data()
-        job.onResp = { r in
-            guard (200...299).contains(r.statusCode) else { return false }
-            responses += 1
-            if responses > 1 { multipart = true; if isJpeg(single) { f.put(single); f.set(src: u, err: "") }; single = Data() }
-            return f.watched || responses == 1
+        let make = { () -> Net.Job in
+            let job = Net.Job()
+            job.onResp = { r in
+                status = r.statusCode
+                guard (200...299).contains(r.statusCode) else { return false }
+                responses += 1
+                if responses > 1 { multipart = true; if isJpeg(single) { f.put(single); f.set(src: u, err: "") }; single = Data() }
+                return f.watched || responses == 1
+            }
+            job.onChunk = { d in
+                if single.count < MAX_FRAME { single.append(d) }
+                return !multipart || f.watched
+            }
+            return job
         }
-        job.onChunk = { d in
-            if single.count < MAX_FRAME { single.append(d) }
-            return !multipart || f.watched
-        }
-        do { try Net.shared.run(rq, job: job) } catch {
+        let job: Net.Job
+        do { job = try c.run(8, make) } catch {
             if multipart { throw BErr("IOException", "stream ended") }
+            if status != 0 && !(200...299).contains(status) { throw BErr("IOException", "HTTP \(status)") }   // onResp hat abgebrochen
             throw error
         }
         let code = job.resp?.statusCode ?? 0
@@ -185,16 +194,14 @@ enum Cam {
         guard isJpeg(single) else { throw BErr("IOException", "no jpeg (\(job.resp?.value(forHTTPHeaderField: "Content-Type") ?? ""))") }
         f.set(src: u, err: "")
         f.put(single)
-        try poll(f, url)
+        try poll(f, c)
     }
 
     /// Kameras ohne Strom: Einzelbild im Takt neu holen
-    private static func poll(_ f: CamFeed, _ url: URL) throws {
+    private static func poll(_ f: CamFeed, _ c: CamHttp) throws {
         while f.watched {
             let t0 = Live.now()
-            let j2 = Net.Job(); j2.max = MAX_FRAME
-            var r2 = URLRequest(url: url); r2.timeoutInterval = 6
-            try Net.shared.run(r2, job: j2)
+            let j2 = try c.run(6) { let j = Net.Job(); j.max = MAX_FRAME; return j }
             guard isJpeg(j2.data) else { throw BErr("IOException", "no jpeg") }
             f.put(j2.data)
             let wait = 150 - (Live.now() - t0)
@@ -249,7 +256,7 @@ enum Cam {
 
     /// Nur Kameras im eigenen Netz: alle Adressen des Namens müssen privat sein (auch 100.64/10 = Tailscale, fc00::/7)
     static func privateURL(_ u: String) -> Bool {
-        guard let host = URLComponents(string: u)?.host?.trimmingCharacters(in: CharacterSet(charactersIn: "[]")), !host.isEmpty else { return false }
+        guard let host = CamHttp.parse(CamHttp.split(u).bare)?.host?.trimmingCharacters(in: CharacterSet(charactersIn: "[]")), !host.isEmpty else { return false }
         var hints = addrinfo(); hints.ai_socktype = SOCK_STREAM
         var res: UnsafeMutablePointer<addrinfo>?
         guard getaddrinfo(host, nil, &hints, &res) == 0, let first = res else { return false }

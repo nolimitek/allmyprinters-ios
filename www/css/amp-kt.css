@@ -37,7 +37,7 @@ html.amp-na.na-kt[data-theme="dark"]:not(.fm-ha) body.cm-fm {
 }
 
 /* ── Schrift ── */
-html.amp-na.na-kt body.cm-fm :is(h1, h2, h3, .na-title, .na-logo strong, .na-mhb) { font-family: 'Inter Tight', var(--font); }
+html.amp-na.na-kt body.cm-fm :is(h1, h2, h3, .na-title, .na-logo strong) { font-family: 'Inter Tight', var(--font); }
 html.amp-na.na-kt body.cm-fm main h1 { font-weight: 700; letter-spacing: -0.025em; }
 html.amp-na.na-kt :is(.na-hero, .na-last, .na-due, .na-facts, .na-day, .na-dry, .na-stats, .na-shelf, .na-two) h2 { font-weight: 700; font-size: 18px; }
 

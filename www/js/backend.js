@@ -2140,28 +2140,40 @@ function vuList(r, def) {
   return vu && vu !== def ? [{ kind: 'mjpeg', url: vu }, { kind: 'mjpeg', url: def }] : [{ kind: 'mjpeg', url: def }];
 }
 // ── Eigene Kameras je Drucker (07.12.2026, Community #76 Chad: Tapo-Kameras mit RTSP, User: „ja und pro“) ─────────────────────
-// Pro „extcam“, nur im Agenten (die App allein spielt kein RTSP). p.cams = [{ id, name, url, def }]. RTSP/RTSPS: als H.264 über ffmpeg → FLV
+// Pro „extcam“, im Agenten und seit 26.12.2026 in der App ohne Agent (Pro im Store gekauft; RTSP liest dort Rtsp.kt, nur H.264, ohne
+// Umrechnen, also ohne vid:). p.cams = [{ id, name, url, def }]. RTSP/RTSPS: als H.264 über ffmpeg → FLV
 // (wie Bambu X1), dahinter als Rückfall Einzelbilder über ffmpeg (vid:, geht auch mit H.265 und in Ansichten ohne H.264). http(s): kurz
 // angesehen → FLV, MJPEG oder Einzelbild. „Standard“ steht vor den Kameras des Druckers — damit nehmen auch Benachrichtigungen,
 // Home Assistant und die Überwachung diese Kamera (sie nehmen immer die erste Quelle).
 const XCAM_MAX = 4;
-const xcamOk = () => typeof window.AMP_AGENT_ALLOWS === 'function' && !!window.AMP_AGENT_ALLOWS('extcam');
+const xcamOk = () => typeof window.AMP_AGENT_ALLOWS === 'function' ? !!window.AMP_AGENT_ALLOWS('extcam') : APL_ON && planAllows('extcam');
 const xcamUrlOk = u => /^(rtsps?|https?):\/\/[^\s/?#]+/i.test(u);
+/** Zugangsdaten in der Adresse (App ohne Agent): Benutzer und Passwort so schreiben, dass Rtsp.kt/Cam.kt die Adresse lesen können („@“ oder
+ *  „#“ im Passwort). Rückgabe { url, bare (ohne Zugangsdaten), user, pass }. */
+function xcamUrl(u) {
+  const m = /^([a-z]+:\/\/)([^/?]*)@([^@/?#]+)(.*)$/i.exec(String(u || '')); if (!m) return { url: u, bare: u, user: '', pass: '' };
+  const dec = x => { try { return decodeURIComponent(x); } catch (e) { return x; } }, k = m[2].indexOf(':');
+  const user = dec(k < 0 ? m[2] : m[2].slice(0, k)), pass = k < 0 ? '' : dec(m[2].slice(k + 1)), enc = x => encodeURIComponent(x).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  return { url: m[1] + enc(user) + (k < 0 ? '' : ':' + enc(pass)) + '@' + m[3] + m[4], bare: m[1] + m[3] + m[4], user, pass };
+}
 async function xcamSources(p) {
   const out = [];
   await Promise.all((Array.isArray(p.cams) ? p.cams : []).slice(0, XCAM_MAX).map(async (c, i) => {
-    const u = String(c.url || ''), base = { name: String(c.name || ''), own: 1, def: !!c.def };
+    const x = AG_ON ? { url: String(c.url || ''), bare: String(c.url || ''), user: '' } : xcamUrl(String(c.url || '')), u = x.url, base = { name: String(c.name || ''), own: 1, def: !!c.def };
     if (!xcamUrlOk(u)) return;
+    const vid = l => AG_ON ? [...l, { ...base, kind: 'mjpeg', url: 'vid:' + u }] : l;   // Einzelbilder über ffmpeg gibt es nur im Agenten
     let list;
-    if (/^rtsps?:/i.test(u)) list = [{ ...base, kind: 'flv', url: u }, { ...base, kind: 'mjpeg', url: 'vid:' + u }];
+    if (/^rtsps?:/i.test(u)) list = vid([{ ...base, kind: 'flv', url: u }]);
     else {
       let kind = 'mjpeg';
       try {
-        const r = await native('http', { url: u, timeout: 2500, max: 64, binary: true });
+        const q = { url: x.bare, timeout: 2500, max: 64, binary: true };
+        let r = await native('http', x.user ? { ...q, digest: { user: x.user, pass: x.pass } } : q);
+        if (x.user && r.status === 401) r = await native('http', { ...q, headers: { Authorization: 'Basic ' + btoa(unescape(encodeURIComponent(x.user + ':' + x.pass))) } });
         const head = b64head(r.b64), type = String(r.type || '').toLowerCase();
         kind = head.startsWith('FLV') ? 'flv' : type.startsWith('multipart/') ? 'mjpeg' : head.charCodeAt(0) === 0xFF && head.charCodeAt(1) === 0xD8 ? 'snap' : 'mjpeg';
       } catch (e) { /* nicht erreichbar: trotzdem als MJPEG versuchen, die Oberfläche meldet es */ }
-      list = kind === 'flv' ? [{ ...base, kind, url: u }, { ...base, kind: 'mjpeg', url: 'vid:' + u }] : [{ ...base, kind, url: u }];
+      list = kind === 'flv' ? vid([{ ...base, kind, url: u }]) : [{ ...base, kind, url: u }];
     }
     out[i] = list;
   }));
@@ -2336,7 +2348,7 @@ async function camSourcesDev(p, force) {
 const isU1 = p => kindOf(p) === 'moonraker' && p.model === 'Snapmaker U1';
 // ── Display des Snapmaker U1 (12.12.2026, User: „Remote Screen der paxx12-Firmware einbauen, kostenlos“) ─────────────────────────────
 // paxx12 Extended: firmware-config → Web → Remote Screen Access; nginx reicht /screen/ an fb-http-server (Port 8092) durch:
-// GET /screen/snapshot = Bildschirminhalt als PNG (480×320), POST /screen/touch?x=&y= = Tippen in Bildpunkten. Nur im Agenten
+// GET /screen/snapshot = Bildschirminhalt als PNG (480×320), POST /screen/touch?x=&y= = Tippen in Bildpunkten, mit a=down|move|up ziehen. Nur im Agenten
 // (Neues nur dort, 10.12.); eigene Ansicht statt Kamera, weil die Kameraliste Benachrichtigungen/HA/Überwachung speist.
 const scrOn = () => typeof window.AMP_AGENT_ALLOWS === 'function';
 // Adresse wie bei den Kameras (mrCamCands): erst nginx am Port 80, dann die Moonraker-Adresse; die passende merkt sich scrProbe (L.scrBase).
@@ -2374,10 +2386,16 @@ async function scrGet(p) {
 async function scrTouch(p, inp) {
   const x = Math.round(+inp.x), y = Math.round(+inp.y);
   if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 4096 || y > 4096) fail('bad_input');
-  const r = await native('http', { url: scrUrl(p, 'touch?' + qs({ x, y })), method: 'POST', body: '', timeout: 5000, headers: scrHdr(p) });
+  // Ziehen/Scrollen (26.12.2026, User: „scrollen funktioniert nicht mit der Maus“): a = down | move | up, ohne a = Tipp. Der Dienst nennt den Befehl
+  // in der Antwort; tut er das nicht, hat er ihn als Tipp genommen → drag:false, die Ansicht schickt dann keine Bewegung mehr hinterher
+  const act = ['down', 'move', 'up'].includes(inp.act) ? inp.act : '';
+  const r = await native('http', { url: scrUrl(p, 'touch?' + qs({ ...(act ? { a: act } : {}), x, y })), method: 'POST', body: '', timeout: 5000, headers: scrHdr(p) });
   if (r.status === 401 || r.status === 403) fail('unauthorized');
   if (r.status >= 400) fail('http_' + r.status);
-  return { ok: true };
+  // Reißt die Ansicht mitten im Ziehen ab (Fenster zu, Netz weg), nimmt der Agent den Finger nach 10 s selbst wieder hoch
+  const L = live[p.id] || (live[p.id] = {}); clearTimeout(L.scrUp);
+  if (act === 'down' || act === 'move') { L.scrUp = setTimeout(() => native('http', { url: scrUrl(p, 'touch?' + qs({ a: 'up', x, y })), method: 'POST', body: '', timeout: 5000, headers: scrHdr(p) }).catch(() => {}), 10000); if (L.scrUp.unref) L.scrUp.unref(); }
+  return act ? { ok: true, drag: new RegExp('"a"\\s*:\\s*"' + act + '"').test(String(r.text || '')) } : { ok: true };
 }
 /**
  * Snapmaker U1: Druckoptionen vor dem Start (25.11.2026, User: „Druckbett nivellieren usw. fehlt mir“). Die Firmware nimmt sie nur per
@@ -3653,7 +3671,9 @@ async function mrPwrSet(p, inp) {
 // Abbruch/Fehler) und jede Düse unter PWR_COOL ist, höchstens 3 h lang; nie während eines Drucks. Ohne Pro: Steckdose bleibt unberührt.
 const PLUG_T = ['shelly', 'tasmota', 'ha'];
 const PLUG_EVERY = 15000;
-const plugOk = () => AG_ON && typeof window.AMP_AGENT_ALLOWS === 'function' && !!window.AMP_AGENT_ALLOWS('plug');
+// App ohne Agent (26.12.2026, Pro im Store gekauft): nur schalten und Zustand/Watt zeigen. „Nach dem Druck ausschalten“ und Strom je Druck
+// messen brauchen ein Programm, das immer läuft → nur im Agenten (plugSync). Ohne Pro bleibt p.plug eingetragen, wird aber nicht benutzt.
+const plugOk = () => AG_ON ? typeof window.AMP_AGENT_ALLOWS === 'function' && !!window.AMP_AGENT_ALLOWS('plug') : APL_ON && planAllows('plug');
 const plugHost = h => { h = String(h || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, ''); return /^[a-z0-9.\-]+(:\d{1,5})?$/i.test(h) || /^\[[0-9a-f:]+\](:\d{1,5})?$/i.test(h) ? h : ''; };
 const plugUrl = u => { u = String(u || '').trim().replace(/\/+$/, ''); return /^https?:\/\/[a-z0-9.\-\[\]:]+$/i.test(u) ? u : ''; };
 const plugEnt = e => { e = String(e || '').trim().toLowerCase(); return /^(switch|light|input_boolean|fan)\.[a-z0-9_]{1,80}$/.test(e) ? e : ''; };
@@ -3662,9 +3682,24 @@ const plugSens = e => { e = String(e || '').trim().toLowerCase(); return /^senso
 const HA_W = { mw: 0.001, w: 1, kw: 1000 }, HA_WH = { wh: 1, kwh: 1000, mwh: 1e6 };
 /** Zustand eines HA-Sensors in W bzw. Wh (Einheit aus unit_of_measurement); unbekannt/nicht verfügbar → null */
 const haNum = (st, tab) => { if (!st || typeof st.state !== 'string') return null; const v = parseFloat(st.state), f = tab[String((st.attributes || {}).unit_of_measurement || '').trim().toLowerCase()]; return Number.isFinite(v) && f ? v * f : null; };
+/** Digest mit SHA-256 (Shelly Gen2+): der Android-Teil kann nur MD5, darum rechnet die App die Antwort hier (Agent: native.js kann beides) */
+async function plugSha(ch, url, d) {
+  const g = k => { const m = new RegExp('(?:^|[\\s,])' + k + '=(?:"([^"]*)"|([^,\\s]*))', 'i').exec(ch); return m ? m[1] || m[2] || '' : ''; };
+  const h = async x => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(x)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const l = new URL(url), uri = l.pathname + l.search, cn = uuid().replace(/-/g, '').slice(0, 16), realm = g('realm'), nonce = g('nonce');
+  const res = await h([await h(d.user + ':' + realm + ':' + d.pass), nonce, '00000001', cn, 'auth', await h('GET:' + uri)].join(':'));
+  return `Digest username="${d.user}", realm="${realm}", nonce="${nonce}", uri="${uri}", response="${res}", qop=auth, nc=00000001, cnonce="${cn}", algorithm=SHA-256` + (g('opaque') ? `, opaque="${g('opaque')}"` : '');
+}
 async function plugHttp(url, o = {}) {
   let r;
-  try { r = await native('http', Object.assign({ url, timeout: 6000, max: 256 * 1024 }, o)); } catch (e) { fail('plug_net'); }
+  try {
+    const q = Object.assign({ url, timeout: 6000, max: 256 * 1024 }, o), dg = !AG_ON && q.digest; if (dg) delete q.digest;
+    r = await native('http', q);
+    if (dg && r.status === 401) {
+      const ch = String((r.hdr || {})['www-authenticate'] || '');
+      r = await native('http', Object.assign(q, /SHA-256/i.test(ch) ? { headers: { Authorization: await plugSha(ch, url, dg) } } : { digest: dg }));
+    }
+  } catch (e) { fail('plug_net'); }
   if (r.status === 401 || r.status === 403) fail('plug_auth');
   if (r.status === 404) fail('plug_404');
   if (r.status < 200 || r.status >= 300) fail('plug_http');
@@ -3739,7 +3774,7 @@ function plugCfg(inp, old) {
 function plugEntry(p, L) {
   const st = L.plugSt || {};
   return { devs: [{ id: 'plug', on: typeof st.on === 'boolean' ? st.on : null, locked: false, label: t_plug(p.plug.t) }], main: 'plug', chosen: true,
-           off_after: !!p.plug.off, cool: PWR_COOL, wait_s: PWR_WAIT / 1000, wake: false, off: st.on === false, arm: !!L.plugArm,
+           off_after: AG_ON && !!p.plug.off, cool: PWR_COOL, wait_s: PWR_WAIT / 1000, wake: false, off: st.on === false, arm: AG_ON && !!L.plugArm,
            plug: p.plug.t, err: st.err || null, w: st.w ?? null };
 }
 const t_plug = t => t === 'ha' ? 'Home Assistant' : t === 'tasmota' ? 'Tasmota' : 'Shelly';
@@ -3783,8 +3818,10 @@ async function plugWake(p, L) {
 /** In syncOne nach dem Abfragen: Stand an die Karte; Steckdose aus + Drucker weg → „Ausgeschaltet“ statt Fehler (Rückgabe = fertiger Eintrag). */
 async function plugSync(p, L, e) {
   const st = await plugState(p, L, false);
-  try { plugMeter(p, L, e, st); } catch (x) { console.error('plug meter', x); }
-  await plugAuto(p, L, e, st).catch(x => console.error('plug', x));
+  if (AG_ON) {   // messen und selbst ausschalten kann nur, wer immer läuft
+    try { plugMeter(p, L, e, st); } catch (x) { console.error('plug meter', x); }
+    await plugAuto(p, L, e, st).catch(x => console.error('plug', x));
+  }
   const pw = plugEntry(p, L);
   if (!e.online && st.on === false) {
     return { ...e, amp_err: undefined, amp_detail: undefined, stale: false, pwr: pw, agent: e.agent ? { ...e.agent, klippy: null, klippy_msg: '' } : e.agent };
@@ -5099,6 +5136,7 @@ async function syncOne(p, force) {
   // Steckdose (Pro „plug“, 14.12.2026): aus + Drucker weg = „Ausgeschaltet“ (keine Adresssuche, kein Fehler)
   // downSince frisch halten: keine Adresssuche, solange sie aus ist, und nach dem Einschalten volle Zeit zum Hochfahren
   if (p.plug && plugOk()) { const pe = await plugSync(p, L, e); if (pe) { L.downSince = Date.now(); L.up = false; return pe; } }
+  else if (!AG_ON && L.plugSt) L.plugSt = null;   // Pro in der App abgelaufen: alter Stand der Steckdose gilt nicht mehr
   // Zweite Adresse: die benutzte antwortet nicht → die andere probieren; über die zweite verbunden → ab und zu die erste
   // Nur eine Prüfung je Drucker gleichzeitig (Druckerseite und „Jetzt abfragen“ laufen parallel); Richtung vorher festhalten —
   // sonst schaltete die zweite Abfrage mit !p.on_alt die Kennung zurück, während sie schon auf der zweiten Adresse war
@@ -5427,8 +5465,10 @@ async function fileMeta(file) {
 //   tool_range Werkzeug T<n>, das der Drucker laut Datei nicht hat (nur Werkzeugwechsler mit eigenem Heizer je Kopf)
 //   off_bed    Druckbewegung außerhalb der Druckfläche aus der Datei (+3 mm)
 //   bed_cold   Bett wird nie geheizt, die Einstellungen in der Datei verlangen aber eine Betttemperatur (U1-Plattentyp 17.11.)
-//   no_ext     Keine einzige Druckbewegung
+//   no_ext     Es ist G-Code, aber ohne eine einzige Druckbewegung
 // Nicht prüfbar → skip_read / skip_time / skip_fmt (Binär-G-Code). Ergebnis: { rules: {regel: anzahl} } oder { skip }.
+// 26.12.2026: no_ext war meist Fehlalarm (27×, nur aus den Apps, viele davon gedruckt) — auch bei leerem/nicht gelesenem Inhalt, bei einer
+// 3MF ohne Endung .3mf und bei G-Code ohne Leerzeichen („G1X10Y10E.5“). Jetzt: ohne eine einzige G-/M-Zeile „skip_read“.
 const GCHK_V = 1, GCHK_MIN_T = 170, GCHK_MS = 60000;
 /** Einstellungsblock am Dateiende (Orca, Bambu Studio, PrusaSlicer: „; key = value“) → nur die Werte, die die Regeln brauchen. */
 function gchkConf(tail) {
@@ -5450,10 +5490,11 @@ function gchkConf(tail) {
   };
 }
 function gchkNew(conf) {
-  return { conf, hit: {}, layer: false, abs: true, absE: false, e: 0, tool: 0, tgt: {}, heatT: null, bedHeat: false, ext: 0, extAny: 0, x: null, y: null, tAmb: !!conf.amb };
+  return { conf, hit: {}, layer: false, abs: true, absE: false, e: 0, tool: 0, tgt: {}, heatT: null, bedHeat: false, ext: 0, extAny: 0, cmd: 0, x: null, y: null, tAmb: !!conf.amb };
 }
 const gchkHit = (st, r) => { st.hit[r] = (st.hit[r] || 0) + 1; };
-const gchkNum = (s, k) => { const m = s.match(new RegExp('(?:^|\\s)' + k + '(-?[\\d.]+)', 'i')); return m ? +m[1] : null; };
+// Wert zu einem Buchstaben, auch ohne Leerzeichen davor („G1X10Y10E.5“), aber nie mitten in einem Wort (26.12.2026)
+const gchkNum = (s, k) => { const m = s.match(new RegExp('(?:^|[^A-Za-z_])' + k + '(-?(?:\\d+\\.?\\d*|\\.\\d+))', 'i')); return m ? +m[1] : null; };
 /** Eine Zeile (ohne Kommentar am Zeilenende) prüfen. */
 function gchkLine(st, raw) {
   const c0 = raw.charCodeAt(0);
@@ -5469,6 +5510,7 @@ function gchkLine(st, raw) {
   const heat = st.conf.heaters > 1;
   if (u === 71 || u === 103) {   // G
     const g = l.match(/^G(\d+)/i); if (!g) return;
+    st.cmd++;
     const n = +g[1];
     if (n === 90) { st.abs = true; return; }
     if (n === 91) { st.abs = false; return; }
@@ -5494,6 +5536,7 @@ function gchkLine(st, raw) {
   }
   if (u === 77 || u === 109) {   // M
     const m = l.match(/^M(\d+)/i); if (!m) return;
+    st.cmd++;
     const n = +m[1];
     if (n === 82) { st.absE = true; return; }
     if (n === 83) { st.absE = false; return; }
@@ -5534,6 +5577,7 @@ function gchkLine(st, raw) {
   }
 }
 function gchkEnd(st) {
+  if (!st.cmd) return { skip: 'read' };   // keine G-/M-Zeile: leer, nicht gelesen oder gar kein G-Code
   if (!st.extAny) gchkHit(st, 'no_ext');
   if (!st.bedHeat && st.conf.known && st.conf.bed > 0) gchkHit(st, 'bed_cold');
   return { v: GCHK_V, rules: st.hit };
@@ -5551,13 +5595,16 @@ async function gcodeCheck(file, name) {
     if (/\.bgcode$/i.test(name || '')) return { skip: 'fmt' };
     const url = (window.AMP_BASE || '') + '/file?t=' + encodeURIComponent(file.token);
     const until = Date.now() + GCHK_MS;
-    if (/\.3mf$/i.test(name || '')) {
+    const from3mf = async () => {
       if (!(window.AMPMesh && AMPMesh.gcodeOf)) return { skip: 'fmt' };
-      const g = await AMPMesh.gcodeOf(await (await _fetch(url)).blob());
+      const r3 = await _fetch(url); if (!r3.ok) return { skip: 'read' };
+      const g = await AMPMesh.gcodeOf(await r3.blob());
       return g === null ? { skip: 'fmt' } : gchkText(g);
-    }
+    };
+    if (/\.3mf$/i.test(name || '')) return await from3mf();
     // Einstellungen stehen am Ende (Orca, PrusaSlicer) bzw. am Anfang (Bambu Studio, Orca mit Bambu-Druckern)
     const head = (await native('fileRead', { token: file.token, offset: 0, length: 393216 })).text;
+    if (/^PK\x03\x04/.test(head || '')) return await from3mf();   // 3MF ohne die Endung .3mf (Android nennt Dateien manchmal ohne)
     const tail = (await native('fileRead', { token: file.token, tail: true, length: 262144 })).text;
     const st = gchkNew(gchkConf(head + '\n' + tail));
     const res = await _fetch(url);
@@ -5579,6 +5626,18 @@ async function gcodeCheck(file, name) {
 }
 /** Für die Rückmeldung: „tc_heat:48,cold_ext:3“, leer = unauffällig, „skip_time:1“ = nicht geprüft. */
 const gchkStr = r => !r ? null : r.skip ? 'skip_' + r.skip + ':1' : Object.entries(r.rules || {}).map(([k, n]) => k + ':' + Math.min(n, 99999)).join(',');
+/** Ungeslictes Modell statt fertigem Druck? (26.12.2026, Druckstarts 2243–2248: Neptune 4 bekam viermal eine Datei ohne G-Code, endete als
+ *  start_timeout ohne verständlichen Grund.) Nur true, wenn es sicher ist: Endung eines Modells, oder eine 3MF, in der kein G-Code steckt.
+ *  Unbekannte Endung, nicht lesbar → false (Dateien ohne Endung druckt Bambu). */
+async function isRawModel(file, name) {
+  const n = String(name || '');
+  if (/\.(stl|obj|step|stp|amf)$/i.test(n)) return true;
+  if (!/\.3mf$/i.test(n) || /\.gcode\.3mf$/i.test(n) || !file.token || !(window.AMPMesh && AMPMesh.isSliced)) return false;
+  try {
+    const r = await _fetch((window.AMP_BASE || '') + '/file?t=' + encodeURIComponent(file.token));
+    return r.ok && (await AMPMesh.isSliced(await r.blob())) === false;
+  } catch (e) { return false; }
+}
 // ── Ende G-Code-Prüfung ──
 
 /** Klipper hat den Startbefehl nicht beantwortet und druckt nach 30 s nicht (23.12.2026, Afinia H+1: 5× start_timeout ohne Angabe) → womit er gerade
@@ -5597,6 +5656,60 @@ async function mrStartWhy(p, s) {
              'ext=' + h(o.extruder), 'bed=' + h(o.heater_bed), 'home=' + (o.toolhead && typeof o.toolhead.homed_axes === 'string' ? w(o.toolhead.homed_axes || 'none') : '-'));
   }
   return out.join(' ').slice(0, 120);
+}
+// Wie lange nach dem Startbefehl nachgesehen wird, wenn die Antwort ausblieb: sonst 30 s, länger bei „bereitet schon vor“ bzw. Abkühlen, höchstens 120 s
+const MR_ST_BASE = 30000, MR_ST_LONG = 100000, MR_ST_MAX = 120000, MR_ST_COOL = /neptune\s*4|orangestorm/i;
+const mrStF = () => { let v = 0; try { v = +localStorage.getItem('amp_t_start_wait') || 0; } catch (e) {} return v >= 3000 && v < MR_ST_MAX ? v / MR_ST_MAX : 1; };   // Test: alle drei Zeiten verkürzen (Wert = Höchstzeit)
+/** Läuft der Druck nach dem Startbefehl an? Moonraker antwortet nach großen Dateien manchmal spät (prüft sie erst) — der Druck läuft dann trotzdem
+ *  (Kobra S1, 30 MB). Bis 0.8.3 nur EINE Prüfung nach 4 s: Kobra S1 mit Klipper meldete zweimal „timeout“ (Druckstart-Tabelle 17.11.2026, Zeilen 25/26).
+ *  Seitdem etwa 30 s lang alle 3 s nachsehen. 26.12.2026 länger in zwei Fällen:
+ *  – Elegoo Neptune 4 / OrangeStorm (Druckstarts 2176/2177): der Drucker fährt beim Startbefehl erst G28 und kühlt bis 40 s ab, wenn Düse ≥ 140 oder
+ *    Bett ≥ 40 °C sind; print_stats bleibt solange „standby“, jeder weitere Startbefehl bekommt 507 „SD busy“ (Elegoo klippy_apis.py start_print).
+ *  – Klipper arbeitet noch etwas ab (idle_timeout „Printing“: Referenzfahrt, Heizen, Startmakro), ohne dass eine andere Datei läuft.
+ *  → { ok, why, free } — free: Drucker antwortet und tut nichts. any: jeder laufende Druck zählt (Datei liegt schon am Drucker, vorher frei). */
+async function mrStartWatch(p, fname, err, prep, any) {
+  const t0 = Date.now(), f = mrStF(), base = String(fname).split('/').pop(), why = { err, st: [], other: false, no: 0, n: 0 };
+  const more = () => mrGet(p, '/printer/objects/query?idle_timeout&extruder&heater_bed').then(d => (d && d.status) || {}, () => ({}));
+  const cool = MR_ST_COOL.test((p.model || '') + ' ' + ((p.prof || {}).machine || ''));
+  let until = (prep ? MR_ST_LONG : MR_ST_BASE) * f;
+  for (;;) {
+    await new Promise(r => setTimeout(r, 3000));
+    const st = await mrGet(p, '/printer/objects/query?print_stats').catch(() => null), ps = st && st.status && st.status.print_stats, el = Date.now() - t0;
+    let run = false; why.n++;
+    if (!ps) why.no++;
+    else {
+      const z = /^[a-z_]{1,12}$/.test(ps.state || '') ? ps.state : '-'; if (why.st[why.st.length - 1] !== z) why.st.push(z);
+      run = z === 'printing' || z === 'paused';   // „error“ ist kein Abbruchgrund: kann noch vom vorigen Druck stehen
+      if (run && (String(ps.filename || '').endsWith(base) || (any && !prep))) { diag({ a: 'mr_start_late', p: p.id, d: err.message + ' ' + Math.round(el / 1000) + ' s' }); return { ok: true, why }; }
+      if (run) { why.other = true; if (prep) return { ok: false, why, free: false }; }   // vorbereitet wurde ein anderer Druck
+    }
+    if (el < until) continue;
+    // jetzt erst Temperatur und idle_timeout ansehen (beim Abkühlen antwortet Moonraker nur alle 2 s → keine Antwort zählt dort als „noch dabei“)
+    const o = run || why.other ? {} : await more(), work = !!ps && /^printing$/i.test((o.idle_timeout || {}).state || '');
+    if (cool && !run && !why.other && el < MR_ST_LONG * f && (+(o.extruder || {}).temperature >= 140 || +(o.heater_bed || {}).temperature >= 40 || (!ps && why.no < why.n))) { until = MR_ST_LONG * f; continue; }
+    if (work && el < MR_ST_MAX * f) continue;
+    return { ok: false, why, free: !!ps && !run && !why.other && !work };
+  }
+}
+/** Startbefehl an Klipper, kehrt zurück, wenn der Druck läuft (SEND.moonraker und print_pfile_start). Ohne brauchbare Antwort wird nachgesehen statt
+ *  noch einmal gesendet: Zeitüberschreitung/Verbindung weg, 502–504 (nginx antwortet, Moonraker nicht) und 507 „SD busy“ (bereitet schon einen Druck vor).
+ *  502–504 und der Drucker ist danach frei: der Befehl kam nicht an → genau ein zweiter Startbefehl, ohne neu hochzuladen.
+ *  Fehler: start_prep (507), sonst start_timeout statt „timeout“ (die Druckstart-Tabelle trennt so Upload- und Startprobleme) — beide nie in SEND_AGAIN.
+ *  Andere Antworten (400, 404, 507 „Speicher voll“) sofort und unverändert weiter. */
+async function mrStart(p, fname, any) {
+  for (let k = 0; ; k++) {
+    let e;
+    try { await mrPost(p, '/printer/print/start?' + qs({ filename: fname }), {}, 20000); return; } catch (x) { e = x; }
+    const gone = /^http_50[234]$/.test(e.message), prep = e.message === 'http_507' && /busy/i.test(e.msg || '');
+    if (/^http_/.test(e.message) && !gone && !prep) throw e;
+    const w = await mrStartWatch(p, fname, e, prep, any);
+    if (w.ok) return;
+    if (gone && !k && w.free) { diag({ a: 'send_again', p: 'moonraker', m: p.model || '', err: e.message, d: 'start' }); continue; }
+    if (prep && w.why.other) fail('printer_busy');
+    const x = new Error(prep ? 'start_prep' : 'start_timeout'); x.code = x.message; x.detail = await mrStartWhy(p, w.why);
+    diag({ a: prep ? 'mr_start_prep' : 'mr_start_timeout', p: p.id, m: p.model || '', err: e.message, d: x.detail });
+    throw x;
+  }
 }
 /** Hochladen + Starten je Treiber → Dateiname auf dem Drucker. */
 /** Fertige .gcode.3mf an Bambu (10.12.2026, Druckstarts A1 vom iPhone): project_file braucht den Pfad der Platte, die in der Datei
@@ -5712,32 +5825,7 @@ const SEND = {
     if (wake) { await mrWakeWait(p, wake); await busyChk(); }
     const unmap = isU1(p) && opts && opts.map ? await u1Map(p, opts.map) : null;
     if (isU1(p)) { await u1Used(p, plan); await u1Prefs(p, opts || {}); }
-    try { await mrPost(p, '/printer/print/start?' + qs({ filename: fname }), {}, 20000); }
-    catch (e) {
-      // Moonraker antwortet nach großen Dateien manchmal spät (prüft sie erst) — der Druck läuft dann trotzdem (Kobra S1, 30 MB).
-      // Bis 0.8.3 nur EINE Prüfung nach 4 s: Kobra S1 mit Klipper meldete zweimal „timeout“ (Druckstart-Tabelle 17.11.2026,
-      // Zeilen 25/26). Jetzt etwa 30 s lang alle 3 s nachsehen; läuft er dann nicht, „start_timeout“ statt „timeout“,
-      // damit die Tabelle Upload- und Startprobleme unterscheidet.
-      if (!/^http_/.test(e.message)) {
-        const until = Date.now() + 30000, why = { err: e, st: [], other: false, no: 0, n: 0 };
-        while (Date.now() < until) {
-          await new Promise(r => setTimeout(r, 3000));
-          const st = await mrGet(p, '/printer/objects/query?print_stats').catch(() => null);
-          const ps = st && st.status && st.status.print_stats;
-          why.n++; if (!ps) why.no++;
-          else {
-            const z = /^[a-z_]{1,12}$/.test(ps.state || '') ? ps.state : '-'; if (why.st[why.st.length - 1] !== z) why.st.push(z);
-            if ((z === 'printing' || z === 'paused') && !String(ps.filename || '').endsWith(fname)) why.other = true;
-          }
-          // „error“ nicht als Abbruchgrund: kann noch vom vorigen Druck stehen
-          if (ps && (ps.state === 'printing' || ps.state === 'paused') && String(ps.filename || '').endsWith(fname)) { diag({ a: 'mr_start_late', p: p.id, d: e.message + ' ' + Math.round((Date.now() - until + 30000) / 1000) + ' s' }); return fname; }
-        }
-        const x = new Error('start_timeout'); x.code = 'start_timeout'; x.detail = await mrStartWhy(p, why);
-        diag({ a: 'mr_start_timeout', p: p.id, m: p.model || '', err: e.message, d: x.detail });
-        if (unmap) await unmap();
-        throw x;
-      } else { if (unmap) await unmap(); throw e; }
-    }
+    try { await mrStart(p, fname); } catch (e) { if (unmap) await unmap(); throw e; }
     return fname;
   },
   async octoprint(p, file, name, start) {
@@ -6282,6 +6370,9 @@ function bbDevText(S, m) {
  *  connectionresetexception (23.12.2026, Bambu A2L, Android): eigener Klassenname für „Verbindung zurückgesetzt“, der Agent nennt dasselbe SocketException. */
 /** Bambu-Modellfamilie für „wo am Drucker“ (Menüwege laut wiki.bambulab.com enable-developer-mode, 22.12.2026): p = P1, a = A1/A2L, x = X1/X2/H2/P2S, '' = unbekannt. */
 const bbFam = m => /\bP1[PS]?\b/i.test(String(m || '')) ? 'p' : /\b(A1|A2L?)\b/i.test(String(m || '')) ? 'a' : /\b(X1[CE]?|X2D?|H[23][A-Z]?|P2S)\b/i.test(String(m || '')) ? 'x' : '';
+/** Womit sich der Agent bzw. die App am Drucker ausweist: Feld am Druckereintrag je Art (Zugangscode, Check-Code, Passwort, API-Schlüssel) */
+const ACC_FIELD = { bambu: 'code', cc2: 'code', flashforge: 'code', prusalink: 'pass', moonraker: 'key', octoprint: 'key' };
+const sendErrText = (S, e, p) => window.AMP_SENDTXT(S, e, p);   // in amp-i18n.js: Agent (rechnet hier) und Browser (zeigt an) brauchen beide denselben Text
 const SEND_AGAIN = /^(unreach|unreachable|refused|timeout|socketexception|connectionresetexception|illegalstateexception|ioexception|eofexception|sslexception|connectexception|http_404|http_50[234]|upload_0|upload_50[234])$/i;
 let SEND_AGAIN_MS = 3000;
 const liveGone = e => { const m = (e && e.data && e.data.msg) || (e && e.message); return m === 'not_connected' || m === 'not_registered'; };
@@ -6305,6 +6396,8 @@ async function printSend(inp, onProgress) {
   const file = inp.file || fail('no_file');
   const L = live[p.id];
   const name = String(file.name || 'print.gcode').replace(/[^\w.\- ()+]+/g, '_').replace(/^\.+/, '') || 'print.gcode';
+  // Modell statt G-Code (26.12.2026): gar nicht erst zum Drucker schicken
+  if (await isRawModel(file, file.name || name)) { diag({ a: 'send', p: kindOf(p), m: p.model || '', err: 'not_gcode' }); const e = new Error('not_gcode'); e.code = 'not_gcode'; throw e; }
   // G-Code-Prüfung (26.11.2026): läuft neben dem Hochladen, das Ergebnis geht nur mit der Rückmeldung zum Druckstart (startReport)
   if (inp.start && !startOff() && !inp._chk) inp._chk = gcodeCheck(file, file.name || name);
   // Modellbild für die Druckkarte (und Bambu: plate_1.png): vom Slicer mitgegeben, sonst aus dem G-Code-Kopf
@@ -6345,6 +6438,8 @@ async function printSend(inp, onProgress) {
   }
   catch (e) {
     diag({ a: 'send', p: kindOf(p), m: p.model || '', err: e.code || e.message || 'error', d: String(e.detail || e.msg || (e.data && e.data.msg) || '').slice(0, 160) });
+    // Zugangscode, Passwort oder API-Schlüssel abgelehnt (29.12.2026): ein Name für alle Arten, e.code bleibt für die Rückmeldung
+    if (/^(login|unauthorized|access_code)$/.test(e.message) && ACC_FIELD[kindOf(p)]) { e.code = e.code || e.message; e.message = 'acc_wrong'; }
     // Bambu ohne Entwicklermodus / schweigt (04.12.2026): Text sagt, wo es am Drucker steht (amp_bb_where_a/x); e.code bleibt für die Rückmeldung
     if (kindOf(p) === 'bambu' && ['devmode', 'devmode_pre', 'start_timeout_dev'].includes(e.message) && bbFam(p.model)) e.message += '_' + bbFam(p.model);
     throw e;
@@ -6444,8 +6539,9 @@ const sliceHdr = dev => ({ 'X-AMP-Device': dev || deviceId() });
 // Hintergrund-Slicen der Warteschlange (Etappe 2, 07.12.2026): eigene Kennung – der Slicer nimmt je Gerät nur einen offenen Auftrag an,
 // so blockiert das Nachslicen für andere Druckermodelle nie das eigene Slicen (und umgekehrt). Fest abgeleitet: Gerätekennung rückwärts.
 const qDev = () => deviceId().split('').reverse().join('');
-// Nur an unseren Slicer (nie an einen eigenen): signierter Plan des Agenten → Pro-Tagesgrenze (07.12.2026, Slicer 1.0.18). In der App fehlt AMP_PLAN_TOKEN → nichts.
-const ourHdr = () => { const t = typeof window.AMP_PLAN_TOKEN === 'function' ? window.AMP_PLAN_TOKEN() : ''; return t ? { 'X-AMP-Plan': t } : {}; };
+// Nur an unseren Slicer (nie an einen eigenen): signierter Plan des Agenten → Pro-Tagesgrenze (07.12.2026, Slicer 1.0.18). App ohne Agent
+// (26.12.2026): ihr Plan geht nur mit, wenn er „pro“ ist; sonst wie bisher nichts (gezählt je Gerät).
+const ourHdr = () => { const t = typeof window.AMP_PLAN_TOKEN === 'function' ? window.AMP_PLAN_TOKEN() : aplPro() ? aplTok : ''; return t ? { 'X-AMP-Plan': t } : {}; };
 const _fetch = window.fetch.bind(window);
 async function server(a, q = {}, body = null, dev = null) {
   const { url, own } = slicer();
@@ -6783,6 +6879,7 @@ function failConn(st) {
   const e = new Error('unreach'); e.code = 'unreach'; st = st || {};
   const er = String(st.err || ''), w = /^[A-Za-z_]{2,30}$/.test(er) ? er.toLowerCase() : detToks(er);
   if (er === 'lan_off') { e.message = e.code = 'lan_off'; }   // Anycubic: LAN-Modus am Drucker aus → eigener Text statt „nicht erreichbar“ (22.12.2026)
+  if (er === 'access_code' || er === 'login') e.message = e.code = er;   // Zugang abgelehnt (29.12.2026): bisher „nicht erreichbar“ → printSend macht acc_wrong daraus
   e.detail = 'conn=' + (st.connected ? 1 : 0) + ('registered' in st ? ' reg=' + (st.registered ? 1 : 0) : '') + (w ? ' ' + w : '');
   throw e;
 }
@@ -6876,10 +6973,9 @@ async function sliceSend(inp) {
     if (inp.start && !isAsk(e)) startReport(sj[inp.job], p, e.code || e.message, j.plan, via, pin._chk, startDet(e));
     // „unreach“ roh im Satz verstand niemand (09.11.2026) → vorhandener Text „Nicht erreichbar unter <Adresse> …“
     // (app.js ist eine eigene Funktion — dessen t() gibt es hier nicht; die Texte liegen in window.FM.S)
-    const ur = window.FM && FM.S && FM.S.amp_unreach;
-    const tx = window.FM && FM.S && (bbDevText(FM.S, e.message) || FM.S['amp_send_' + e.message]);
-    const detail = e.message === 'unreach' && ur ? ur.split('{h}').join(p.host) : tx ? tx + (/^(mace_|start_failed|start_paused|busy_paused)/.test(e.message) && e.msg ? ' (' + e.msg + ')' : '') : e.msg || e.message;   // multiACE: Grund des Druckers dazu
-    return { error: e.message === 'printer_busy' ? 'busy' : 'send', detail };
+    const net = /^(refused|unreach|unreachable|dns)$/.test(e.message);   // 28.12.2026 (#81): auch „refused“ usw. → Knopf zur Verbindungsprüfung
+    const detail = window.FM && FM.S ? bbDevText(FM.S, e.message) || sendErrText(FM.S, e, p) : e.msg || e.message;
+    return { error: e.message === 'printer_busy' ? 'busy' : 'send', detail, ...(net ? { net: 1 } : {}), ...(e.message === 'acc_wrong' ? { acode: 1 } : {}) };
   } finally { native('fileDrop', { token: dl.token }).catch(() => {}); if (full) native('fileDrop', { token: full.token }).catch(() => {}); }
 }
 // Die Druckansicht von /filament ruft api.php teils direkt per fetch (print_map, print_send, Vorschau) → hier umleiten
@@ -8126,13 +8222,11 @@ const A = {
   async amp_chip_undo(inp) { return chipUndo(inp.spool); },
   // Verbindungs-Doktor (14.12.2026, kostenlos, nur Agent): prüfen + Vorschlag übernehmen (neue IP aus der Suche, nicht aus der Oberfläche)
   async amp_doctor(inp) {
-    if (!AG_ON) fail('cmd');
     const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
     if (!p.host) fail('cmd');
     return doctor(p);
   },
   async amp_doctor_fix(inp) {
-    if (!AG_ON) fail('cmd');
     const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
     const L = live[p.id] || {}, m = L.docFix;
     if (inp.fix !== 'move' || !m) fail('cmd');
@@ -8181,6 +8275,31 @@ const A = {
   },
   async orphan_assign() { return { ok: true }; },
   async orphan_dismiss() { return { ok: true }; },
+  /** Zugangscode, Check-Code, Passwort oder API-Schlüssel neu eingeben (29.12.2026): erst am Drucker prüfen, dann speichern und neu verbinden.
+   *  Vorher ging das nur, indem man den Drucker löschte und neu anlegte. */
+  async amp_set_code(inp) {
+    const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
+    const k = kindOf(p), fld = ACC_FIELD[k] || fail('kind');
+    const code = String(inp.code || '').trim().slice(0, fld === 'code' ? 20 : 100); if (!code && k !== 'cc2') fail('code');   // CC2: ohne Code möglich
+    const np = { ...p, [fld]: code }, bad = r => { diag({ a: 'set_code', p: k, m: p.model || '', err: r }); fail(r); };
+    if (k === 'bambu' || k === 'cc2') {
+      const key = 'chk_' + p.id; let st = {};
+      try {
+        await native('live_open', { kind: k, key, host: p.host, serial: p.serial || '', code, port: k === 'bambu' ? bbPort(p, 'mqtt', 8883) : ccPort(p, 'mqtt', 1883) });
+        for (let i = 0; i < 20; i++) { await new Promise(z => setTimeout(z, 500)); st = await native('live_state', { key }); if (st.connected || st.err === 'access_code') break; }
+      } finally { await native('live_close', { key }).catch(() => {}); }
+      if (!st.connected) bad(st.err === 'access_code' ? 'login' : 'unreach');
+    } else {
+      try { await (k === 'flashforge' ? ffPost(np, '/detail', null, 5000) : k === 'moonraker' ? mrGet(np, '/server/info', 4000) : dj(np, 'GET', k === 'prusalink' ? '/api/v1/status' : '/api/connection')); }
+      catch (e) { bad(['login', 'unauthorized'].includes(e.message) ? 'login' : e.message === 'lan_mode' ? 'lan' : 'unreach'); }
+    }
+    diag({ a: 'set_code', p: k, m: p.model || '', err: '' });
+    p[fld] = code; persist();
+    if (LIVE_SEND[k]) await native('live_close', { key: LIVE_SEND[k](p).key }).catch(() => {});   // die alte Verbindung kennt nur den alten Code
+    let e = {};
+    for (let i = 0; i < 8; i++) { e = await syncOne(p, true).catch(() => ({})); if (e.online) break; await new Promise(z => setTimeout(z, 700)); }
+    return { ok: true, online: !!e.online };
+  },
   /** „Adresse ändern“: prüfen, was unter der neuen Adresse antwortet; anderer Drucker → Fehler, keine Antwort → nur mit force. */
   async amp_set_host(inp) {
     const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
@@ -8297,6 +8416,15 @@ const A = {
     if (inp.cmd === 'first') { if (!CORE_ON) fail('cmd'); return firstState(p); }
     if (inp.cmd === 'zoff') { if (!CORE_ON) fail('cmd'); return zoffSet(p, inp); }
     if (inp.cmd === 'fil') return filCmd(p, inp);
+    // Klipper nach „shutdown“/„error“ neu starten (29.12.2026): Knopf an der Karte. Vorher frisch nachsehen — läuft Klipper, passiert nichts
+    if (inp.cmd === 'klipper_restart') {
+      if (kindOf(p) !== 'moonraker') fail('cmd');
+      const i = await mrGet(p, '/printer/info', 5000);
+      if (!['shutdown', 'error'].includes(i.state)) return { ok: true, skipped: i.state || '' };
+      await mrPost(p, '/printer/firmware_restart', {}, 15000);
+      diag({ a: 'kl_restart', p: 'moonraker', m: p.model || '', err: '', d: i.state });
+      return { ok: true };
+    }
     if (inp.cmd === 'unload') { if (kindOf(p) !== 'moonraker') fail('cmd'); return u1Unload(p, inp); }   // Snapmaker U1: Filament je Kopf entladen (27.11.2026)
     if (inp.cmd === 'macro' || inp.cmd === 'out') { if (kindOf(p) !== 'moonraker') fail('cmd'); return inp.cmd === 'macro' ? mrMacro(p, inp) : mrOut(p, inp); }   // Klipper-Makros und Schaltausgänge (29.11.2026, #66)
     if (inp.cmd === 'power' && (inp.id === 'plug' || (p.plug && kindOf(p) !== 'moonraker'))) return plugSet(p, inp);   // Steckdose (Pro, 14.12.2026)
@@ -8546,16 +8674,8 @@ const A = {
     }
     if (!ready) { const wk = await mrWake(p).catch(e => { if (e.message === 'unauthorized') throw e; return null; }); if (wk) await mrWakeWait(p, wk); await busyChk(); }
     const unmap = pmap ? await u1Map(p, Object.entries(pmap)) : null;
-    try { await mrPost(p, '/printer/print/start?' + qs({ filename: path }), {}, 20000); }
-    catch (e) {
-      if (unmap && /^http_/.test(e.message)) await unmap();
-      if (/^http_404/.test(e.message)) fail('file_missing');
-      if (/^http_/.test(e.message)) throw e;
-      // spät antwortender Moonraker (große Datei) — wie SEND.moonraker kurz nachsehen
-      let ok = false;
-      for (let i = 0; i < 6 && !ok; i++) { await new Promise(z => setTimeout(z, 3000)); try { const q = await mrGet(p, '/printer/objects/query?print_stats', 4000); ok = (((q.status || {}).print_stats || {}).state) === 'printing'; } catch (e2) {} }
-      if (!ok) { if (unmap) await unmap(); fail('start_timeout'); }
-    }
+    try { await mrStart(p, path, true); }
+    catch (e) { if (unmap) await unmap(); if (e.message === 'http_404') fail('file_missing'); throw e; }
     diag({ a: 'pfile_start', p: 'moonraker', m: p.model || '', err: '', d: path.split('/').pop().slice(0, 60) });
     return { ok: true };
   },
@@ -8656,7 +8776,7 @@ const A = {
     let one = false; for (const c of list) { if (c.def && !one) one = true; else c.def = false; }   // höchstens eine Standard-Kamera
     if (list.length) p.cams = list; else delete p.cams;
     persist();
-    return { ok: true, n: list.length };
+    return { ok: true, n: list.length, ...(AG_ON ? {} : { src: list.map(c => xcamUrl(c.url).url) }) };   // App: Adressen, wie Rtsp.kt sie liest (Prüfung nach dem Speichern)
   },
   async amp_cam(inp) {
     const p = db.printers.find(x => x.id === inp.printer) || fail('not_found');
@@ -9200,7 +9320,7 @@ async function api(a, body, params) {
   const f = A[a];
   if (!f) { console.warn('AMP: Aktion fehlt', a); fail('unsupported'); }
   const inp = Object.assign({}, params || {}, body || {});
-  if (APL_ON && apl) {   // Weichen der App ohne Agent (24.11.2026, unten): nur was der Plan ausdrücklich ausschaltet
+  if (APL_ON) {   // Weichen der App ohne Agent (24.11.2026, unten): nur was der Plan ausdrücklich ausschaltet (Pro-Funktionen: nur was er erlaubt)
     const need = aplNeed(a, inp);
     if (need) { if (need !== 'models') window.AMP_ev('plan_hint', { f: need }); planFail(need); }   // Modellsuche prüfen die Ansichten vorher (auch Vorschläge beim Tippen)
   }
@@ -9229,6 +9349,8 @@ async function api(a, body, params) {
 // selbst (runtime.js, FM.agent) ist die Weiche aus. Gesendet: eigene Zufallskennung (nur hierfür, NICHT die Gerätekennung des
 // Slicers), Version, Plattform. Der Server speichert nichts. Ohne Ed25519 in der WebView (alte Android-WebView) wird nicht geprüft.
 // Funktionen: models (Modellsuche), slice (Slicen auf unserem Server), own_slicer (eigener Slicer), plates, editor, stats; printers = Zahl.
+// Pro in der App (26.12.2026, im Store gekauft): plan 'pro', dann src, key, until, renew; shop 'buy' (hier zu kaufen) | 'manage' | fehlt.
+// APL_PRO gilt umgekehrt: ohne gültigen Pro-Plan (kein Plan, Beta, abgelaufen) nie erlaubt; zu sehen nur, wenn erlaubt oder shop 'buy'.
 const APL_ON = !(window.FM && FM.agent);
 const APL_PUB = 'Nh9LLz8BGO+RIvDfGIVRyOLlcW7daBe+iTnU4M0LrLc=';   // allmyprinters.com private/agent-plan-key.json (wie agent/src/plan.js)
 const APL_EVERY = 6 * 3600e3;
@@ -9250,6 +9372,8 @@ function aplNacl() {
     sc.onerror = () => no(new Error('nacl_load')); document.head.appendChild(sc);
   }).catch(e => { aplNaclP = null; throw e; }));
 }
+const APL_PRO = ['costs', 'plug', 'extcam'];
+let aplTok = '', aplAdopt = 0;
 let apl = null, aplAt = 0, aplErr = '', aplKey = null, aplNoEd = false, aplHash = null, aplVer = '', aplPlat = 'android', aplSig = '', aplBusy = null, aplReady = null;
 function aplId() {
   let id = lsGet('amp_pid');
@@ -9283,19 +9407,22 @@ async function aplCheck(tok) {
 }
 const aplNum = v => String(v || '').split(/[.-]/).slice(0, 3).map(n => parseInt(n, 10) || 0);
 const aplVerLt = (a, b) => { const x = aplNum(a), y = aplNum(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i]; return false; };
-const planAllows = k => !(APL_ON && apl && apl.f[k] === false);
+const aplPro = () => !!(APL_ON && apl && apl.plan === 'pro' && +apl.exp * 1000 > Date.now());
+const planAllows = k => APL_ON && APL_PRO.includes(k) ? aplPro() && apl.f[k] === true : !(APL_ON && apl && apl.f[k] === false);
 const planLimit = () => APL_ON && apl && apl.printers !== null && apl.printers !== undefined && apl.printers !== '' ? Math.max(0, parseInt(apl.printers, 10) || 0) : null;
 function planStatus() {
   const fresh = !!(apl && +apl.exp * 1000 > Date.now());
   const min = APL_ON && fresh && apl.min && aplVer && aplVerLt(aplVer, apl.min) ? String(apl.min) : '';
   return { on: APL_ON, plan: apl ? apl.plan : null, f: apl ? Object.assign({}, apl.f) : {}, printers: planLimit(), min, upd: min ? String(apl.upd || '') : '',
-           version: aplVer, platform: aplPlat, checked: aplAt, error: aplErr };
+           version: aplVer, platform: aplPlat, checked: aplAt, error: aplErr,
+           shop: (apl && apl.shop) || '', src: (apl && apl.src) || '', key: (apl && apl.key) || null, until: (apl && apl.until) || '', renew: !!(apl && apl.renew), sl: (apl && apl.sl) || null };   // sl: Slices je Tag (Text der Kaufseite)
 }
-const aplSigOf = () => JSON.stringify([apl ? apl.f : null, planLimit(), planStatus().min]);
+const aplSigOf = () => { const s = planStatus(); return JSON.stringify([apl ? apl.f : null, s.printers, s.min, s.plan, aplPro(), s.shop, s.src, s.key, s.until, s.renew]); };
 function aplChanged() { const s = aplSigOf(); if (s !== aplSig) { aplSig = s; window.AMP_ev('plan', planStatus()); } }
 const planFail = f => { const e = new Error('plan'); e.code = 'plan:' + f; e.feature = f; throw e; };
 /** Welche Weiche eine Aktion braucht (null = frei). Platten/Editor wie der Agent (server.js FEATURE_OF). */
 function aplNeed(a, inp) {
+  if (a === 'amp_costs' || /^amp_(plug|xcam)_/.test(a)) { const k = a === 'amp_costs' ? 'costs' : a.startsWith('amp_plug_') ? 'plug' : 'extcam'; return planAllows(k) ? null : k; }
   if (/^amp_s3d_/.test(a)) return planAllows('models') ? null : 'models';
   if (a === 'amp_slicer_test') return planAllows('own_slicer') ? null : 'own_slicer';
   if (a === 'amp_lib_plate_save') {
@@ -9316,8 +9443,8 @@ function aplSliceNeed(fd, own) {
 async function aplLoad() {
   if (!APL_ON || !window.AMPNative) return;
   try { const i = await native('info', {}); aplVer = String(i.version || ''); aplPlat = i.platform === 'ios' ? 'ios' : 'android'; } catch (e) {}
-  const p = await aplCheck(lsGet('amp_plan')).catch(() => null);
-  if (p) apl = p;
+  const tok = lsGet('amp_plan'), p = await aplCheck(tok).catch(() => null);
+  if (p) { apl = p; aplTok = tok; }
   aplAt = +lsGet('amp_plan_at') || 0;
   aplSig = aplSigOf();
 }
@@ -9327,6 +9454,7 @@ async function planRefresh() {
   if (!APL_ON || !window.AMPNative) return planStatus();
   if (aplBusy) return aplBusy;
   aplBusy = (async () => {
+    const t0 = Date.now();
     try {
       const v = /^\d{1,3}\.\d{1,3}\.\d{1,4}(-[a-z0-9.]{1,12})?$/.test(aplVer) ? aplVer : '0.0.0';
       const ac = typeof AbortController === 'function' ? new AbortController() : null;
@@ -9336,7 +9464,8 @@ async function planRefresh() {
       const j = await r.json().catch(() => ({}));
       const p = r.ok && j.ok ? await aplCheck(j.token) : null;
       if (!p) throw new Error(r.ok ? 'bad_token' : 'http_' + r.status);
-      if (!apl || +p.iat >= +apl.iat) { apl = p; lsSet('amp_plan', j.token); }
+      // gleiche Sekunde: hat adopt() während dieser Anfrage den gekauften Plan übernommen, ist die Antwort hier die ältere
+      if (!apl || +p.iat > +apl.iat || (+p.iat === +apl.iat && aplAdopt < t0)) { apl = p; aplTok = j.token; lsSet('amp_plan', j.token); }
       aplAt = Date.now(); lsSet('amp_plan_at', String(aplAt)); aplErr = '';
     } catch (e) { aplErr = e && e.name === 'AbortError' ? 'timeout' : String((e && e.message) || 'net').slice(0, 40); }
     aplBusy = null;
@@ -9345,13 +9474,32 @@ async function planRefresh() {
   })();
   return aplBusy;
 }
+/** Plan-Token vom Server übernehmen (nach Kauf, Wiederherstellen oder vom gekoppelten Agenten): true = geprüft und gilt jetzt */
+async function planAdopt(tok) {
+  await planReady();
+  if (!APL_ON) return false;
+  const p = await aplCheck(tok).catch(() => null);
+  if (!p || (apl && +p.iat < +apl.iat)) return false;
+  apl = p; aplTok = String(tok); aplAdopt = aplAt = Date.now(); aplErr = '';
+  lsSet('amp_plan', aplTok); lsSet('amp_plan_at', String(aplAt));
+  aplChanged();
+  return true;
+}
+/** Kennung der App; mit Wert: die Kennung übernehmen, die das Handy schon hat (Kauf in der gekoppelten Ansicht). Der alte Plan gilt für die neue nicht. */
+function planId(set) {
+  if (/^[A-Za-z0-9_-]{22}$/.test(set || '') && set !== aplId()) {
+    lsSet('amp_pid', set); lsSet('amp_plan', ''); aplHash = null; apl = null; aplTok = ''; aplChanged();
+    (aplBusy || Promise.resolve()).then(() => planRefresh()).catch(() => {});
+  }
+  return aplId();
+}
 if (APL_ON && window.AMPNative) {
   planReady();
   setTimeout(() => { planRefresh().catch(() => {}); }, 4000);
   setInterval(() => { planRefresh().catch(() => {}); }, APL_EVERY);
   on('resume', () => { if (Date.now() - aplAt > 3600e3) planRefresh().catch(() => {}); });
 }
-const plan = { allows: planAllows, limit: planLimit, status: planStatus, refresh: planRefresh, ready: planReady };
+const plan = { allows: planAllows, limit: planLimit, status: planStatus, refresh: planRefresh, ready: planReady, adopt: planAdopt, id: planId };
 
 // Leisten des Handys: oben in der Farbe der Kopfzeile, unten in der Farbe der Fußleiste, solange eine zu sehen ist (foot, ab App 0.28.0;
 // ältere Apps nehmen color für beide) – bei jedem Umschalten hell/dunkel und wenn die Fußleiste kommt oder geht (ResizeObserver)

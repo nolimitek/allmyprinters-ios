@@ -141,10 +141,11 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
     private func camPipe(_ task: WKURLSchemeTask, _ u: String) {
         let id = ObjectIdentifier(task)
         q.async {
-            guard let url = URL(string: u), ["http", "https", "rtsp", "rtsps"].contains(url.scheme?.lowercased() ?? ""), Cam.privateURL(u) else {
-                Log.write("cam/live abgelehnt: \(u.prefix(80))")
+            guard let c = try? CamHttp(u), ["http", "https", "rtsp", "rtsps"].contains(c.url.scheme?.lowercased() ?? ""), Cam.privateURL(u) else {
+                Log.write("cam/live abgelehnt: \(CamHttp.short(u))")
                 self.respond(task, status: 403, mime: "text/plain", cache: "no-store", length: 0); self.finish(task); return
             }
+            let url = c.url   // ohne Zugangsdaten
             // Bambu X1/H2/P2S: RTSP(S) mit H.264 → hier in FLV umgepackt (App/Rtsp.swift), flv.js spielt es wie den Kobra-X-Strom
             if url.scheme?.lowercased().hasPrefix("rtsp") == true {
                 Thread.detachNewThread {
@@ -169,7 +170,7 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
                 Thread.detachNewThread {
                     var sentHead = false
                     do {
-                        let (sk, st, h) = try Cam.rawGet(url)
+                        let (sk, st, h) = try c.open()
                         defer { sk.close() }
                         self.lock.lock(); self.socks[id] = sk; self.lock.unlock()
                         guard (200...299).contains(st) else { throw BErr("IOException", "HTTP \(st)") }
@@ -185,7 +186,7 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
                 }
                 return
             }
-            var rq = URLRequest(url: url); rq.timeoutInterval = 15; rq.setValue("AllMyPrinters", forHTTPHeaderField: "User-Agent")
+            c.prepare()
             let job = Net.Job()
             let started = NSLock(); var sent = false
             job.onResp = { r in
@@ -202,12 +203,12 @@ final class AppScheme: NSObject, WKURLSchemeHandler {
             }
             job.onDone = { e in
                 started.lock(); let was = sent; started.unlock()
-                Log.write("cam/live \(url.host ?? ""): \(was ? "gesendet" : "kein Strom") \(e.map { "\($0)" } ?? "")")
+                Log.write("cam/live \(url.host ?? ""): \(was ? "gesendet" : "kein Strom") \(e.map(errName) ?? "")")
                 if !was { self.respond(task, status: 502, mime: "text/plain", cache: "no-store", length: 0) }
                 self.lock.lock(); self.pipes.removeValue(forKey: id); self.lock.unlock()
                 self.finish(task)
             }
-            let t = Net.shared.stream(rq, job: job)
+            let t = Net.shared.stream(c.request(15), job: job)
             self.lock.lock(); self.pipes[id] = t; self.lock.unlock()
         }
     }

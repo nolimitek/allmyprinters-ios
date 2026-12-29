@@ -1492,7 +1492,7 @@ function printerCard(prov, p, foldable) {
   const ag = prov === 'moonraker' && !p.online ? p.agent : null;
   if (ag && ag.silent) h += `<div class="note warn-note">${t('ag_silent', { t: ago(ag.last_push) })}</div>`;
   else if (ag && ag.klippy === 'octoprint_allow') h += `<div class="note warn-note">${t('ag_octo_allow')}</div>`;
-  else if (ag && ag.klippy && ag.klippy !== 'ready') h += `<div class="note warn-note">${t({ octoprint: 'ag_octo', prusalink: 'ag_prusa' }[ag.backend] || 'ag_klippy', { s: esc(ag.klippy), m: ag.klippy_msg ? ': ' + esc(ag.klippy_msg) : '' })}</div>`;
+  else if (ag && ag.klippy && ag.klippy !== 'ready') h += `<div class="note warn-note">${t({ octoprint: 'ag_octo', prusalink: 'ag_prusa' }[ag.backend] || 'ag_klippy', { s: esc(ag.klippy), m: ag.klippy_msg ? ': ' + esc(ag.klippy_msg) : '' })}${ampKlBtn(ag, p)}</div>`;
   if (p.print_error && !p.busy) h += `<div class="note warn-note">${t('pr_print_error', { m: esc(p.print_error) })}</div>`;
   if (p.perr && window.ampPerrHtml) h += ampPerrHtml(prov, p);
   // Wartung fällig / bald fällig (Wartungsplan, 07.10.2026)
@@ -3119,7 +3119,7 @@ async function viewPrint() {
     if (spin && sp && sp.classList.contains('spin') && el.children.length === 2) { if (el.lastElementChild.outerHTML !== tx) el.lastElementChild.outerHTML = tx; return; }
     el.innerHTML = (spin ? '<span class="spin"></span>' : '') + tx;
   };
-  const errText = r => { const h = errText0(r); return ['send', 'slice', 'agent_failed'].includes(r.error) && typeof ampRepLink === 'function' ? h + ampRepLink(h, (printer() || {}).id) : h; };
+  const errText = r => { const h = errText0(r); return ['send', 'slice', 'agent_failed'].includes(r.error) && typeof ampRepLink === 'function' ? h + (r.net ? ampNetBtn((printer() || {}).id) : '') + (r.acode ? ampCodeBtn((printer() || {}).id) : '') + ampRepLink(h, (printer() || {}).id) : h; };
   const errText0 = r => (typeof ampSliceMany === 'function' && ampSliceMany(r)) || (r.error === 'slice' ? tf('psd_err_slice', esc(r.detail || '')) : r.error === 'send' ? tf('psd_err_send', esc(r.detail || ''))
     : r.error === 'agent_failed' ? tf('psd_err_agent_failed', esc(r.detail || '')) : S['psd_err_' + r.error] ? esc(S['psd_err_' + r.error]) : tf('psd_err_generic', esc(r.error || '?')));
   const pdur = m => m >= 60 ? tf('psd_h_min', Math.floor(m / 60), m % 60) : tf('psd_min', m);
@@ -3256,7 +3256,7 @@ async function viewPrint() {
     el.innerHTML = `<span>${esc(p.machine ? S.psd_profile : S.psd_profile_missing)}</span><select class="in" id="pprofsel"><option value="">…</option></select><button type="button" class="btn sm" id="pprofsave">${S.psd_profile_save}</button>`;
     if (!ps.machines) ps.machines = await get('machines').catch(() => ({}));
     let o = `<option value="">${p.chosen ? esc(S.psd_profile_auto) : '…'}</option>`;
-    for (const v of Object.keys(ps.machines)) o += `<optgroup label="${esc(v)}">${ps.machines[v].map(m => `<option value="${esc(v + '|' + m)}"${p.vendor === v && p.machine === m ? ' selected' : ''}>${esc(m.replace(/ \(?0\.4 nozzle\)?$/, ''))}</option>`).join('')}</optgroup>`;
+    for (const v of Object.keys(ps.machines).filter(k => Array.isArray(ps.machines[k]))) o += `<optgroup label="${esc(v)}">${ps.machines[v].map(m => `<option value="${esc(v + '|' + m)}"${p.vendor === v && p.machine === m ? ' selected' : ''}>${esc(m.replace(/ \(?0\.4 nozzle\)?$/, ''))}</option>`).join('')}</optgroup>`;
     $('#pprofsel').innerHTML = o;
     // Gewähltes, noch nicht gespeichertes Profil → Speichern orange, sonst übersieht man ihn (Denny 07.10.)
     const sel0 = $('#pprofsel').value;
@@ -5476,7 +5476,9 @@ function ampUnreach(p) {
   const k = p.amp_err === 'key' ? (be === 'bambu' ? 'amp_bb_wrong' : be === 'elegoo' ? 'amp_cc_wrong' : be === 'flashforge' ? 'amp_ff_wrong' : 'amp_unreach_key')
     : p.amp_err === 'lan' ? (be === 'anycubic' ? 'amp_ac_lan' : 'amp_ff_lan') : null;
   // Verbindungs-Doktor (14.12.2026, kostenlos, nur Agent): „Warum offline?“ prüft und sagt in einem Satz, was zu tun ist
-  const doc = AMP.agent && !p.ro && p.host && ['unreach', 'key', 'lan'].includes(p.amp_err) ? `<button type="button" class="btn sm pri" data-ampdoc="${esc(p.id)}">${esc(t('amp_doc_btn'))}</button>` : '';
+  // Drucker lehnt Zugangscode, Passwort oder API-Schlüssel ab (29.12.2026): Grund steht fest → gleich eingeben statt erst „Warum offline?“
+  if (p.amp_err === 'key' && !p.ro && ampAcc(p.id)) return `<div class="note warn-note">${esc(t(ampAcc(p.id).bad))}${ampHelpLinks(be || 'moonraker')}<div class="amp-acts">${ampCodeBtn(p.id, 'btn sm pri')}</div></div>`;
+  const doc = !p.ro && p.host && ['unreach', 'key', 'lan'].includes(p.amp_err) ? `<button type="button" class="btn sm pri" data-ampdoc="${esc(p.id)}">${esc(t('amp_doc_btn'))}</button>` : '';
   // Nicht erreichbar: vielleicht neue IP → „Adresse ändern“ gleich hier (10.11.2026)
   if (!k && p.amp_err === 'unreach' && p.amp_block) return ampBlockedNote(p.host, p.amp_block_win, p.amp_block, p.amp_block_sec).replace(/<\/div>$/, doc ? `<div class="amp-acts">${doc}</div></div>` : '</div>');
   const addr = !k && p.amp_err === 'unreach' ? `<div class="amp-acts">${doc}<button type="button" class="btn sm" data-act="amp_addr" data-pid="${esc(p.id)}" data-name="${esc(p.name)}">${esc(t('amp_addr_btn'))}</button></div>` : doc ? `<div class="amp-acts">${doc}</div>` : '';
@@ -5528,6 +5530,68 @@ AMP.on('relocated', d => {
   if (d && d.how === 'auto') toast(t('amp_moved', { n: d.name || '', h: d.host || '' }));
   if (!dlg.open && (location.hash === '' || location.hash === '#printers')) loadPrinters(false).then(drawPrinters).catch(() => {});
 });
+
+// ── Zugangscode eines Bambu-Druckers neu eingeben (29.12.2026) — mit Weg am Drucker je Modell; gespeichert wird nur ein Code, den er annimmt ──
+const ampBbFam = m => /\bP1[PS]?\b/i.test(m || '') ? 'p' : /\b(A1|A2L?)\b/i.test(m || '') ? 'a' : /\b(X1[CE]?|X2D?|H[23][A-Z]?|P2S)\b/i.test(m || '') ? 'x' : 'n';
+/** Was dieser Drucker zum Anmelden braucht: Feldname, Knopf, Weg zum Code, Satz bei Ablehnung. null = braucht nichts (z. B. Anycubic, Creality) */
+function ampAcc(pid) {
+  const p = ((AMP.db && AMP.db.printers) || []).find(x => x.id === pid), k = p && (p.kind || 'moonraker');
+  const A = { bambu: ['amp_bb_code', 'amp_code_btn', 'amp_code_where_' + ampBbFam(p && p.model), 'amp_code_p', 'amp_bb_wrong'], cc2: ['amp_bb_code', 'amp_code_btn', 'amp_code_where_cc', 'amp_code_p_cc', 'amp_cc_wrong'],
+    flashforge: ['amp_ff_code', 'amp_code_btn_ff', 'amp_code_where_ff', 'amp_code_p', 'amp_ff_wrong'], prusalink: ['amp_pl_pass', 'amp_code_btn_pw', 'amp_code_where_pl', 'amp_code_p', 'amp_pl_wrong'],
+    octoprint: ['amp_mr_key', 'amp_code_btn_key', 'amp_code_where_op', '', 'amp_op_wrong'], moonraker: ['amp_mr_key', 'amp_code_btn_key', '', 'amp_mr_key_p', p && p.key ? 'amp_mr_wrong' : 'amp_unreach_key'] }[k];
+  return A ? { p, k, lbl: A[0], btn: A[1], where: A[2], hint: A[3], bad: A[4] } : null;
+}
+const ampSendTxt = (e, pid) => AMP_SENDTXT(S, e, ((AMP.db && AMP.db.printers) || []).find(x => x.id === pid));
+const ampCodeBtn = (pid, cls) => { const a = ampAcc(pid); return a ? ` <button type="button" class="${cls || 'linkbtn amp-codebtn'}" data-ampcode="${esc(pid || '')}">${esc(t(a.btn))}</button>` : ''; };
+function ampCodeDlg(pid) {
+  const a = ampAcc(pid); if (!a) return;
+  const p = a.p;
+  dlg.innerHTML = `<form method="dialog" id="fcode"><div class="dlg-h"><b>${esc(t(a.lbl) + ' · ' + p.name)}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
+    <div class="dlg-b">${a.where ? `<div class="amp-bbdev"><p>${esc(t('amp_code_how'))}</p><ol>${t(a.where).split('|').map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
+      <label class="fld"><span>${esc(t(a.lbl))}</span><input class="in" id="ampcode" maxlength="${['bambu', 'cc2', 'flashforge'].includes(a.k) ? 20 : 100}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"${a.k === 'cc2' ? '' : ' required'}></label>
+      ${a.hint ? `<p class="hint" style="margin:0">${esc(t(a.hint))}</p>` : ''}<div id="ampcodemsg" role="status"></div></div>
+    <div class="dlg-f"><button type="button" class="btn ghost" data-x>${esc(t('cancel'))}</button><button class="btn pri" id="ampcodeok">${esc(t('save'))}</button></div></form>`;
+  dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close());
+  const f = dlg.querySelector('#fcode'), inp = f.querySelector('#ampcode'), msg = f.querySelector('#ampcodemsg'), btn = f.querySelector('#ampcodeok');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (btn.disabled || (a.k !== 'cc2' && !inp.value.trim())) return;
+    btn.disabled = true; msg.innerHTML = `<div class="note">${spin(t('amp_bb_connecting'))}</div>`;
+    try {
+      await api('amp_set_code', { printer: pid, code: inp.value.trim() });
+      if (f.isConnected) dlg.close();
+      toast(t('amp_code_ok'));
+      // Fehlermeldung in der Druckansicht ist damit erledigt; die Ansicht selbst bleibt stehen, damit man gleich noch einmal senden kann
+      view.querySelectorAll('.amp-codebtn').forEach(b => { const n = b.closest('.note, #psendstatus'); if (n) n.textContent = t('amp_code_ok'); });
+      await loadPrinters(true).catch(() => {}); if (view.querySelector('.pcard, .hk-hero, .hk-c')) drawPrinters();
+    } catch (er) {
+      btn.disabled = false;
+      const m = String(er.message || '').split('\n')[0];
+      msg.innerHTML = `<div class="note warn-note">${esc(m === 'login' ? t('amp_code_bad') : m === 'lan' ? t('amp_ff_lan') : m === 'unreach' ? t('amp_unreach', { h: p.host || '' }) : t('err_generic'))}</div>`; inp.focus(); inp.select();
+    }
+  };
+  if (!dlg.open) dlg.showModal();
+  inp.focus();
+}
+document.addEventListener('click', e => {
+  const m = e.target.closest && e.target.closest('[data-ampcode]');
+  if (!m) return;
+  e.preventDefault(); e.stopPropagation();
+  const d = m.closest('details'); if (d) d.open = false;
+  ampCodeDlg(m.dataset.ampcode);
+}, true);
+
+/** Klipper steht nach einem Fehler still (29.12.2026): Neustart gleich in der Meldung statt über Fluidd/Mainsail */
+const ampKlBtn = (ag, p) => ag && ag.backend === 'moonraker' && ['shutdown', 'error'].includes(ag.klippy) && !p.ro ? `<div class="amp-acts"><button type="button" class="btn sm" data-ampkl="${esc(p.id)}">${esc(t('amp_kl_btn'))}</button></div>` : '';
+document.addEventListener('click', async e => {
+  const b = e.target.closest && e.target.closest('[data-ampkl]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  b.disabled = true; b.innerHTML = spin(t('amp_kl_btn'));
+  try { await api('printer_cmd', { printer: b.dataset.ampkl, cmd: 'klipper_restart' }); toast(t('amp_kl_ok')); }
+  catch (x) { toast(t('amp_kl_fail')); if (b.isConnected) { b.disabled = false; b.textContent = t('amp_kl_btn'); } return; }
+  setTimeout(async () => { try { await loadPrinters(false); } catch (x) {} if (view.querySelector('.pcard')) drawPrinters(); }, 8000);
+}, true);
 
 // ── Drucker hinzufügen ─────────────────────────────────────────────────────
 const ac = { found: null, scanned: false };
@@ -5685,13 +5749,18 @@ if (ampIDev) {
     toast(t('psd_err_type'));
   }, true);
 }
-// ⋯-Menüs nie aus dem Bild (29.11.2026, Burnie #69): nach dem Aufklappen messen und bei Bedarf zur anderen Seite ausrichten
+// ⋯-Menüs nie aus dem Bild (29.11.2026, Burnie #69): nach dem Aufklappen messen und bei Bedarf zur anderen Seite ausrichten,
+// am unteren Rand (Handy: über der Leiste) nach oben aufklappen (25.12.2026)
 document.addEventListener('toggle', e => {
   const d = e.target;
   if (!d || !d.classList || !d.classList.contains('smenu') || !d.open) return;
   const l = d.querySelector(':scope > .smenu-l'); if (!l) return;
-  l.style.right = l.style.left = '';
-  const w = document.documentElement.clientWidth, r = l.getBoundingClientRect();
+  l.style.right = l.style.left = l.style.top = l.style.bottom = '';
+  const w = document.documentElement.clientWidth, r = l.getBoundingClientRect(), dr = d.getBoundingClientRect();
+  const low = Math.min(innerHeight, ...['naBar', 'fmBottom'].map(id => document.getElementById(id)).filter(b => b && getComputedStyle(b).position === 'fixed').map(b => b.getBoundingClientRect()).filter(b => b.height && b.top > innerHeight / 2).map(b => b.top));
+  // oben ist Schluss, wo ein Rahmen abschneidet (overflow), sonst wären die Einträge verdeckt
+  let top = 0; for (let e = d.parentElement; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).overflowY !== 'visible') top = Math.max(top, e.getBoundingClientRect().top);
+  if (r.height && r.bottom > low - 8 && dr.top - r.height - 4 >= top + 8) { l.style.top = 'auto'; l.style.bottom = 'calc(100% + 4px)'; }
   if (!r.width || (r.left >= 8 && r.right <= w - 8)) return;
   const x = d.getBoundingClientRect(), left = Math.max(8, Math.min(r.left, w - 8 - r.width));
   l.style.right = 'auto'; l.style.left = Math.round(left - x.left) + 'px';
@@ -5776,12 +5845,34 @@ document.addEventListener('change', async e => {
   catch (er) { fail(er); }
 });
 const ampSize = n => n >= 1048576 ? nf1.format(n / 1048576) + ' MB' : nf.format(Math.round(n / 1024)) + ' KB';
+const ampFileBlob = async f => { const r = await fetch((window.AMP_BASE || '') + '/file?t=' + encodeURIComponent(f.token)); if (!r.ok) throw new Error('file_gone'); return r.blob(); };
+/** Modell statt fertigem G-Code (26.12.2026, Druckstarts am Neptune 4: ungeslicte STL/3MF über „Fertige Datei senden“, der Drucker lehnt sie
+ *  nur mit einem unklaren Fehler ab)? 3MF am Inhalt geprüft: nur sicher „nicht gesliced“ zählt, Unlesbares und unbekannte Endungen gehen
+ *  weiter wie bisher. keep.blob = schon geladener Inhalt, damit er von unterwegs nicht zweimal durch die Leitung muss. */
+async function ampIsModel(f, keep) {
+  const n = String((f && f.name) || '');
+  if (/\.(stl|obj|step|stp|amf)$/i.test(n)) return true;
+  if (!/\.3mf$/i.test(n) || ampIsG3(n) || !window.AMPMesh) return false;
+  try { const b = await ampFileBlob(f); if (await AMPMesh.isSliced(b)) return false; if (keep) keep.blob = b; return true; } catch (e) { return false; }
+}
 async function pickFile() {
   try {
     const f = await AMP.native('pick', {});
     if (!f) return;
-    pr.file = f; pr.meta = null; pr.err = ''; pr.lib = null;
-    viewGcode();
+    const keep = {};
+    if (/\.3mf$/i.test(f.name || '') && !ampIsG3(f.name) && location.hash === '#gcode') view.innerHTML = `<div class="loading">${esc(t('amp_reading'))}</div>`;   // große 3MF: Prüfen dauert
+    const model = await ampIsModel(f, keep);
+    pr.file = f; pr.meta = null; pr.err = ''; pr.lib = null; pr.no = '';
+    if (model) {
+      pr.file = null; pr.map = pr.mapFor = pr.wantPrn = null;
+      if (location.hash !== '#gcode') return;   // während des Prüfens woandershin gegangen
+      if (/\.(stl|3mf)$/i.test(f.name) && ps_ok()) {   // mehr nimmt der Slicer nicht an
+        if (pr.printer && !pv.printKey) pv.printKey = 'moonraker:' + pr.printer;   // hier gewählter Drucker bleibt gewählt
+        toast(t('amp_model_moved')); ampHand = { ...f, ...keep }; location.hash = 'print'; return;
+      }
+      pr.no = f.name;
+    }
+    if (location.hash === '#gcode') viewGcode();
   } catch (e) { fail(e); }
 }
 // Datei aus einer anderen App („Teilen“ / „Öffnen mit“) → direkt in die Druckansicht
@@ -5798,7 +5889,7 @@ async function pctaTake() {
   const h = ampHand; ampHand = null;
   if (!h) return null;
   try {
-    const blob = await (await fetch((window.AMP_BASE || '') + '/file?t=' + encodeURIComponent(h.token))).blob();
+    const blob = h.blob || await ampFileBlob(h);
     return { file: new File([blob], h.name), model_id: '', title: h.name, url: '', source: 'app' };
   } catch (e) { return null; }
 }
@@ -5853,7 +5944,8 @@ async function viewGcode() {
   const head = `<h1>${esc(t('amp_print_h'))}</h1><p class="lead">${esc(t('amp_print_lead'))}</p>`;
   const models = `<a class="card amp-card amp-models" href="#models">${I_SEARCH}<span><b>${esc(t('amp_search_models'))}</b><br><span class="hint">${esc(t('amp_search_models_p'))}</span></span></a>`;
   if (!pr.file) {
-    view.innerHTML = head + `<section class="card amp-card"><button type="button" class="btn pri" id="ppick">${esc(t('amp_pick_btn'))}</button>
+    const no = pr.no; pr.no = '';   // Modell, das der Slicer nicht annimmt (STEP, OBJ …): sagen, was fehlt
+    view.innerHTML = head + `<section class="card amp-card">${no ? `<div class="note warn-note amp-nogc"><b>${esc(no)}</b><br>${esc(t(S.amp_send_not_gcode ? 'amp_send_not_gcode' : 'amp_gcode_only'))}</div>` : ''}<button type="button" class="btn pri" id="ppick">${esc(t('amp_pick_btn'))}</button>
       <p class="hint" style="margin:10px 0 0">${esc(t('amp_gcode_only'))} <a href="#print">${esc(t('amp_slice_link'))}</a></p></section>` + models;
     $('#ppick').onclick = pickFile;
     return;
@@ -5984,8 +6076,8 @@ async function viewGcode() {
       const dev = ampBbDev(e.message);
       if (dev) box.innerHTML = `<div class="note warn-note amp-bbdev">${dev}<p><a href="#guide/bambu">${esc(t('amp_guide_link'))}</a>${/^devmode_pre/.test(e.message) ? '' : ampRepLink(esc(t('amp_send_' + e.message.replace(/_[apx]$/, ''))), pr.printer)}</p></div>`;
       else {
-        const sx = 'amp_send_' + e.message, msg = esc(e.message === 'printer_busy' ? t('amp_busy') : S[sx] ? t(sx) : t('err_generic')) + (e.msg ? ' (' + esc(e.msg) + ')' : '');
-        box.innerHTML = `<div class="note warn-note">${msg}${e.message === 'printer_busy' ? '' : ampRepLink(msg + (S[sx] ? '' : ' [' + esc(e.message) + ']'), pr.printer)}</div>`;
+        const net = ampNetErr(e.message), msg = esc(e.message === 'printer_busy' ? t('amp_busy') : ampSendTxt(e, pr.printer));
+        box.innerHTML = `<div class="note warn-note">${msg}${net ? ampNetBtn(pr.printer) : ''}${e.message === 'acc_wrong' ? ampCodeBtn(pr.printer) : ''}${e.message === 'printer_busy' ? '' : ampRepLink(msg + (net || msg.includes(esc(e.message)) ? '' : ' [' + esc(e.message) + ']'), pr.printer)}</div>`;
       }
       view.querySelectorAll('#pgo, #pup').forEach(b => { b.disabled = false; });
     } finally { off(); pr.busy = false; }
@@ -6063,7 +6155,7 @@ async function viewSettings(group) {
       <label class="chk row"><input type="checkbox" id="shcompact"> ${esc(t('amp_home_compact'))}</label><p class="hint">${esc(t('amp_home_compact_p'))}</p>
       <p class="hint"><a href="#cams">${esc(t('amp_home_cams'))}</a></p></section>
     ${naSetHtml('look')}
-    <section class="card amp-card amp-about"><h2>${esc(t('amp_about_h'))}</h2>${verLines}
+    <section class="card amp-card amp-about"><h2>${esc(t('amp_about_h'))}</h2>${verLines}<p class="hint" data-pkcode hidden></p>
       <p class="hint">${esc(t('amp_credits'))}</p><p class="hint"><a href="https://allmyprinters.com/${LANG === 'de' ? 'de' : 'en'}/app-privacy/" target="_blank" rel="noopener">${esc(t('amp_privacy'))}</a> · <a href="https://allmyprinters.com/${LANG}/licenses/" target="_blank" rel="noopener">${esc(t('amp_lic'))}</a> · allmyprinters.com</p></section>`],
     ['print', `
     <section class="card amp-card amp-slc"><h2>${esc(t('amp_slc_h'))}</h2><p class="hint">${esc(t('amp_slc_p'))}</p>
@@ -6354,11 +6446,13 @@ function ampNtErr(e) {
   return AMP_NT_ERR.includes(m) ? t('amp_nt_err_' + m) : t('amp_nt_err_other', { e: m || '?' });
 }
 // ── Überwachung (17.11.2026): „Platte leer“ + Fehldruck-Erkennung — läuft nur im Agenten (Premium); ohne Agent nur der Hinweis ──
-/** Windows-Programm: Erkennung läuft im Agenten selbst. Karte mit Beta-Hinweis, Modell laden (Fortschritt), Prüfen, anderer Dienst. */
+/** Erkennung läuft im Agenten selbst (Windows, seit 25.12.2026 auch Docker, Home Assistant, Mac). Karte mit Beta-Hinweis, Modell laden (Fortschritt), Prüfen, anderer Dienst. */
 const ampWoMb = n => Math.round(n / 1e6);
 function ampWatchOwnState(o) {
   const mb = ampWoMb(o.size), bar = p => `<progress class="amp-w-prog" max="100" value="${p}"></progress>`;
   const btn = k => ` <button type="button" class="btn sm" id="swoload">${esc(t(k))}</button>`;
+  const mem = /^mem:(\d*)$/.exec(o.err || '');   // zu wenig Arbeitsspeicher (nur Docker/HA)
+  if (mem) return `<div class="note warn-note">${esc(t('amp_wo_e_mem', { b: o.need }))}${mem[1] ? ' ' + esc(t('amp_wo_e_mem_a', { a: mem[1] })) : ''}${o.state === 'error' ? btn('amp_wo_again') : ''}</div>`;
   if (o.state === 'load') { const p = Math.min(99, Math.floor(o.got / o.size * 100)); return `<div class="note">${esc(t('amp_wo_load', { p, a: ampWoMb(o.got), b: mb }))}${bar(p)}</div>`; }
   if (o.state === 'check') return `<div class="note">${esc(t('amp_wo_check'))}${bar(100)}</div>`;
   if (o.state === 'error') return `<div class="note warn-note">${esc(t(o.err === 'disk' ? 'amp_wo_e_disk' : o.err === 'sum' ? 'amp_wo_e_sum' : 'amp_wo_e_net', { mb }))}${btn('amp_wo_again')}</div>`;
@@ -6372,7 +6466,7 @@ function ampWatchOwn(w, o, L2, verdictTxt) {
   const ext = w.ai.ok ? `<div class="note ok-note">${esc(t('amp_w_ai_ok'))}</div>` : w.ai.ok === false ? `<div class="note warn-note">${esc(t('amp_w_ai_down', { u: w.ai.url || w.ai.def }))}.</div>` : '';
   return `<div class="note amp-w-bn">${esc(t('amp_wo_note')).replace('{c}', cm)}</div>
     <label class="chk row"><input type="checkbox" id="swai"${w.ai.on ? ' checked' : ''}> ${esc(t('amp_w_ai_on'))}</label>
-    <p class="hint">${esc(t('amp_wo_p'))}${o.state === 'ready' || w.ai.on ? '' : ' ' + esc(t('amp_wo_dl', { mb: ampWoMb(o.size) }))}</p>
+    <p class="hint">${esc(t(o.plat === 'windows' ? 'amp_wo_p' : 'amp_wo_p2', { m: (o.plat === 'mac' ? '1 GB' : (o.need || 600) + ' MB').replace('B', LANG === 'fr' ? 'o' : 'B') }))}${o.state === 'ready' || w.ai.on ? '' : ' ' + esc(t('amp_wo_dl', { mb: ampWoMb(o.size) }))}</p>
     ${w.ai.on ? `<div id="swown" data-st="${esc(o.use ? o.state : 'ext')}">${o.use ? ampWatchOwnState(o) : ext}</div>` : ''}
     <div class="amp-w-ai"${w.ai.on ? '' : ' hidden'}>
       <div class="fld"><span>${esc(t('amp_w_sens'))}</span><span class="seg" id="swsens">${seg}</span></div>
@@ -6380,7 +6474,7 @@ function ampWatchOwn(w, o, L2, verdictTxt) {
       <div class="amp-w-pr">${w.printers.map(p => `<label class="chk row amp-w-row2"><input type="checkbox" data-wai="${esc(p.id)}"${p.ai ? ' checked' : ''}> <span>${esc(p.name)}${p.run ? ` <small class="hint">· ${esc(verdictTxt(p.run))}</small>` : ''}</span></label>`).join('')}</div>
       <details class="amp-w-oth"${o.use ? '' : ' open'}><summary>${esc(t('amp_wo_other'))}</summary>
         <label class="fld"><span>${esc(t('amp_w_ai_url'))}</span><span class="amp-pf-row"><input class="in" id="swurl" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="http://192.168.1.20:3333" value="${esc(w.ai.url)}"><button type="button" class="btn sm" id="swtest">${esc(t('save'))}</button></span></label>
-        <p class="hint">${esc(t('amp_wo_other_p'))}</p></details>
+        <p class="hint">${esc(t(o.use || !w.ai.url ? 'amp_wo_other_p' : 'amp_wo_other_x'))}</p></details>
     </div>
     ${o.use && o.state === 'ready' ? `<div class="amp-w-b amp-w-ob">${w.ai.on ? `<button type="button" class="btn sm" id="swotest">${esc(t('amp_wo_test'))}</button>` : ''}<button type="button" class="btn sm ghost" id="swodel">${esc(t('amp_wo_rm'))}</button></div>` : ''}
     <p class="hint"><a href="https://github.com/TheSpaghettiDetective/obico-server" target="_blank" rel="noopener">${esc(t('amp_wo_src'))}</a></p>`;
@@ -6434,7 +6528,7 @@ async function ampWatchDraw() {
           ${p.ref ? `<button type="button" class="btn sm ghost" data-wchk="${esc(p.id)}">${esc(t('amp_w_check'))}</button>` : ''}</span></div>`).join('') + `</div>`;
   }
   // Fehldruck-Erkennung
-  const own = w.ai && w.ai.own;   // Erkennung im Windows-Programm eingebaut (22.12.2026, Beta) — sonst null
+  const own = w.ai && w.ai.own;   // im Agenten eingebaut (Beta) — null nur bei einem selbst gestarteten Agenten ohne Image/Paket und bei Agenten vor 0.39
   h += `<h3>${esc(t('amp_w_ai_h'))}${own ? ` <span class="amp-w-beta">${esc(t('amp_wo_beta'))}</span>` : ''}</h3>`;
   if (!plan.ai) h += ampProNote('ai');
   else if (own) h += ampWatchOwn(w, own, L2, verdictTxt);
@@ -6641,7 +6735,7 @@ async function ampPlanDraw() {
   // Konto-Abo (06.12.2026): Link zu allmyprinters.com/xx/pro/ nur im Browser/Home Assistant – die Handy-App zeigt nie Preis oder Kauf (Store-Regeln)
   const pl = ['de', 'en', 'fr', 'es', 'it', 'nl'].includes(LANG) ? LANG : 'en';
   const shop = !window.AMPNative && (s.shop === 'buy' || s.shop === 'manage') && /^[0-9A-F]{8}$/.test(s.code || '')
-    ? `<a class="btn sm${s.shop === 'buy' ? ' pri' : ''}" href="https://allmyprinters.com/${pl}/pro/${s.shop === 'manage' ? 'account/' : ''}?c=${s.code}" target="_blank" rel="noopener">${esc(t(s.shop === 'buy' ? 'amp_plan_buy' : 'amp_plan_manage'))}</a>` : '';
+    ? `<a class="btn sm${s.shop === 'buy' ? ' pri' : ''}" href="https://allmyprinters.com/${pl}/pro/${s.shop === 'manage' ? 'account/' : ''}?c=${s.code}" target="_blank" rel="noopener">${esc(t(s.shop === 'buy' ? 'amp_plan_buy' : 'amp_plan_manage'))}</a>` : window.AMPNative && s.plan !== 'pro' ? ampProBuy(s, 'sm') : '';
   box.innerHTML = `<h2>${esc(t('amp_plan_h'))}</h2><p class="amp-plan-st">${esc(head)}</p>
     ${locked.length ? `<p class="hint">${esc(t('amp_plan_locked'))}</p><ul class="amp-plan-l">${locked.map(k => `<li>${esc(t('amp_plan_f_' + k))}</li>`).join('')}</ul>` : ''}
     ${s.printers != null ? `<p class="hint">${esc(t('amp_plan_printers', { n: s.printers }))}</p>` : ''}
@@ -7023,7 +7117,8 @@ function ampNtcForm(s, c) {
   if (k === 'ntfy') x = fld('ntcf_server', 'amp_ntc_nt_server', f.server || 'https://ntfy.sh', ' inputmode="url"') + fld('ntcf_topic', 'amp_ntc_nt_topic', f.topic || 'amp-' + Math.random().toString(36).slice(2, 12))
     + sec('ntcf_token', 'amp_ntc_nt_token', f.token) + `<p class="hint">${esc(t('amp_ntc_nt_how'))}</p>`;
   if (k === 'pushover') x = `<p class="hint">${esc(t('amp_ntc_po_how'))}</p>` + fld('ntcf_user', 'amp_ntc_po_user', f.user, ' maxlength="30"') + sec('ntcf_token', 'amp_ntc_po_token', f.token)
-    + fld('ntcf_device', 'amp_ntc_po_device', f.device, ' maxlength="120"');
+    + fld('ntcf_device', 'amp_ntc_po_device', f.device, ' maxlength="120"')
+    + `<div class="amp-ntc-2">${[['ph', 1], ['pn', 0]].map(([n, d]) => `<label class="fld"><span>${esc(t('amp_ntc_po_' + n))}</span><select class="in" id="ntcf_${n}">${[-1, 0, 1, 2].map(v => `<option value="${v}"${+(f[n] ?? d) === v ? ' selected' : ''}>${esc(t(`amp_ntc_po_p${v < 0 ? 'm' : v}`))}</option>`).join('')}</select></label>`).join('')}</div>`;
   if (k === 'email') x = `<p class="hint">${esc(t('amp_ntc_em_how'))}</p><div class="amp-ntc-2">` + fld('ntcf_host', 'amp_ntc_em_host', f.host, ' placeholder="smtp.example.com"')
     + `<label class="fld"><span>${esc(t('amp_ntc_em_sec'))}</span><select class="in" id="ntcf_sec">${['ssl', 'starttls', 'none'].map(v => `<option value="${v}"${(f.sec || 'starttls') === v ? ' selected' : ''}>${esc(t('amp_ntc_sec_' + v))}</option>`).join('')}</select></label>`
     + fld('ntcf_port', 'amp_ntc_em_port', f.port || '', ' inputmode="numeric" placeholder="587"') + `</div><div class="amp-ntc-2">` + fld('ntcf_user', 'amp_ntc_em_user', f.user) + sec('ntcf_pass', 'amp_ntc_em_pass', f.pass) + `</div>`
@@ -7044,7 +7139,7 @@ function ampNtcWire(s) {
   const c = ampNtcEdit, v = id => { const el = $('#' + id); return el ? el.value : undefined; };
   const read = () => {
     const cfg = {};
-    for (const k of ['url', 'token', 'chat', 'server', 'topic', 'host', 'port', 'sec', 'user', 'pass', 'from', 'to', 'secret', 'device']) { const x = v('ntcf_' + k); if (x !== undefined) cfg[k] = x; }
+    for (const k of ['url', 'token', 'chat', 'server', 'topic', 'host', 'port', 'sec', 'user', 'pass', 'from', 'to', 'secret', 'device', 'ph', 'pn']) { const x = v('ntcf_' + k); if (x !== undefined) cfg[k] = x; }
     return { id: c.id, type: c.type, name: v('ntcf_name'), lang: v('ntcf_lang'), on: $('#ntcf_on').checked, img: $('#ntcf_img').checked,
       ev: [...document.querySelectorAll('[data-ntcev]')].filter(i => i.checked).map(i => i.dataset.ntcev), cfg };
   };
@@ -7332,7 +7427,7 @@ function ampQWire(md, ps, send, cx = null) {
  *  Aufruf aus viewPrint (Patch in build_web.py), sobald ein Slice-Ergebnis da ist. Die geslicte Datei holt erst der Klick (amp_slice_token):
  *  Zuordnung aus dem Slicer (plan) und Einstellungen (Nivellieren, Kalibrieren) gehen in den geplanten Start; die Warteschlange wählt Fächer selbst. */
 /** Wie viele Slices auf unserem Server heute noch frei sind (20.12.2026; Zahlen nennt der Slicer ab 1.0.23 in jeder Antwort, nur wenn eine Grenze gilt).
- *  App ohne Agent: ab „noch 1 frei“, dazu der kostenlose Agent, wenn er mehr hat – nie Preis oder Pro (Apple 3.1.1, Google Payments).
+ *  App ohne Agent: ab „noch 1 frei“, dazu der kostenlose Agent, wenn er mehr hat. Pro nennt die App nur, wenn man es in ihr kaufen kann (amp-pro.js pkShop).
  *  Agent: ab „noch 3 frei“, Pro nur im Browser, nicht in der gekoppelten App. */
 const ampSlAgent = r => agApp() && +r.agent > +r.limit ? ' ' + esc(t('amp_sl_agent', { a: r.agent })) + ` <a href="#agent">${esc(t('amp_sl_more'))}</a>` : '';
 const ampSlPro = r => !window.AMPNative && AMP.agent && r.pro === null;
@@ -7340,10 +7435,10 @@ function ampSliceLeft(r) {
   const o = document.getElementById('ampsleft'); if (o) o.remove();
   const row = document.querySelector('#pf .amp-slrow'); if (!row || !r || typeof r.left !== 'number' || r.left > (agApp() ? 1 : 3)) return;
   const pro = ampSlPro(r), L2 = ['de', 'en', 'fr', 'es', 'it', 'nl'].includes(LANG) ? LANG : 'en';
-  row.insertAdjacentHTML('afterend', `<p class="hint amp-sleft" id="ampsleft">${esc(t('amp_sl_left' + (r.left > 0 ? '' : '0') + (pro ? '_pro' : ''), { l: r.left, n: r.limit }))}${ampSlAgent(r)}${pro ? ` <a href="https://allmyprinters.com/${L2}/pro/" target="_blank" rel="noopener">${esc(t('amp_sl_pro'))}</a>` : ''}</p>`);
+  row.insertAdjacentHTML('afterend', `<p class="hint amp-sleft" id="ampsleft">${esc(t('amp_sl_left' + (r.left > 0 ? '' : '0') + (pro ? '_pro' : ''), { l: r.left, n: r.limit }))}${ampSlAgent(r)}${pkShop() ? ` <a href="#" data-ampbuy="slice">${esc(t('amp_kp_see'))}</a>` : ''}${pro ? ` <a href="https://allmyprinters.com/${L2}/pro/" target="_blank" rel="noopener">${esc(t('amp_sl_pro'))}</a>` : ''}</p>`);
 }
 /** Tagesgrenze erreicht, App ohne Agent: mit den echten Zahlen und dem Agenten; leer = bisheriger Text */
-const ampSliceMany = r => r && r.error === 'too_many' && +r.limit > 0 && ampSlAgent(r) ? esc(t('amp_sl_many', { n: r.limit })) + ampSlAgent(r) + ' ' + esc(t('amp_sl_many2')) : '';
+const ampSliceMany = r => (window.ampLimit && window.ampLimit(r)) ? esc(t('amp_kp_lh', { n: r.limit })) + '. ' + `<button type="button" class="btn sm pri" data-ampbuy="slice">${esc(t('amp_kp_see'))}</button>` : r && r.error === 'too_many' && +r.limit > 0 && ampSlAgent(r) ? esc(t('amp_sl_many', { n: r.limit })) + ampSlAgent(r) + ' ' + esc(t('amp_sl_many2')) : '';
 let ampSlxGen = 0;
 async function ampSliceWire(job, r) {
   const box = document.getElementById('psend');
@@ -7617,9 +7712,10 @@ async function ampRemoteDraw(pair) {
 // ── Zurück-Taste (MainActivity fragt hier zuerst) und Rückkehr in die App ──
 window.AMP_back = () => {
   if (HK.ask) { HK.ask(); return true; }   // Rückfrage in Hell und Dunkel
+  if (pkClose()) return true;   // Kaufseite, Grenze erreicht (amp-pro.js)
   if (dlg.open) { dlg.close(); return true; }
   if (cam.full) { const b = view.querySelector('.pcam.amp-full'); if (b) { camZReset(b.querySelector('.pcam-img')); b.classList.remove('amp-full'); } cam.full = null; return true; }
-  if (window.AMP_moreClose && window.AMP_moreClose()) return true;
+  if (window.AMP_moreClose && window.AMP_moreClose(1)) return true;
   if (window.AMP_modClose && window.AMP_modClose()) return true;   // Handy: Blatt „Modelle“ (27.11.2026)
   if (sheet.classList.contains('on')) { history.replaceState(null, '', '#' + (lastView === 'overview' ? 'printers' : lastView || 'spools')); closeSheet(); return true; }
   const h = location.hash.slice(1);
@@ -7755,6 +7851,8 @@ function camPlay(pid, list) {
   if (!s) {
     if ((cam.sess || {})[pid]) cam.sess[pid].done = true;
     cam.msg[pid] = t((cam.why || {})[pid] === 'busy' ? 'amp_cam_busy' : list.some(x => x.why === 'no_mse') ? 'amp_cam_nomse' : 'cam_none'); cam.live[pid] = false; camRedraw();   // belegt: andere App hat den Strom (04.12.2026)
+    const own = !AMP.agent && list.find(x => x.own && x.why !== 'no_mse');   // eigene Kamera in der App: den Grund nennen (H.265, Anmeldung, nicht im Heimnetz)
+    if (own) ampApxCamWhy(own, own.fk || pid).then(w => { if (w && cam.open.has(pid) && !cam.el[pid]) { cam.msg[pid] = t('amp_apx_cam_' + w); camRedraw(); } }).catch(() => {});
     // Quellen gefunden, aber keine lieferte ein Bild → ins Protokoll (09.11.2026: KX-Bridge mit „.local“ — gefunden, nie ein Bild, nichts protokolliert)
     if (list.length) setTimeout(() => AMP.api('amp_cam_fail', { printer: pid, list: list.map(x => ({ kind: x.kind, url: x.url, why: x.why || '' })) }).catch(() => {}), 800);
     return;
@@ -9117,11 +9215,24 @@ async function ampMacDlg(pid) {
 // Pro „extcam“, nur im Agenten (⋯ → Kameras). backend amp_xcam_get/set: [{ id, name, url, def }], höchstens 4. Die Kameras erscheinen
 // in der vorhandenen Kamera-Auswahl unter dem Livebild; „Standard“ steht vorne (auch für Benachrichtigungen, Home Assistant, Überwachung).
 const ampXcUrlOk = u => /^(rtsps?|https?):\/\/[^\s/?#]+/i.test(u);
+/** App ohne Agent: warum kein Bild kommt → 'h265' | 'login' | 'home' | ''. RTSP: Rtsp.kt nennt den Grund in der Antwort (502 „codec“/„login“),
+ *  Adressen außerhalb des Heimnetzes lehnt Cam.kt ab (403); MJPEG/Einzelbild: letzter Fehler aus Cam.kt. */
+async function ampApxCamWhy(s, key) {
+  if (s.kind !== 'flv') { const st = await AMP.native('cam_status', { key }), e = String((st && st.err) || ''); return /HTTP 40[13]/.test(e) ? 'login' : /not in home network/.test(e) ? 'home' : ''; }
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 12000);
+  try {
+    const r = await fetch(location.origin + camLive(s.url), { cache: 'no-store', signal: ac.signal });
+    if (r.status === 403) return 'home';
+    if (r.status === 200) return '';
+    const x = await r.text(); return /codec/.test(x) ? 'h265' : /login|^auth|HTTP 40[13]/.test(x) ? 'login' : '';
+  } catch (e) { return ''; } finally { clearTimeout(tm); ac.abort(); }
+}
 async function ampXcamDlg(pid) {
   const p = ampPrOf(pid); if (!p) return;
   const head = `<div class="dlg-h"><b>${esc(t('amp_xc_menu'))}<small class="amp-pf-sub">${esc(p.name)}</small></b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>`;
   const shut = () => dlg.querySelectorAll('[data-x]').forEach(b => { b.onclick = () => dlg.close(); });
-  const form = () => dlg.querySelector('.amp-xcd');
+  const form = () => dlg.querySelector('.amp-xcd'), apx = aplApp();
+  if (apx && !ampApxGo('extcam')) return;
   dlg.innerHTML = `<form method="dialog" class="amp-pf amp-xcd">${head}<div class="dlg-b">${spin(t('loading'))}</div></form>`; shut();
   if (!dlg.open) dlg.showModal();
   if (!(await ampFeat('extcam'))) {   // gehört zu Pro
@@ -9136,14 +9247,14 @@ async function ampXcamDlg(pid) {
   const read = () => { const f = form(); if (!f) return; f.querySelectorAll('.amp-xc-r').forEach(li => { const c = cams[+li.dataset.i]; if (!c) return; c.name = li.querySelector('[data-n]').value.trim(); c.url = li.querySelector('[data-u]').value.trim(); c.def = li.querySelector('[data-d]').checked; }); };
   const draw = () => {
     const f = form(); if (!f) return;
-    f.innerHTML = `${head}<div class="dlg-b"><p class="hint">${esc(t('amp_xc_p'))}</p>
+    f.innerHTML = `${head}<div class="dlg-b"><p class="hint">${esc(t(apx ? 'amp_apx_xc_p' : 'amp_xc_p'))}</p>
       <ul class="amp-xc-l">${cams.map((c, i) => `<li class="amp-xc-r" data-i="${i}">
         <label class="fld"><span>${esc(t('amp_xc_name'))}</span><input class="in" data-n maxlength="40" value="${esc(c.name || '')}" placeholder="${esc(t('amp_xc_name_ph'))}"></label>
         <label class="fld"><span>${esc(t('amp_xc_url'))}</span><input class="in" data-u type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="500" value="${esc(c.url || '')}" placeholder="rtsp://user:password@192.168.1.50:554/stream1"></label>
         <div class="amp-xc-a"><label class="chk row"><input type="checkbox" data-d${c.def ? ' checked' : ''}> ${esc(t('amp_xc_def'))}</label><button type="button" class="btn sm ghost" data-del>${esc(t('amp_xc_del'))}</button></div></li>`).join('')}</ul>
       ${cams.length ? '' : `<p class="hint amp-xc-none">${esc(t('amp_xc_none'))}</p>`}
       ${cams.length < max ? `<button type="button" class="btn sm" id="ampxcadd">${esc(t('amp_xc_add'))}</button>` : ''}
-      <details class="amp-xc-help"><summary>${esc(t('amp_xc_tapo_h'))}</summary><p class="hint">${esc(t('amp_xc_tapo_p'))}</p></details>
+      <details class="amp-xc-help"><summary>${esc(t('amp_xc_tapo_h'))}</summary><p class="hint">${esc(t(apx ? 'amp_apx_xc_tapo' : 'amp_xc_tapo_p'))}</p></details>
       <p class="hint bad" id="ampxcerr" hidden></p></div>
       <div class="dlg-f"><button type="button" class="btn" data-x>${esc(t('cancel'))}</button><button type="button" class="btn pri" id="ampxcsave">${esc(t('save'))}</button></div>`;
     shut();
@@ -9159,8 +9270,16 @@ async function ampXcamDlg(pid) {
       if (bad) { err.textContent = t('amp_xc_err_url'); err.hidden = false; return; }
       const sb = f.querySelector('#ampxcsave'); sb.disabled = true;
       try {
-        await api('amp_xcam_set', { printer: p.id, cams: list.map((c, i) => ({ id: c.id, name: c.name || t('amp_xc_name_ph') + ' ' + (i + 1), url: c.url, def: !!c.def })) });
+        const sv = await api('amp_xcam_set', { printer: p.id, cams: list.map((c, i) => ({ id: c.id, name: c.name || t('amp_xc_name_ph') + ' ' + (i + 1), url: c.url, def: !!c.def })) });
         dlg.close(); toast(t('saved'));
+        // App: neue RTSP-Adresse kurz prüfen und sagen, wenn die Kamera H.265 sendet oder die Anmeldung ablehnt (der Agent rechnet H.265 selbst um)
+        if (apx) (async () => {
+          const had = (r.cams || []).map(c => c.url);
+          for (const [i, c] of list.entries()) {
+            if (!/^rtsps?:/i.test(c.url) || had.includes(c.url)) continue;
+            const w = await ampApxCamWhy({ kind: 'flv', url: sv.src[i] }, pid); if (w) { toast((c.name ? c.name + ': ' : '') + t('amp_apx_cam_' + w), 8000); break; }
+          }
+        })().catch(() => {});
         // offenes Livebild mit der neuen Liste neu starten
         if (cam.open.has(pid)) { camDrop(pid); delete cam.msg[pid]; cam.idx[pid] = 0; camRedraw(); camTick(); }
       } catch (e) { sb.disabled = false; err.textContent = e.message === 'url' ? t('amp_xc_err_url') : t('err_generic'); err.hidden = false; }
@@ -9339,6 +9458,7 @@ function ampChipSet() {
 const ampPlugErr = (e, ty) => { const k = String(e || '').replace(/^plug_/, ''); const m = t('amp_plug_e_' + k, { t: t('amp_plug_t_' + (ty || 'shelly')) }); return m === 'amp_plug_e_' + k ? t('amp_plug_e_net') : m; };
 async function ampPlugDlg(pid, note) {
   const p = ampPrOf(pid); if (!p) return;
+  const apx = aplApp(); if (apx && !ampApxGo('plug')) return;   // App ohne Agent: nur schalten und Watt zeigen
   const head = `<div class="dlg-h"><b>${esc(t('amp_plug_h'))}<small class="amp-pf-sub">${esc(p.name)}</small></b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>`;
   const show = html => { dlg.innerHTML = `<form method="dialog" class="amp-pf amp-plugd">${head}${html}</form>`; dlg.querySelectorAll('[data-x]').forEach(b => b.onclick = () => dlg.close()); if (!dlg.open) dlg.showModal(); };
   if (!(await ampFeat('plug'))) {
@@ -9349,13 +9469,13 @@ async function ampPlugDlg(pid, note) {
   const c = r.cfg || { t: '', host: '', ch: null, url: r.ha_app ? 'http://127.0.0.1:8123' : '', ent: '', off: true }, st = r.st;
   const stTxt = s => s ? (s.err ? ampPlugErr(s.err, c.t) : s.on == null ? '–' : t(s.on ? 'amp_ctl_on' : 'amp_ctl_off') + (s.on && s.w != null ? ' · ' + s.w + ' W' : '')) : '';
   const opt = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
-  show(`<div class="dlg-b"><p class="hint">${esc(t('amp_plug_p'))}</p>
+  show(`<div class="dlg-b"><p class="hint">${esc(t(apx ? 'amp_apx_plug_p' : 'amp_plug_p'))}</p>
     ${r.cfg ? `<div class="amp-pf-r amp-pwr-r amp-plug-now${st && st.on ? ' on' : ''}"><span class="amp-pwr-i">${I_POWER}</span><span class="amp-pf-t"><b>${esc(t('amp_plug_t_' + c.t))}</b><small id="plugst">${esc(stTxt(st))}</small></span>
       ${st && typeof st.on === 'boolean' ? `<button type="button" class="btn sm${st.on ? '' : ' pri'}" data-amppwr="plug" data-on="${st.on ? 1 : 0}" data-pid="${esc(pid)}"${st.on && p.online && p.busy ? ' disabled' : ''}>${esc(t(st.on ? 'amp_pwr_off_btn' : 'amp_pwr_on_btn'))}</button>` : ''}</div>` : ''}
     <label class="fld"><span>${esc(t('amp_plug_type'))}</span><select class="in" id="plugt">${opt('', t('amp_plug_none'), c.t)}${opt('shelly', t('amp_plug_t_shelly'), c.t)}${opt('tasmota', t('amp_plug_t_tasmota'), c.t)}${opt('ha', t('amp_plug_t_ha'), c.t)}</select></label>
     <div id="plugf"></div>
-    <label class="chk row amp-pwr-chk"><input type="checkbox" id="plugoff"${c.off ? ' checked' : ''}> ${esc(t('amp_plug_off'))}</label>
-    <p class="hint">${esc(t('amp_plug_off_p', { t: r.cool || 50 }))}</p>
+    ${apx ? `<p class="hint amp-apx-ag">${esc(t('amp_apx_plug_ag'))}</p>` : `<label class="chk row amp-pwr-chk"><input type="checkbox" id="plugoff"${c.off ? ' checked' : ''}> ${esc(t('amp_plug_off'))}</label>
+    <p class="hint">${esc(t('amp_plug_off_p', { t: r.cool || 50 }))}</p>`}
     <div class="status" id="plugmsg" hidden></div></div>
     <div class="dlg-f">${r.cfg ? `<button type="button" class="btn ghost bad" id="plugrm">${esc(t('amp_plug_remove'))}</button>` : ''}<span class="grow"></span>
       <button type="button" class="btn" id="plugtest">${esc(t('amp_plug_test'))}</button><button type="button" class="btn pri" id="plugsave">${esc(t('save'))}</button></div>`);
@@ -9368,14 +9488,14 @@ async function ampPlugDlg(pid, note) {
         + fld('plugtok', t('amp_plug_tok'), '', { type: 'password', ph: same(v) && c.has_tok ? t('amp_plug_kept') : '', hint: t('amp_plug_tok_hint') })
         + fld('plugent', t('amp_plug_ent'), same(v) ? c.ent : '', { ph: t('amp_plug_ent_ph') })
         // Mess-Sensoren (Community #103, 20.12.2026): echte Stromkosten je Druck; „Sensoren suchen“ nimmt die Sensoren desselben Geräts
-        + `<p class="hint amp-plug-sp">${esc(t('amp_plug_sens_p'))}</p>`
+        + `<p class="hint amp-plug-sp">${esc(t(apx ? 'amp_apx_plug_sens' : 'amp_plug_sens_p'))}</p>`
         + fld('plugentp', t('amp_plug_entp'), same(v) ? c.entp : '', { ph: 'sensor.…_power' })
-        + fld('plugente', t('amp_plug_ente'), same(v) ? c.ente : '', { ph: 'sensor.…_energy' })
+        + (apx ? `<input type="hidden" id="plugente" value="${esc((same(v) && c.ente) || '')}">` : fld('plugente', t('amp_plug_ente'), same(v) ? c.ente : '', { ph: 'sensor.…_energy' }))   // Zählerstand rechnet nur der Agent
         + `<div class="row amp-plug-find"><button type="button" class="btn sm" id="plugfind">${esc(t('amp_plug_find'))}</button><span class="hint" id="plugfound"></span></div>`
       : v ? fld('plughost', t('amp_plug_host'), same(v) ? c.host : '', { ph: t('amp_plug_host_ph') })
         + fld('plugch', t(v === 'shelly' ? 'amp_plug_ch_sh' : 'amp_plug_ch_ta'), same(v) && c.ch != null ? String(c.ch) : v === 'shelly' ? '0' : '1', { n: 1 })
         + fld('plugpw', t('amp_plug_pw'), '', { type: 'password', ph: same(v) && c.has_pw ? t('amp_plug_kept') : '' }) : '';
-    dlg.querySelector('#plugtest').disabled = !v; dlg.querySelector('#plugoff').disabled = !v;
+    dlg.querySelector('#plugtest').disabled = !v; const off = dlg.querySelector('#plugoff'); if (off) off.disabled = !v;
     msg.hidden = true;
     const fb = dlg.querySelector('#plugfind');
     if (fb) {
@@ -9385,6 +9505,7 @@ async function ampPlugDlg(pid, note) {
           const x = await api('amp_plug_ha_find', body());
           if (!x.ok) { out.textContent = quiet ? '' : ampPlugErr(x.error, 'ha'); return; }
           const ep = dlg.querySelector('#plugentp'), ee = dlg.querySelector('#plugente');
+          if (apx) x.energy = [];
           if (x.power[0] && !ep.value.trim()) ep.value = x.power[0].id;
           if (x.energy[0] && !ee.value.trim()) ee.value = x.energy[0].id;
           const got = x.power.length || x.energy.length ? t('amp_plug_found', { s: [...x.power, ...x.energy].map(y => y.id).join(', ') }) : (quiet && !x.noadmin ? '' : t('amp_plug_nofind'));
@@ -9401,7 +9522,7 @@ async function ampPlugDlg(pid, note) {
   ty.onchange = draw; draw();
   if (note) { msg.hidden = false; msg.className = 'status ' + (note.ok ? 'ok' : 'err'); msg.textContent = note.txt; }
   const val = id => { const x = dlg.querySelector('#' + id); return x ? x.value.trim() : ''; };
-  const body = () => ({ printer: pid, t: ty.value, host: val('plughost'), ch: val('plugch'), pw: val('plugpw'), url: val('plugurl'), tok: val('plugtok'), ent: val('plugent'), entp: val('plugentp'), ente: val('plugente'), off: dlg.querySelector('#plugoff').checked });
+  const body = () => ({ printer: pid, t: ty.value, host: val('plughost'), ch: val('plugch'), pw: val('plugpw'), url: val('plugurl'), tok: val('plugtok'), ent: val('plugent'), entp: val('plugentp'), ente: val('plugente'), off: apx ? !!(r.cfg && r.cfg.off) : dlg.querySelector('#plugoff').checked });   // App: Einstellung des Agenten behalten
   const say = (txt, ok) => { msg.hidden = false; msg.className = 'status ' + (ok ? 'ok' : 'err'); msg.textContent = txt; };
   const errOf = e => String((e && (e.message || e.error)) || '').split('\n')[0];
   dlg.querySelector('#plugtest').onclick = async ev => {
@@ -9443,25 +9564,29 @@ document.addEventListener('click', e => {
 const DOC_IC = { ok: '✓', bad: '✗', warn: '!', skip: '–' };
 function ampDocVerdict(r) {
   const h = r.h || '', kk = r.k;
+  if (r.v === 'key' && ampAcc(r.pid)) return t(ampAcc(r.pid).bad);
   if (r.v === 'key') return t(kk === 'bambu' ? 'amp_bb_wrong' : kk === 'cc2' ? 'amp_cc_wrong' : kk === 'flashforge' ? 'amp_ff_wrong' : 'amp_unreach_key');
   if (r.v === 'lan') return t(kk === 'acl' ? 'amp_ac_lan' : 'amp_ff_lan');
   if (r.v === 'blocked') {
     const s = r.sec, who = s ? (s.kind === 'win' ? t('amp_blocked_by_win') : t('amp_blocked_by', { x: s.name })) : '';
     return t('amp_doc_v_blocked') + (who ? ' ' + who : '') + ' ' + t(s ? 'amp_blocked_win' : 'amp_blocked_other');
   }
-  return t('amp_doc_v_' + r.v, { h, n: r.n || 0, a: r.a || '', nh: r.nh || '' });
+  return ampDocT('amp_doc_v_' + r.v, { h, n: r.n || 0, a: r.a || '', nh: r.nh || '' });
 }
 function ampDocStep(x) {
   const c = x.c || '';
-  const txt = x.k === 'net' ? t(c === 'none' ? 'amp_doc_s_net_bad' : c === 'other' ? 'amp_doc_s_net_other' : 'amp_doc_s_net_ok')
+  const txt = x.k === 'net' ? ampDocT(c === 'none' ? 'amp_doc_s_net_bad' : c === 'other' ? 'amp_doc_s_net_other' : 'amp_doc_s_net_ok')
     : x.k === 'plug' ? t('amp_doc_s_plug_' + c)
     : x.k === 'port' ? t('amp_doc_s_port_' + c, { p: x.p })
     : x.k === 'other' ? t('amp_doc_s_other')
-    : x.k === 'ip' ? t('amp_doc_s_ip_' + c, { h: x.nh || '' })
+    : x.k === 'ip' ? ampDocT('amp_doc_s_ip_' + c, { h: x.nh || '' })
     : x.k === 'acc' ? t('amp_doc_s_acc_' + c)
     : x.k === 'drops' ? (x.n ? t('amp_doc_s_drops', { n: x.n }) : t('amp_doc_s_drops0')) : x.k;
   return `<li class="amp-doc-${esc(x.st)}"><span class="amp-doc-ic" aria-hidden="true">${DOC_IC[x.st] || '·'}</span><span>${esc(txt)}</span></li>`;
 }
+const ampDocKey = () => 'amp_doc_btn';
+/** Ohne Agent prüft das Handy selbst (29.12.2026): Texte, die vom Agenten reden, haben eine Fassung „…_app“ */
+const ampDocT = (k, o) => t(!AMP.agent && ['amp_doc_v_net', 'amp_doc_v_othernet', 'amp_doc_s_net_ok', 'amp_doc_s_net_bad', 'amp_doc_s_net_other', 'amp_doc_s_ip_othernet'].includes(k) ? k + '_app' : k, o);
 async function ampDocDlg(pid) {
   const pr = ((AMP.db && AMP.db.printers) || []).find(x => x.id === pid) || {};
   const run = async () => {
@@ -9473,11 +9598,12 @@ async function ampDocDlg(pid) {
     try { r = await api('amp_doctor', { printer: pid }); }
     catch (e) { dlg.querySelector('.amp-docd').innerHTML = `<div class="note warn-note">${esc(t('amp_doc_err'))}</div>`; return; }
     if (!dlg.open) return;
-    r.steps.forEach(x => { if (x.k === 'ip') x.nh = r.nh; });
+    r.pid = pid; r.steps.forEach(x => { if (x.k === 'ip') x.nh = r.nh; });
     const good = r.v === 'ok';
     const fix = r.v === 'moved' ? `<button type="button" class="btn pri" id="docmove">${esc(t('amp_doc_move'))}</button>`
       : r.v === 'plug' ? `<button type="button" class="btn pri" id="docplug">${esc(t('amp_doc_plug_on'))}</button>`
-      : ['dns', 'refused', 'silent', 'silent_noid', 'othernet'].includes(r.v) ? `<button type="button" class="btn" id="docaddr">${esc(t('amp_addr_btn'))}</button>` : '';
+      : ['dns', 'refused', 'silent', 'silent_noid', 'othernet'].includes(r.v) ? `<button type="button" class="btn" id="docaddr">${esc(t('amp_addr_btn'))}</button>`
+      : r.v === 'key' ? ampCodeBtn(pid, 'btn pri') : '';
     dlg.querySelector('.amp-docd').innerHTML = `<div class="note${good ? '' : ' warn-note'} amp-doc-v" data-v="${esc(r.v)}">${esc(ampDocVerdict(r))}</div>
       <ul class="amp-doc">${r.steps.map(ampDocStep).join('')}</ul>
       <div class="amp-acts">${fix}<button type="button" class="btn" id="docagain">${esc(t('amp_doc_again'))}</button>${good ? '' : `<button type="button" class="btn ghost" id="docrep">${esc(t('amp_doc_send'))}</button>`}</div>`;
@@ -9584,11 +9710,12 @@ async function ampShareTitle(x) {
 }
 /** Eigene Website für geteilte Drucke (24.12.2026, Community #120 Chad): die Links zeigen auf eine Seite des Nutzers; dort steht unsere Ansicht im iframe und bekommt den Teil hinter dem # weitergereicht.
  *  Unser Server ist nicht beteiligt, der Schlüssel bleibt im Browser (die eigene Seite sieht ihn natürlich). */
-const ampShareCode = def => `<iframe id="amp-live" title="Live print" style="width:100%;height:760px;border:0"></iframe>\n<script>\n(function () {\n  var f = document.getElementById('amp-live');\n  function go() { f.src = '${def}' + location.hash; }\n  addEventListener('hashchange', go); go();\n})();\n</script>`;
+const ampShareCode = def => `<iframe id="amp-live" title="Live print" style="position:fixed;top:0;left:0;width:100%;height:100%;border:0"></iframe>\n<script>\n(function () {\n  var f = document.getElementById('amp-live');\n  function go() { f.src = '${def}' + location.hash; }\n  addEventListener('hashchange', go); go();\n})();\n</script>`;
 function ampShareOwnHtml(r) {
   return `<details class="amp-sh-own"${r.web ? ' open' : ''}><summary>${esc(t('amp_sh_own_h'))}${r.web ? `<small>${esc(r.web.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</small>` : ''}</summary>
     <p class="hint">${esc(t('amp_sh_own_p'))}</p>
     <div class="fld"><span>${esc(t('amp_sh_own_1'))}</span><pre class="amp-pg-code" id="shcode">${esc(ampShareCode(r.def))}</pre></div>
+    <p class="hint">${esc(t('amp_sh_own_c', { c: '\u0001' })).replace('\u0001', '<code class="amp-sh-css">width:100%;height:100vh;border:0</code>')}</p>
     <div class="amp-acts"><button type="button" class="btn sm" id="shcodec">${esc(t('amp_pg_embed_copy'))}</button></div>
     <label class="fld"><span>${esc(t('amp_sh_own_2'))}</span><input class="in" id="shweb" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="300" placeholder="${esc(t('amp_sh_own_ph'))}" value="${esc(r.web || '')}"></label>
     <p class="hint err-t" id="shweberr" hidden>${esc(t('amp_sh_own_bad'))}</p>
@@ -9683,6 +9810,11 @@ async function viewGuide(sec) {
 const AMP_MAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 /** „Problem melden“ gleich an einer Fehlermeldung beim Drucken (26.11.2026, H2C 25.11.: zweimal abgewiesen, nichts gemeldet) —
  *  Drucker und Meldung sind im Dialog schon eingetragen. html = die angezeigte Meldung (HTML), pid = App-Drucker. */
+/** Drucker beim Senden nicht erreichbar (28.12.2026, Meldung #81: „Sending failed: refused“ verstand niemand): Satz mit Adresse + Knopf zur
+ *  Verbindungsprüfung (App ohne Agent: Adresse ändern). Codes: Bridge.kt errName / native.js / backend unreach */
+const ampNetErr = m => /^(refused|unreach|unreachable|dns)$/.test(String(m || ''));
+const ampNetTxt = pid => t('amp_unreach', { h: (((AMP.db && AMP.db.printers) || []).find(x => x.id === pid) || {}).host || '' });
+const ampNetBtn = pid => ` <button type="button" class="linkbtn amp-netbtn" data-ampdoc="${esc(pid || '')}">${esc(t(ampDocKey()))}</button>`;
 function ampRepLink(html, pid) {
   const d = document.createElement('div'); d.innerHTML = String(html || '');
   return ` <button type="button" class="linkbtn amp-replink" data-report="${esc(pid || '')}" data-rep="${esc(d.textContent.trim().slice(0, 300))}">${esc(t('amp_rep_btn'))}</button>`;
@@ -10782,6 +10914,10 @@ const ampPlateOk = f => f && f.ext === 'stl' && !f.want && !f.gone && !f.plate;
 // Im Agenten (AMP.agent) gilt weiter sein eigener Plan (ampFeat unten, Texte agent-i18n).
 const APL_FS = ['models', 'slice', 'own_slicer', 'plates', 'editor', 'stats', 'printers'];
 const aplApp = () => !AMP.agent && !!AMP.plan;
+/** Pro in der App ohne Agent (26.12.2026: costs, plug, extcam): 'on' erlaubt | 'buy' gesperrt, aber hier zu kaufen | '' nicht zu sehen */
+const ampApx = k => { if (!aplApp()) return ''; if (AMP.plan.allows(k)) return 'on'; let b = AMP.plan.status().shop === 'buy'; try { b = b && pkShop(); } catch (e) {} return b ? 'buy' : ''; };
+/** Darf die Funktion jetzt öffnen? Gesperrt und zu kaufen → Kaufseite */
+const ampApxGo = k => { const s = ampApx(k); if (s === 'buy' && window.ampBuy) window.ampBuy(k); return s === 'on'; };
 const aplGuideUrl = () => `https://allmyprinters.com/${['de', 'en', 'fr', 'es', 'it', 'nl'].includes(LANG) ? LANG : 'en'}/agent/install/`;
 const aplP = f => { const n = AMP.plan ? AMP.plan.status().printers : null; return t('amp_apl_' + f + '_p', { n: n == null ? '' : n }); };
 const aplGo = () => `<a class="btn pri amp-apl-go" href="${aplGuideUrl()}" target="_blank" rel="noopener">${esc(t('amp_apl_btn'))}</a>`;
@@ -10866,6 +11002,7 @@ const ampPlanS = () => (AMP.agent && ampFeatC && ampFeatC.s) || null;
 const ampOff = k => !!(AMP.agent && AMP.remote && ampFeatC && ampFeatC.s && ampFeatC.s.f && ampFeatC.s.f[k] === false);
 const ampProName = (f, s) => f === 'printers' ? t('amp_pro_printers', { n: s && s.printers != null ? s.printers : '' }) : t('amp_plan_f_' + f);
 function ampProBuy(s, cls = '') {
+  if (window.AMPNative && pkShop()) return `<button type="button" class="btn pri${cls ? ' ' + cls : ''}" data-ampbuy="agent">${esc(t('amp_kp_see'))}</button>`;   // Handy, das kaufen kann (amp-pro.js)
   if (window.AMPNative || !s || s.shop !== 'buy' || !/^[0-9A-F]{8}$/.test(s.code || '')) return '';
   const pl = ['de', 'en', 'fr', 'es', 'it', 'nl'].includes(LANG) ? LANG : 'en';
   return `<a class="btn pri${cls ? ' ' + cls : ''} amp-pro-go" href="https://allmyprinters.com/${pl}/pro/?c=${s.code}" target="_blank" rel="noopener">${esc(t('amp_plan_buy'))}</a>`;
@@ -12736,9 +12873,10 @@ function ampPrMenu(card, pid) {
     const q = document.createElement('button'); q.type = 'button'; q.dataset.ampmacdlg = pid; q.textContent = t('amp_mac_menu');
     const rm = l.querySelector('.bad'); if (rm) rm.before(q); else l.append(q);
   }
-  // Eigene Kameras (Pro „extcam“, 07.12.2026, #76) — nur im Agenten, nicht bei Druckern aus einem Hersteller-Konto
-  if (AMP.agent && pr && !pr.ro) {
-    const c = document.createElement('button'); c.type = 'button'; c.dataset.ampxcam = pid; c.textContent = t('amp_xc_menu');
+  // Eigene Kameras (Pro „extcam“, 07.12.2026, #76) — im Agenten und in der App mit Pro (26.12.2026), nicht bei Druckern aus einem Hersteller-Konto
+  const apxPro = (b, k) => { if (ampApx(k) === 'buy') b.insertAdjacentHTML('beforeend', ' <i class="amp-prochip">Pro</i>'); };
+  if ((AMP.agent || ampApx('extcam')) && pr && !pr.ro) {
+    const c = document.createElement('button'); c.type = 'button'; c.dataset.ampxcam = pid; c.textContent = t('amp_xc_menu'); apxPro(c, 'extcam');
     const rm = l.querySelector('.bad'); if (rm) rm.before(c); else l.append(c);
   }
   // Druck per Link teilen (14.12.2026, Pro „share“) — nur im Agenten (Steuerleitung zum Weiterleiter)
@@ -12751,9 +12889,9 @@ function ampPrMenu(card, pid) {
     const dc = document.createElement('button'); dc.type = 'button'; dc.dataset.ampdoc = pid; dc.textContent = t('amp_doc_menu');
     const rm = l.querySelector('.bad'); if (rm) rm.before(dc); else l.append(dc);
   }
-  // Steckdose (Pro „plug“, 14.12.2026) — nur im Agenten, nicht bei Druckern aus einem Hersteller-Konto und nicht, wenn Moonraker den Strom schaltet
-  if (AMP.agent && pr && !pr.ro && !(pr.pwr && (pr.pwr.devs || []).length && !pr.pwr.plug)) {
-    const w = document.createElement('button'); w.type = 'button'; w.dataset.ampplug = pid; w.textContent = t('amp_plug_menu');
+  // Steckdose (Pro „plug“, 14.12.2026) — im Agenten und in der App mit Pro (26.12.2026), nicht bei Druckern aus einem Hersteller-Konto und nicht, wenn Moonraker den Strom schaltet
+  if ((AMP.agent || ampApx('plug')) && pr && !pr.ro && !(pr.pwr && (pr.pwr.devs || []).length && !pr.pwr.plug)) {
+    const w = document.createElement('button'); w.type = 'button'; w.dataset.ampplug = pid; w.textContent = t('amp_plug_menu'); apxPro(w, 'plug');
     const rm = l.querySelector('.bad'); if (rm) rm.before(w); else l.append(w);
   }
   // Stromschalter (Moonraker [power …], 27.11.2026, #64) — vor „Entfernen“
@@ -13073,7 +13211,7 @@ async function ampPfFill(box, pid, pr, done) {
   if (r.ac && !r.busy) (async () => {   // die neuesten 30 der Reihe nach; Fehler (Drucker weg, druckt) = aufhören, der Rest kommt beim Antippen
     for (let i = 0; i < Math.min(30, r.files.length); i++) { if (!box.isConnected || !rowOf(i)) return; try { await load(i); } catch (e) { return; } }
   })();
-  const errTx = m => m === 'printer_busy' ? t('amp_dpf_busy') : m === 'offline' ? t('amp_dpf_offline') : m === 'file_missing' ? t('amp_dpf_gone') : /^ac_/.test(m) ? t('amp_dpf_noinfo') : S['amp_send_' + m] ? t('amp_send_' + m) : t('amp_dpf_start_err', { e: m });
+  const errTx = m => m === 'printer_busy' ? t('amp_dpf_busy') : m === 'offline' ? t('amp_dpf_offline') : m === 'file_missing' ? t('amp_dpf_gone') : ampNetErr(m) ? ampNetTxt(pid) : /^ac_/.test(m) ? t('amp_dpf_noinfo') : ampSendTxt({ message: m }, pid);
   const goBtn = (i, force) => `<button type="button" class="btn sm${force ? '' : ' pri'}" data-pfgo="${i}"${force ? ' data-force="1"' : ''}>${esc(t(force ? 'amp_dpf_anyway' : 'amp_dpf_start'))}</button>`;
   const closeRow = row => { const m = row.querySelector('.amp-pf-msg'), g = row.querySelector('.amp-tl-b [data-pfgo]'); m.hidden = true; m.innerHTML = ''; if (g) g.hidden = false; };
   // Fach geändert → Warnung von vorhin gilt nicht mehr
@@ -13486,14 +13624,14 @@ document.addEventListener('click', e => {
   ampFilDlg(b.dataset.ampfil);
 });
 // ── Display des Snapmaker U1 (12.12.2026, paxx12 Remote Screen, kostenlos, nur Agent). backend amp_screen: ohne x/y = PNG des Bildschirms,
-// mit x/y = dort tippen (Bildpunkte des Displays, aus der Klickstelle auf die echte Bildgröße umgerechnet). Neues Bild erst, wenn das letzte da
+// mit x/y = dort tippen (Bildpunkte des Displays, aus der Klickstelle auf die echte Bildgröße umgerechnet), dazu act = down|move|up zum Ziehen. Neues Bild erst, wenn das letzte da
 // ist, höchstens ~3×/s (paxx12 zeigt ~2 Hz); nach einem Tipp sofort nachladen. Offen nur, solange der Dialog offen ist.
 async function ampScrDlg(pid) {
   const pr = ((pv.data && pv.data.connections) || []).flatMap(c => c.printers || []).find(x => String(x.id) === String(pid)) || {};
   dlg.innerHTML = `<form method="dialog" class="amp-pf amp-scr"><div class="dlg-h"><b>${esc(t('amp_scr_h'))}${pr.name ? `<small class="amp-pf-sub">${esc(pr.name)}</small>` : ''}</b><button type="button" class="x-btn" data-x aria-label="${esc(t('close'))}">×</button></div>
     <div class="dlg-b"><p class="hint">${esc(t('amp_scr_hint'))}</p><div class="amp-scr-w" id="ampscrw">${spin(t('amp_scr_load'))}</div><p class="hint" id="ampscrm"></p></div></form>`;
   const form = dlg.querySelector('.amp-scr'), w = document.getElementById('ampscrw'), m = document.getElementById('ampscrm');
-  let tm = 0, img = null, prev = null, again = false, busy = false;
+  let tm = 0, img = null, prev = null, again = false, busy = false, iw = 0, ih = 0;   // iw/ih: Größe des letzten fertigen Bildes — beim Bildwechsel ist naturalWidth kurz 0 (28.12.2026: Zug sprang in die Ecke)
   const stop = () => { clearTimeout(tm); tm = 0; if (prev) { URL.revokeObjectURL(prev); prev = null; } };
   dlg.querySelector('[data-x]').onclick = () => { stop(); dlg.close(); };
   dlg.addEventListener('close', stop, { once: true });
@@ -13508,8 +13646,8 @@ async function ampScrDlg(pid) {
       const bin = atob(r.png || ''), u8 = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       const u = URL.createObjectURL(new Blob([u8], { type: 'image/png' }));
-      if (!img) { img = new Image(); img.className = 'amp-scr-img'; img.alt = t('amp_scr_alt', { n: pr.name || '' }); img.draggable = false; w.innerHTML = ''; w.classList.add('on'); w.append(img); img.onclick = tap; }
-      await new Promise(z => { img.onload = z; img.onerror = z; img.src = u; });
+      if (!img) { img = new Image(); img.className = 'amp-scr-img'; img.alt = t('amp_scr_alt', { n: pr.name || '' }); img.draggable = false; w.innerHTML = ''; w.classList.add('on'); w.append(img); touchOn(); }
+      await new Promise(z => { img.onload = () => { if (img.naturalWidth) { iw = img.naturalWidth; ih = img.naturalHeight; } z(); }; img.onerror = z; img.src = u; });
       if (prev) URL.revokeObjectURL(prev);
       prev = u; m.textContent = ''; m.classList.remove('bad');
     } catch (er) {
@@ -13519,19 +13657,75 @@ async function ampScrDlg(pid) {
     }
     busy = false;
     if (!dlg.open || !form.isConnected) return;
-    const wait = again ? 0 : Math.max(0, 350 - (Date.now() - t0)); again = false;
+    const wait = again || ges ? 0 : Math.max(0, 350 - (Date.now() - t0)); again = false;   // beim Ziehen so schnell es geht
     tm = setTimeout(poll, img ? wait : 3000);
   };
+  const pt = e => { const rc = img.getBoundingClientRect(), k = iw / rc.width, h = (v, n) => Math.min(n - 1, Math.max(0, Math.round(v)));
+    return { x: h((e.clientX - rc.left) * k, iw), y: h((e.clientY - rc.top) * k, ih) }; };
+  const seeSoon = () => { if (!busy) { clearTimeout(tm); tm = setTimeout(poll, 150); } else again = true; };   // gleich nachsehen, was der Drucker daraus gemacht hat
+  const bad = er => { m.textContent = errTxt(er); m.classList.add('bad'); };
   async function tap(e) {
-    if (!img || !img.naturalWidth) return;
-    const rc = img.getBoundingClientRect();
-    const x = Math.round((e.clientX - rc.left) / rc.width * img.naturalWidth), y = Math.round((e.clientY - rc.top) / rc.height * img.naturalHeight);
+    if (!img || !iw) return;
+    const rc = img.getBoundingClientRect(), q = pt(e);
     const dot = document.createElement('span'); dot.className = 'amp-scr-dot'; dot.style.left = (e.clientX - rc.left) + 'px'; dot.style.top = (e.clientY - rc.top) + 'px';
     w.append(dot); setTimeout(() => dot.remove(), 450);
-    try { await api('amp_screen', { printer: pid, x, y }); m.textContent = ''; m.classList.remove('bad'); }
-    catch (er) { m.textContent = errTxt(er); m.classList.add('bad'); }
-    // gleich nachsehen, was der Drucker daraus gemacht hat
-    if (!busy) { clearTimeout(tm); tm = setTimeout(poll, 150); } else again = true;
+    try { await api('amp_screen', { printer: pid, ...q }); m.textContent = ''; m.classList.remove('bad'); } catch (er) { bad(er); }
+    seeSoon();
+  }
+  // Ziehen und Mausrad (26.12.2026, User: „scrollen funktioniert nicht mit der Maus“). Ein „Finger“ (ges): down, höchstens alle 55 ms ein move in
+  // Schritten bis 60 Bildpunkte, up. Streng nacheinander — überholt ein up sein down, bliebe der Finger am Display liegen; up geht deshalb auch
+  // nach einem Fehler und beim Schließen raus. Kurzer Klick ohne Weg bleibt der einzelne Tipp von bisher.
+  let ges = null;
+  const send = (act, q) => api('amp_screen', { printer: pid, act, ...q });
+  const finger = q => {
+    const g = ges = { at: q, to: q, end: false };
+    g.run = (async () => {
+      const gap = t0 => new Promise(z => setTimeout(z, Math.max(0, 55 - (Date.now() - t0))));
+      let down = false;
+      try {
+        let t0 = Date.now(); down = true;
+        const r = await send('down', q); await gap(t0);
+        if (!r.drag) { down = false; return; }   // älterer Dienst: hat getippt statt aufgelegt
+        for (;;) {
+          const dx = g.to.x - g.at.x, dy = g.to.y - g.at.y, d = Math.hypot(dx, dy);
+          if (d < 1) { if (g.end || !dlg.open || !form.isConnected) break; await new Promise(z => setTimeout(z, 15)); continue; }
+          const k = Math.min(1, 60 / d), n = { x: Math.round(g.at.x + dx * k), y: Math.round(g.at.y + dy * k) };
+          t0 = Date.now(); await send('move', n); g.at = n; await gap(t0);
+        }
+        m.textContent = ''; m.classList.remove('bad');
+      } catch (er) { bad(er); }
+      finally { if (down) await send('up', g.at).catch(() => send('up', g.at).catch(() => {})); if (ges === g) ges = null; if (dlg.open && form.isConnected) seeSoon(); }
+    })();
+    return g;
+  };
+  function touchOn() {
+    let st = null, g = null;
+    img.onpointerdown = e => { if (e.button || st || !iw) return; e.preventDefault(); st = { id: e.pointerId, x: e.clientX, y: e.clientY, q: pt(e) }; try { img.setPointerCapture(e.pointerId); } catch (x) {} };
+    img.onpointermove = e => {
+      if (!st || e.pointerId !== st.id) return;
+      if (!g && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 8 && !ges) g = finger(st.q);
+      if (g) g.to = pt(e);
+    };
+    const off = e => { if (!st || e.pointerId !== st.id) return; const moved = !!g; if (g) { if (e.type === 'pointerup') g.to = pt(e); g.end = true; g = null; } st = null; if (!moved && e.type === 'pointerup') tap(e); };
+    img.onpointerup = off; img.onpointercancel = off;
+    // Mausrad/Touchpad: Finger an der Mausstelle auflegen und gegen die Drehrichtung schieben; am Rand des Bildes neu ansetzen
+    let wh = null, wt = 0, ax = 0, ay = 0;
+    const wEnd = () => { clearTimeout(wt); if (wh) { wh.end = true; wh = null; } ax = ay = 0; };
+    img.addEventListener('wheel', e => {
+      if (e.ctrlKey || !iw) return;
+      e.preventDefault();
+      const u = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1, f = .6 * u; let dx = e.deltaX, dy = e.deltaY;
+      if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+      ax -= dx * f; ay -= dy * f;
+      clearTimeout(wt); wt = setTimeout(wEnd, 220);
+      if (Math.abs(ax) + Math.abs(ay) < 20 || st) return;   // erst ab einem deutlichen Weg, sonst wäre es für das Display ein Tipp
+      if (wh && ges !== wh) wh = null;
+      if (!wh) { if (ges) return; wh = finger(pt(e)); }
+      const q = { x: Math.round(wh.to.x + ax), y: Math.round(wh.to.y + ay) }, W = iw - 1, H = ih - 1; ax = ay = 0;
+      const edge = q.x <= 0 || q.y <= 0 || q.x >= W || q.y >= H;
+      wh.to = { x: Math.min(W, Math.max(0, q.x)), y: Math.min(H, Math.max(0, q.y)) };
+      if (edge) { wh.end = true; wh = null; }
+    }, { passive: false });
   }
   poll();
 }
@@ -14055,6 +14249,7 @@ const AMP_X_IC = {
 };
 let ampXState = null;
 async function ampXGet(force) {
+  if (aplApp()) { await AMP.plan.ready(); const s = ampApx('costs'); return (ampXState = { d: { costs: { on: !!s, allowed: s === 'on' } }, at: Date.now() }).d; }   // App: nur Kosten, ohne eigenen Schalter
   if (!(AMP.agent && AMP.remote)) return null;
   if (!force && ampXState && Date.now() - ampXState.at < 20000) return ampXState.d;
   try { const d = await AMP.remote('extras_get', {}); ampXState = { d, at: Date.now() }; return d; } catch (e) { return ampXState ? ampXState.d : null; }
@@ -14062,6 +14257,7 @@ async function ampXGet(force) {
 /** Menüpunkte „Aufträge“ (oben, mit Zahl), „Kosten“ + „Zeitraffer“ (unter „Mehr“ bzw. im Mehr-Blatt am Handy) */
 async function ampXNav(force) {
   const d = await ampXGet(force); if (!d) return;
+  if (aplApp()) ampApxSync();
   const tabs = document.getElementById('tabs'), more = document.querySelector('.amp-navlist'), sheet = document.querySelector('#fmMoreSheet .fmx-ms-grid');
   const mk = (k, cls) => { const a = document.createElement('a'); a.href = '#' + AMP_X_HASH[k]; a.dataset.v = AMP_X_HASH[k]; a.dataset.xnav = k; a.className = cls; return a; };
   for (const k of AMP_X) {
@@ -14080,12 +14276,23 @@ async function ampXNav(force) {
   if (naOn() && document.getElementById('naRail')) naSyncSoon();
   if (NX.on && document.getElementById('ampSide')) nxBadges();   // Seitenleiste/Tablet-Leiste (0.28.0)
 }
-setTimeout(() => { if (AMP.agent && AMP.remote) ampXNav(true); }, 1800);
+setTimeout(() => { if ((AMP.agent && AMP.remote) || aplApp()) ampXNav(true); }, 1800);
+if (aplApp()) AMP.on('plan', () => { ampXNav(true).catch(() => {}); });
+/** App ohne Agent: Pro dazu, weg oder jetzt zu kaufen → Druckermenüs neu zeichnen (die Seite „Einrichten“ zeichnet sich sonst nicht neu) */
+function ampApxSync() {
+  const s = ['costs', 'plug', 'extcam'].map(ampApx).join(); if (s === ampApxSync.s) return; ampApxSync.s = s;
+  const o = view.querySelector(':scope > .na-page'); if (o) o.dataset.k = '';
+  if (naOn()) naRefresh(); else if (!dlg.open && view.querySelector('.pcard') && pv.data) drawPrinters();
+}
 setInterval(() => { if (AMP.agent && AMP.remote && document.visibilityState === 'visible') ampXNav(true); }, 60000);
 /** Seite, wenn die Zusatzfunktion aus ist */
 const ampXOff = k => `<section class="card amp-card amp-x-offp"><span class="amp-x-ic big">${AMP_X_IC[k]}</span><h1>${esc(t('amp_x_' + k))}</h1>
   <p>${esc(t('amp_x_' + k + '_p'))}</p><p class="hint">${esc(t('amp_x_off_p'))}</p><div class="amp-acts"><a class="btn pri" href="#settings/extras">${esc(t('amp_x_off_go'))}</a></div></section>`;
 async function ampXGate(k) {
+  if (aplApp()) {   // App ohne Agent: Pro → Seite; sonst zurück zu den Druckern (location.replace: „Zurück“ landet nicht wieder hier), wo es geht mit Kaufseite
+    await AMP.plan.ready(); const s = ampApx(k); if (s === 'on') return { costs: { on: true } };
+    location.replace('#printers'); if (s === 'buy') setTimeout(() => ampApxGo(k), 60); return false;
+  }
   if (!(AMP.agent && AMP.remote)) { location.hash = 'printers'; return false; }
   const d = await ampXGet(true);
   if (!d) { view.innerHTML = `<div class="note warn-note">${esc(t('err_generic'))}</div>`; return false; }
@@ -14805,16 +15012,22 @@ async function viewCosts() {
       <div class="amp-co-exp"><button type="button" class="btn sm" id="cocsv">CSV</button><button type="button" class="btn sm" id="copdf">PDF</button></div></div>
     <div class="amp-co-tiles">${tile('total', S.total, esc(t('amp_co_n', { n: S.n })) + (S.fail ? ' · ' + esc(t('amp_co_fail', { n: S.fail, c: cur.format(S.failc) })) : ''))}
       ${tile('fil', S.fil, esc(Math.round(S.g) + ' g'))}${tile('energy', S.energy, esc(S.kwh.toFixed(2) + ' kWh') + (S.meas ? ' · ' + esc(t('amp_co_meas_n', { n: S.meas })) : ''))}${tile('wear', S.wear, esc(ampHm(S.secs)))}</div>
-    ${d.rows.length ? `<section class="card amp-card amp-co-tab"><table><thead><tr><th>${esc(t('amp_co_c_date'))}</th><th>${esc(t('amp_co_c_print'))}</th><th>${esc(t('amp_co_c_time'))}</th><th>g</th><th>${esc(t('amp_co_t_fil'))}</th><th>${esc(t('amp_co_t_energy'))}</th><th>${esc(t('amp_co_t_wear'))}</th><th>${esc(t('amp_co_c_sum'))}</th></tr></thead><tbody>
+    ${d.rows.length ? `<section class="card amp-card amp-co-tab${AMP.agent ? '' : ' amp-co-app'}"><table><thead><tr><th>${esc(t('amp_co_c_date'))}</th><th>${esc(t('amp_co_c_print'))}</th><th>${esc(t('amp_co_c_time'))}</th><th>g</th><th>${esc(t('amp_co_t_fil'))}</th><th>${esc(t('amp_co_t_energy'))}</th><th>${esc(t('amp_co_t_wear'))}</th><th>${esc(t('amp_co_c_sum'))}</th></tr></thead><tbody>
       ${d.rows.map(r => `<tr class="${r.status !== 2 ? 'fail' : ''}"><td>${esc(new Date(r.end || r.start).toLocaleDateString(LANG, { day: '2-digit', month: '2-digit' }))}</td>
         <td><b>${esc(r.title || '?')}</b><small>${esc(r.printer)}${r.status !== 2 ? ' · ' + esc(t('amp_co_cancel')) : ''}</small></td><td>${esc(ampHm(r.secs))}</td><td>${r.g != null ? Math.round(r.g) : '–'}</td>
-        <td>${r.fil != null ? m(r.fil) : `<span class="hint" title="${esc(t('amp_co_nofil'))}">–</span>`}</td><td>${m(r.energy)}${r.kwh != null ? `<small class="${r.meas ? 'meas' : ''}">${esc(r.kwh.toFixed(2))} kWh · ${esc(t(r.meas ? 'amp_or_meas' : 'amp_or_guess'))}</small>` : ''}</td>
-        <td>${m(r.wear)}</td><td><b>${m(r.total)}</b></td></tr>`).join('')}</tbody></table></section>` : `<section class="card amp-card"><p class="hint">${esc(t('amp_co_none'))}</p></section>`}
+        <td data-l="${esc(t('amp_co_t_fil'))}">${r.fil != null ? m(r.fil) : `<span class="hint" title="${esc(t('amp_co_nofil'))}">–</span>`}</td><td data-l="${esc(t('amp_co_t_energy'))}">${m(r.energy)}${r.kwh != null ? `<small class="${r.meas ? 'meas' : ''}">${esc(r.kwh.toFixed(2))} kWh · ${esc(t(r.meas ? 'amp_or_meas' : 'amp_or_guess'))}</small>` : ''}</td>
+        <td data-l="${esc(t('amp_co_t_wear'))}">${m(r.wear)}</td><td><b>${m(r.total)}</b></td></tr>`).join('')}</tbody></table></section>` : `<section class="card amp-card"><p class="hint">${esc(t('amp_co_none'))}</p></section>`}
     ${d.printers.length > 1 ? `<h2 class="amp-co-h2">${esc(t('amp_co_per'))}</h2><div class="amp-co-prs">${d.printers.map(p => `<div class="card amp-card amp-co-pr"><b>${esc(p.name)}</b><span>${esc(t('amp_co_n', { n: p.n }))} · ${esc(ampHm(p.secs))}</span><strong>${m(p.total)}</strong>
-      <small>${esc(t('amp_co_t_fil'))} ${m(p.fil)} · ${esc(t('amp_co_t_energy'))} ${m(p.energy)} · ${esc(t('amp_co_t_wear'))} ${m(p.wear)}</small><small class="hint">${esc(p.plug ? t('amp_co_plug') : p.w ? t('amp_co_w', { w: p.w }) : t('amp_co_now'))}</small></div>`).join('')}</div>` : ''}
-    <section class="card amp-card amp-costs amp-co-how"><h2>${esc(t('amp_co_how'))}</h2><p class="hint">${esc(t('amp_co_how_p'))}</p><div id="scosts"></div></section>`;
+      <small>${esc(t('amp_co_t_fil'))} ${m(p.fil)} · ${esc(t('amp_co_t_energy'))} ${m(p.energy)} · ${esc(t('amp_co_t_wear'))} ${m(p.wear)}</small><small class="hint">${esc((AMP.agent ? p.plug : p.meas) ? t('amp_co_plug') : p.w ? t('amp_co_w', { w: p.w }) : t('amp_co_now'))}</small></div>`).join('')}</div>` : ''}
+    <section class="card amp-card amp-costs amp-co-how"><h2>${esc(t('amp_co_how'))}</h2><p class="hint">${esc(t(AMP.agent ? 'amp_co_how_p' : 'amp_apx_co_how'))}</p><div id="scosts"></div></section>`;
   view.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { ampCoC.m = shift(+b.dataset.cm); viewCosts(); });
-  view.querySelector('#copdf').onclick = () => window.print();
+  // App: window.print() gibt es in der WebView nicht → Druckdienst des Handys, dort „Als PDF speichern“ (amp-coprint: helle Farben nur fürs Blatt)
+  view.querySelector('#copdf').onclick = async () => {
+    if (AMP.agent) { window.print(); return; }
+    document.documentElement.classList.add('amp-coprint');   // bleibt bis zum Verlassen der Seite: der Druckdienst zeichnet das Blatt erst nach der Antwort
+    window.addEventListener('hashchange', () => document.documentElement.classList.remove('amp-coprint'), { once: true });   // sonst gälte es auch für Etiketten
+    try { await AMP.native('print', { title: 'allmyprinters-costs-' + d.month }); } catch (e) { toast(t('err_generic')); }
+  };
   view.querySelector('#cocsv').onclick = () => {
     const dec = (0.5).toLocaleString(LANG).includes(','), sep = dec ? ';' : ',';
     const num = v => v == null ? '' : (dec ? String(v).replace('.', ',') : String(v));
@@ -14822,6 +15035,11 @@ async function viewCosts() {
     const head = [t('amp_co_c_date'), t('amp_co_c_print'), t('amp_co_c_printer'), t('amp_co_c_status'), 'h', 'g', t('amp_co_t_fil'), 'kWh', t('amp_co_c_meas'), t('amp_co_t_energy'), t('amp_co_t_wear'), t('amp_co_c_sum'), FM.cur];
     const rows = d.rows.map(r => [String(r.end || r.start).slice(0, 10), r.title, r.printer, r.status === 2 ? 'ok' : 'cancel', num(Math.round(r.secs / 36) / 100), num(r.g != null ? Math.round(r.g * 10) / 10 : null),
       num(r.fil), num(r.kwh), r.meas ? '1' : '0', num(r.energy), num(r.wear), num(r.total), ''].map(q).join(sep));
+    if (!AMP.agent) {   // App: Speicherort wählen lassen (Bridge.kt export)
+      AMP.native('export', { name: 'allmyprinters-costs-' + d.month + '.csv', mime: 'text/csv', text: '\ufeff' + [head.map(q).join(sep), ...rows].join('\r\n') })
+        .then(r => { if (r && r.ok) toast(t('amp_saved')); }).catch(() => toast(t('err_generic')));
+      return;
+    }
     const blob = new Blob(['﻿' + [head.map(q).join(sep), ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'allmyprinters-costs-' + d.month + '.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   };
@@ -18846,7 +19064,7 @@ function stTile(f, cls, o) { const p = stPic(f, o); return `<span class="na-pic 
 // PC: die Seiten eines Bereichs klappen in der Leiste auf; Drucken und Hilfe haben ihre Seiten als Überschriften über der Seite (#hkTabs).
 // Handy und Tablet: wie die neue Ansicht (Seitenname oben öffnet das Menü des Bereichs). localStorage amp_view: leer = Hell und Dunkel, na = Grün, kt, old.
 function naHk() { try { return naOn() && !['kt', 'na'].includes(localStorage.getItem('amp_view')); } catch (e) { return false; } }
-const HK = { ask: null, p: '', big: new Map(), tabs: '', ps: '', img: null, clr: null, job: null, ov: false };
+const HK = { ask: null, p: '', big: new Map(), tabs: '', ps: '', img: null, clr: null, job: null, ov: false, open: false };   // open: bei „schmale Zeile“ hat man einen Drucker angetippt (28.12.2026, Meldung #80/#82)
 /** Symbole der Entwürfe (naI nimmt sie, solange diese Ansicht an ist) */
 const HK_IC = { pause: '<path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="3.3"/>', bulb: '<path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
   video: '<rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="m15.5 10.8 5.5-3v8.4l-5.5-3"/>', tune: '<path d="M4 8h8.5M17.5 8H20M4 16h2.5M11.5 16H20"/><circle cx="15" cy="8" r="2.4"/><circle cx="9" cy="16" r="2.4"/>',
@@ -19046,7 +19264,8 @@ function hkCard(prov, p, on, all) {
   const lf = j && !j.paused && j.remain_min > 0;
   const tx = j ? [j.title || j.name, j.paused ? t('paused') : lf ? naDone(j.remain_min) : pct + ' %'].filter(Boolean).join(', ') : dn ? (ph ? t('hk_done_m', { n: p.last.title }) : p.last.title + ', ' + t('hk_done')) : free ? t('hk_ready') : naState(p);
   const rg = !ph && free && !dn ? hkRings(p) : '';
-  const go = dn ? hkClrBtn(p, 'pri hk-go') : can ? `<a class="btn hk-go" href="#print" data-pkey="${k}">${esc(t('tab_print'))}</a>` : !p.online && !p.locked && !p.ro && p.host && p.amp_err === 'unreach' ? `<button type="button" class="btn hk-go hk-why" data-ampdoc="${esc(p.id)}">${esc(t('amp_doc_btn'))}</button>` : '';
+  const go = dn ? hkClrBtn(p, 'pri hk-go') : can ? `<a class="btn hk-go" href="#print" data-pkey="${k}">${esc(t('tab_print'))}</a>` : !p.online && !p.locked && !p.ro && p.host && p.amp_err === 'unreach' ? `<button type="button" class="btn hk-go hk-why" data-ampdoc="${esc(p.id)}">${esc(t(ampDocKey()))}</button>`
+    : !p.online && !p.locked && !p.ro && p.amp_err === 'key' ? ampCodeBtn(p.id, 'btn hk-go hk-why').trim() : '';
   const ip = pic.h ? `<span class="hk-ci hk-t-${pic.k}" style="--c:${esc(stTint(pic.c))}">${pic.h}</span>` : rg ? '' : `<span class="hk-ci hk-ic">${naI('printers', 27)}</span>`;
   const in_ = `${ip}<span class="hk-ct"><b><span class="hk-nl">${esc(p.name)}</span><span class="hk-ns" aria-hidden="true">${esc(hkShort(p.name, all))}</span></b><small>${esc(tx)}</small>${j ? `<span class="hk-cp"><i style="width:${pct}%"></i></span>` : rg ? `<span class="hk-rgs">${rg}</span>` : ''}</span>`;
   return `<section class="hk-c${on ? ' on' : ''}${p.online ? '' : ' na-off'}${rg ? ' hk-noi' : ''}" data-nap="${esc(p.id)}">${p.locked ? `<a class="hk-cb" href="${naPUrl(p)}">${in_}</a>` : `<button type="button" class="hk-cb" data-hkp="${esc(p.id)}" aria-pressed="${on}">${in_}</button>`}${go}</section>`;
@@ -19096,8 +19315,8 @@ function hkRows() {
 /** Ersetzt naCards: große Karte, übrige Drucker, Hinweise, Reihen */
 function hkHome(all) {
   naJobsLoad();
-  const compact = !!ampHomeOpt('compact') && all.length > 1, f = compact ? null : hkFocus(all), solo = all.length === 1;
-  const warn = all.map(({ prov, p }) => { if (p.locked) return ''; const on = f && f.p === p, n = on || p.busy || pUrgent(p) || p.perr || (p.amp_err && p.amp_err !== 'unreach') ? naNotes(prov, p) : ''; return naShort(p) + naSug(p, all.length > 1) + (n ? `<div class="na-notes" data-nap="${esc(p.id)}">${n}</div>` : ''); }).join('');
+  const compact = !!ampHomeOpt('compact') && all.length > 1 && !(HK.open && all.some(x => hkFree(x) && String(x.p.id) === HK.p)), f = compact ? null : hkFocus(all), solo = all.length === 1;
+  const warn = all.map(({ prov, p }) => { if (p.locked) return ''; const on = f && f.p === p, n = on || p.busy || pUrgent(p) || p.perr || (p.amp_err && p.amp_err !== 'unreach') || (!p.online && p.agent && ['shutdown', 'error'].includes(p.agent.klippy)) ? naNotes(prov, p) : ''; return naShort(p) + naSug(p, all.length > 1) + (n ? `<div class="na-notes" data-nap="${esc(p.id)}">${all.length > 1 ? `<b class="hk-nn">${esc(p.name)}</b>` : ''}${n}</div>` : ''); }).join('');
   const list = solo ? '' : all.map(({ prov, p }, i) => (window.ampGrpHead ? ampGrpHead(all, i) : '') + hkCard(prov, p, !!f && f.p === p, all.map(x => x.p.name))).join('');
   const due = hkDues(), tabs = solo && f ? `<nav class="na-tabs hk-solo" aria-label="${esc(f.p.name)}">${naPrTabs(f.p).filter(([k]) => k).map(([k, l]) => `<a href="${naPUrl(f.p, k)}">${esc(t(l))}</a>`).join('')}</nav>` : '';
   return `<div class="hk-home${compact ? ' hk-compact' : ''}${solo ? ' hk-one' : ''}${all.length > 3 ? ' hk-many' : ''}" data-n="${((list || '') + (due || '')).split('<section class="hk-c').length - 1 - (!compact && /<section class="hk-c on/.test(list || '') ? 1 : 0)}">${f ? hkHero(f.prov, f.p, false) : ''}${list ? `<div class="hk-list">${list}</div>` : ''}${warn ? `<div class="hk-warn">${warn}</div>` : ''}${f ? `<div class="amp-qnext" data-qnext="${esc(f.p.id)}" hidden></div>` : ''}${tabs}${due ? `<div class="hk-dues">${due}</div>` : ''}<div class="hk-rows" id="hkRows">${hkRows()}</div></div>`;
@@ -19108,13 +19327,14 @@ function hkAfter() {
   if (im) { const o = HK.img; if (o && o !== im && o.complete && o.naturalWidth && o.src === im.src && o.className === im.className) im.replaceWith(o); else HK.img = im; }
   if (view.querySelector('.hk-home') && typeof ampQNext === 'function') ampQNext();
 }
+window.addEventListener('hashchange', () => { HK.open = false; });   // Startseite verlassen → wieder nur schmale Zeilen
 document.addEventListener('click', e => {
   if (!naHk() || !e.target.closest) return;
   const fc = e.target.closest('[data-hkf]'), cl = e.target.closest('[data-hkclr]');
   if (fc && !(e.ctrlKey || e.metaKey || e.shiftKey)) { const f = hkFiles().find(x => x.id === +fc.dataset.hkf); if (f) { e.preventDefault(); if (!fc.classList.contains('hk-wait')) { fc.classList.add('hk-wait'); const at = location.hash; ampLibPrint(f, { err: m => toast(m) }).then(ok => { if (ok !== false && at === '#print' && location.hash === at) render(); }).finally(() => fc.classList.remove('hk-wait')); } return; } }
   if (cl) { const x = naAllP().find(y => String(y.p.id) === cl.dataset.hkclr); if (x) hkClear(x.p); return; }
   const c = e.target.closest('[data-hkp]'), v = e.target.closest('[data-hkcam]');
-  if (c) { HK.p = c.dataset.hkp; drawPrinters(); const h = view.querySelector('.hk-hero'); if (h && h.getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: 'smooth' }); const b = view.querySelector(`[data-hkp="${CSS.escape(HK.p)}"]`); const to = b && b.getClientRects().length ? b : view.querySelector('.hk-hero h2 a'); if (to) to.focus({ preventScroll: true }); }
+  if (c) { HK.p = c.dataset.hkp; HK.open = true; drawPrinters(); const h = view.querySelector('.hk-hero'); if (h && h.getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: 'smooth' }); const b = view.querySelector(`[data-hkp="${CSS.escape(HK.p)}"]`); const to = b && b.getClientRects().length ? b : view.querySelector('.hk-hero h2 a'); if (to) to.focus({ preventScroll: true }); }
   else if (v) { const id = v.dataset.hkcam; HK.big.set(id, v.getAttribute('aria-pressed') !== 'true'); drawPrinters(); const b = view.querySelector('.hk-hero [data-hkcam]'); if (b) b.focus({ preventScroll: true }); }
 });
 
@@ -19483,6 +19703,7 @@ function naNoSp() { if (!naHas()) return false; if (NA) return !!NA.noSp; try { 
 var NA = { area: '', menu: '', bar: '', sheet: '', lib: null, libAt: 0, libBusy: false, jobs: null, jobsAt: 0, jobsBusy: false, noSp: (() => { try { return localStorage.getItem('amp_nosp') === '1'; } catch (e) { return false; } })(),
   camOff: new Set(), camOn: new Set(), setOpen: null, nav: null, ver: '', pro: false, raf: 0, pic: null };
 const NA_P = {
+  star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.9l-5.3 2.8 1.1-5.9L3.5 9.7l5.9-.8z',
   print: 'M8 3h8v6l-4 5-4-5zM12 14v3M4 21h16', printers: 'M4 21V4h16v17M4 8h16M10 8v3l2 2 2-2V8M8 17h8M2 21h20', models: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
   spools: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', workshop: 'M4 20V10M10 20V4M16 20v-7M21 20H3', settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
   more: 'M4 7h16M4 12h16M4 17h16', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16', bell: 'M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4',
@@ -19544,6 +19765,8 @@ function naMenuOf(area, r) {
     const s = r.v === 'printers' && !r.one ? r.sub || 'overview' : '', L = naAllP(), cams = ampCwPrinters().length;
     const qn = ampQC.d && ampQC.d.on ? ampQC.d.jobs.filter(j => j.state === 'wait').length : 0;
     const due = ((pv.data && pv.data.maint) || []).filter(x => x.state === 'due').length;
+    if (naPhone()) { G.push({ look: 'list', items: [...(L.length === 1 ? [] : [it('#printers', t('pr_tab_overview'), s === 'overview', '', { ic: 'grid' })]), ...L.map(({ p }) => it('#printer/' + encodeURIComponent(p.id), p.name, r.one === String(p.id) || (L.length === 1 && s === 'overview'), '', { ic: 'printers', d: naPShort(p) }))] },
+      { look: 'list', items: [it('#connect', t('hk_add'), s === 'connect', '', { ic: 'plus' })] }); return G; }   // Warteschlange, Kameras und Wartung stehen am Handy unter „Mehr“
     const solo = naSolo(), own = solo && (s === 'overview' || r.one === String(solo.p.id));
     if (solo) { G.push({ items: [it('#printers', solo.p.name, own, naPShort(solo.p)), ...(s === 'cams' ? [it('#cams', t('amp_cw_h'), true)] : []), ...(AMP.remote ? [it('#pqueue', t('amp_q_h'), s === 'pqueue', qn || '')] : []),
       it('#maint', t('pr_tab_maint'), s === 'maint', due || ''), it('#connect', t('pr_tab_connect'), s === 'connect')] }); return G; }
@@ -19568,9 +19791,11 @@ function naMenuOf(area, r) {
       G.push({ h: t('na_stock'), items: [it('#spools', t('amp_nx_allsp'), r.v === 'spools', a.length || ''), it('#low', t('na_low'), r.v === 'low', low || ''), it('#locations', t('tab_locations'), r.v === 'locations', (st.locations || []).length || ''),
         it('#history', t('na_bookings'), r.v === 'history')] });
       G.push({ h: t('na_tools'), items: [{ l: t('na_labels'), on: r.v === 'labels', act: () => ampLabels(a.map(s => s.id)) }, it('#catalog', t('tab_catalog'), r.v === 'catalog'), it('#import', t('na_import'), r.v === 'import')] });
+      if (naPhone()) { const ic = ['spools', 'low', 'folder', 'jobs', 'scan', 'guide', 'save']; let k = 0; G.forEach(g => { g.look = 'list'; g.items.forEach(x => { x.ic = ic[k++]; }); }); }   // Handy: gleiche Zeilen wie unter „Mehr“
     } else G.push({ items: [it('#settings/spools', t('na_sp_h'), false)] });
   } else if (area === 'workshop') {
-    G.push({ h: t('na_review'), items: [it('#jobs', t('tab_history'), r.v === 'printers' && r.sub === 'jobs'), it('#stats', t('tab_stats'), r.v === 'stats')] });
+    G.push({ h: t('na_review'), items: [it('#jobs', t('tab_history'), r.v === 'printers' && r.sub === 'jobs'), it('#stats', t('tab_stats'), r.v === 'stats'),
+      ...(ampApx('costs') === 'on' ? [it('#costs', t('amp_x_nav_costs'), r.v === 'costs')] : ampApx('costs') ? [{ l: t('amp_x_nav_costs'), n: 'Pro', ic: 'costs', act: () => ampApxGo('costs') }] : [])] });   // App ohne Agent mit Pro (26.12.2026)
     if (AMP.remote) {
       const xs = [['costs', 'costs'], ['studio', 'studio'], ['requests', 'orders']].filter(([v, k]) => naXOn(k) || r.v === v);
       G.push({ h: t('amp_sg_extras'), items: [...xs.map(([v, k]) => it('#' + v, t('amp_x_nav_' + k), r.v === v, k === 'orders' && ampXState && ampXState.d && ampXState.d.orders ? ampXState.d.orders.n || '' : '')),
@@ -19587,17 +19812,27 @@ function naMenuOf(area, r) {
     G.push({ items: [it('#guide', t('amp_guide_link'), r.v === 'guide'), it('#news', t('amp_news_h'), r.v === 'news'), ...(agApp() ? [it('#agent', t('amp_gt_tile'), r.v === 'agent')] : []), it(`https://allmyprinters.com/${LANG}/community/`, t('amp_cm_link'), false, '', { ext: 1 }), it('#printers', t('amp_rep_btn'), false, '', { rep: 1 }),
       ...(window.AMPNative ? [] : [it(`https://allmyprinters.com/${LANG}/donate/`, t('amp_coffee'), false, '', { ext: 1 })])] });
   } else if (area === 'more') {
-    const W = naMenuOf('workshop', r).flatMap(g => g.items).filter(x => !(naNoSp() && x.href === '#jobs')), ic = { '#jobs': 'jobs', '#stats': 'workshop', '#costs': 'costs', '#studio': 'studio', '#requests': 'requests' };
-    if (naHk()) { const M = hkMore(r, it); G.push({ look: 'tiles', items: M.slice(-2) }, { look: 'tiles', h: t('tab_printers'), n: M.length === 6 ? 2 : 0, items: M.slice(0, -2) }); }   // Suchen und Scannen gelten überall, nicht nur für Drucker
-    G.push({ look: 'tiles', h: t('amp_nx_workshop'), items: W.map(x => ic[x.href] ? Object.assign(x, { ic: ic[x.href] }) : Object.assign(x, { ic: 'plus', l: t('na_m_more'), quiet: 1 })) });
-    G.push({ look: 'list', h: t('tab_settings'), items: naSetList().map(([g, ps]) => ({ l: naTa('na_sg_' + g), ic: NA_GI[g], d: naGrpTxt(g, ps), act: () => naSheet('set:' + g), keep: 1, on: r.v === 'settings' && ps.includes(naSetCur(r)), next: 1 })) });
-    G.push({ look: 'tiles', h: t('na_m_help'), items: [it('#guide', t('na_m_guide'), r.v === 'guide', '', { ic: 'guide' }), it('#news', t('amp_news_h'), r.v === 'news', '', { ic: 'news', cls: 'nx-news' }), ...(agApp() ? [it('#agent', t('amp_gt_tile'), r.v === 'agent', '', { ic: 'agent' })] : []),
-      it(`https://allmyprinters.com/${LANG}/community/`, t('amp_cm_link'), false, '', { ext: 1, ic: 'chat' }), it('#printers', t('na_m_report'), false, '', { rep: 1, ic: 'flag' })] });
-    G.push({ look: 'list', items: [{ l: t('amp_nx_dark_mode'), ic: 'moon', act: naTheme, keep: 1, sw: document.documentElement.getAttribute('data-theme') === 'dark' },
+    // Handy „Mehr“ (26.12.2026, User: „da kennt sich keiner aus“): eine Zeilenart, passt auf einen Bildschirm, jede Sache nur an einer Stelle. Suchen und Scannen
+    // stehen in der Kopfzeile, „Drucker hinzufügen“ bei Drucker, hell/dunkel unter Aussehen, ausgeschaltete Zusatzfunktionen unter Einstellungen → Agent
+    const s = r.v === 'printers' && !r.one ? r.sub : '', ic = { '#jobs': 'jobs', '#stats': 'workshop', '#costs': 'costs', '#studio': 'studio', '#requests': 'requests' };
+    const due = ((pv.data && pv.data.maint) || []).filter(x => x.state === 'due').length, qn = ampQC.d && ampQC.d.on ? ampQC.d.jobs.filter(j => j.state === 'wait').length : 0;
+    const W = naMenuOf('workshop', r).flatMap(g => g.items).filter(x => !(naNoSp() && x.href === '#jobs') && x.href !== '#settings/extras');
+    const kp = window.ampKpMenu && ampKpMenu();   // AllMyPrinters Pro (nur Handy-App, amp-pro.js)
+    const ag = agApp() ? it('#agent', t('amp_gt_tile'), r.v === 'agent', '', { ic: 'agent', d: t('amp_gt_tile_s') }) : null;   // App ohne Agent: Was bringt er?
+    if (kp || ag) G.push({ look: 'list', items: [kp, ag].filter(Boolean) });
+    G.push({ look: 'list', items: [...(AMP.remote ? [it('#pqueue', t('amp_q_h'), s === 'pqueue', qn || '', { ic: 'queue' })] : []), ...(ampCwPrinters().length || s === 'cams' ? [it('#cams', t('amp_cw_h'), s === 'cams', '', { ic: 'video' })] : []),
+      it('#maint', t('pr_tab_maint'), s === 'maint', due || '', { ic: 'scale' }), ...W.map(x => Object.assign(x, { ic: ic[x.href] || x.ic || 'grid' }))] });
+    G.push({ look: 'list', items: [{ l: t('tab_settings'), ic: 'settings', act: () => naSheet('set'), keep: 1, on: r.v === 'settings' },
+      { l: naAreaT('help'), ic: 'help', act: () => naSheet('helpm'), keep: 1, on: naArea(r) === 'help' && r.v !== 'agent', cls: 'nx-news' }] });
+  } else if (area === 'set') {
+    G.push({ look: 'list', items: naSetList().map(([g, ps]) => ({ l: naTa('na_sg_' + g), ic: NA_GI[g], d: naGrpTxt(g, ps), act: () => naSheet('set:' + g), keep: 1, on: r.v === 'settings' && ps.includes(naSetCur(r)) })) });
+  } else if (area === 'helpm') {
+    G.push({ look: 'list', items: [it('#guide', t('na_m_guide'), r.v === 'guide', '', { ic: 'guide' }), it('#news', t('amp_news_h'), r.v === 'news', '', { ic: 'news', cls: 'nx-news' }),
+      it(`https://allmyprinters.com/${LANG}/community/`, t('amp_cm_link'), false, '', { ext: 1, ic: 'chat' }), it('#printers', t('amp_rep_btn'), false, '', { rep: 1, ic: 'flag' }),
       ...(window.AMPNative ? [] : [it(`https://allmyprinters.com/${LANG}/donate/`, t('amp_coffee'), false, '', { ext: 1, ic: 'cup' })])] });
   } else if (area.startsWith('set:')) {
     const g = naSetList().find(x => x[0] === area.slice(4));
-    if (g) G.push({ look: 'list', big: NA_GI[g[0]], h: naTa('na_sg_' + g[0]), items: g[1].map(p => it('#settings/' + p, naTa('na_s_' + p), r.v === 'settings' && naSetCur(r) === p, '', { ic: NA_PI[p], d: naTa('na_d_' + p), next: 1 })) });
+    if (g) G.push({ look: 'list', items: g[1].map(p => it('#settings/' + p, naTa('na_s_' + p), r.v === 'settings' && naSetCur(r) === p, '', { ic: NA_PI[p], d: naTa('na_d_' + p) })) });
   }
   return G;
 }
@@ -19725,7 +19960,7 @@ function naBuild() {
   document.body.insertBefore(rail, document.body.firstChild); rail.append(menu);   // ein Menü (0.35.2): die Seiten des offenen Bereichs stehen in der Leiste unter seinem Namen
   const main = document.getElementById('view'); main.parentNode.insertBefore(top, main); document.body.append(sh, bar); if (hk) hkBuild();
   bar.addEventListener('click', e => { const b = e.target.closest('[data-nabar]'); if (!b) return; if (b.dataset.nabar === 'more') { e.preventDefault(); naSheet(NA.sheet === 'more' ? '' : 'more'); } else naSheet(''); });
-  top.querySelector('#naTitle').onclick = () => naSheet(NA.sheet ? '' : NA.area || 'printers');
+  top.querySelector('#naTitle').onclick = () => { const b = naBackTo(naRoute()); if (b) naSheet(b); else if (NA.sheet !== 'more') naSheet(NA.sheet ? '' : NA.area || 'printers'); };
   top.querySelector('#naSearch').onclick = () => nxOpen();
   top.addEventListener('click', e => { const b = e.target.closest('[data-nat]'); if (!b) return;
     if (b.dataset.nat === 'search') nxOpen(); else if (b.dataset.nat === 'theme') naTheme(); else { const s = document.getElementById('fmScan'); if (s) s.click(); } });
@@ -19738,7 +19973,7 @@ function naBuild() {
   };
   menu.addEventListener('click', click); sh.addEventListener('click', click);
   // Zurück-Taste (App) und Esc schließen das Menü; die alte „Mehr“-Leiste gibt es hier nicht
-  window.AMP_moreClose = () => { const o = !!NA.sheet; naSheet(''); return o; };
+  window.AMP_moreClose = up => { const o = !!NA.sheet; naSheet((up && o && naBackTo(naRoute())) || ''); return o; };   // up: Zurück-Taste geht eine Ebene hinauf
   document.addEventListener('keydown', e => {
     const typing = e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) && !(NX.pal && !NX.pal.open && NX.pal.contains(e.target));
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); if (nxOpenQ()) nxClose(); else nxOpen(); return; }
@@ -19772,13 +20007,13 @@ const naItem = (it, i, sheet) => {
 /** Kachel (Symbol über dem Namen) und Zeile (Symbol, Name, kurzer Satz) für „Mehr“ und die Einstellungen */
 const naTag = it => it.href ? ['a', `href="${esc(it.href)}"${it.ext ? ' target="_blank" rel="noopener"' : ''}${it.rep ? ' data-report=""' : ''}`] : ['button', 'type="button"'];
 const naTile = (it, i) => { const [tag, at] = naTag(it); return `<${tag} ${at} class="na-tl${it.on ? ' on' : ''}${it.quiet ? ' na-tq' : ''}${it.cls ? ' ' + it.cls : ''}" data-nami="${i}"${it.on ? ' aria-current="page"' : ''}>${naI(it.ic, 23)}${it.n ? `<em>${esc(it.n)}</em>` : it.cls ? '<i></i>' : ''}<span>${esc(it.l)}</span></${tag}>`; };
-const naLine = (it, i) => { const [tag, at] = naTag(it); return `<${tag} ${at} class="na-ln${it.on ? ' on' : ''}" data-nami="${i}"${it.on ? ' aria-current="page"' : ''}${it.sw !== undefined ? ` role="switch" aria-checked="${it.sw}"` : ''}>${naI(it.ic, 23)}<span><b>${esc(it.l)}</b>${it.d ? `<small>${esc(it.d)}</small>` : ''}</span>${it.sw !== undefined ? '<u class="na-swi" aria-hidden="true"></u>' : it.ext ? '<em aria-hidden="true">↗</em>' : naI('right', 16)}</${tag}>`; };
+const naLine = (it, i) => { const [tag, at] = naTag(it); return `<${tag} ${at} class="na-ln${it.on ? ' on' : ''}${it.cls ? ' ' + it.cls : ''}" data-nami="${i}"${it.on ? ' aria-current="page"' : ''}${it.sw !== undefined ? ` role="switch" aria-checked="${it.sw}"` : ''}>${naI(it.ic, 23)}<span><b>${esc(it.l)}</b>${it.d ? `<small>${esc(it.d)}</small>` : ''}</span>${it.cls ? '<i></i>' : ''}${it.n !== '' && it.n !== undefined ? `<u class="na-lnn">${esc(it.n)}</u>` : ''}${it.sw !== undefined ? '<u class="na-swi" aria-hidden="true"></u>' : it.ext ? '<em aria-hidden="true">↗</em>' : naI('right', 16)}</${tag}>`; };
 function naGroups(G, store, sheet) {
   store.items = [];
   return G.map(g => {
     if (!g.items.length) return '';
     if (g.look) {
-      const n = g.items.length, h = g.h ? g.big ? `<p class="na-mh na-mhb">${naI(g.big, 26)}${esc(g.h)}</p>` : `<p class="na-mh">${esc(g.h)}</p>` : '';
+      const n = g.items.length, h = g.h ? `<p class="na-mh">${esc(g.h)}</p>` : '';
       return `<div class="na-mg">${h}<div class="${g.look === 'tiles' ? 'na-tls' : 'na-lns'}"${g.look === 'tiles' ? ` style="--n:${g.n || (n > 4 ? 3 : n)}"` : ''}>${g.items.map(it => (g.look === 'tiles' ? naTile : naLine)(it, store.items.push(it) - 1)).join('')}</div></div>`;
     }
     let h = `<div class="na-mg${g.find ? ' na-find' : ''}">`;
@@ -19807,7 +20042,15 @@ function naNavClick(e) {
   if (!k || (a && (e.ctrlKey || e.metaKey || e.shiftKey))) return;
   if (x || (location.hash || '#printers') === a.getAttribute('href')) { NA.nav = naNavOpen() === k ? '' : k; NA.setOpen = null; naSync(); } else NA.nav = null;
 }
-/** Handy (ganzer Bildschirm) und Tablet (Fläche neben der Leiste): Menü des Bereichs, „Mehr“, Einstellungsgruppen */
+/** Handy: Wohin führt „Zurück“ in der Kopfzeile? Alles, was unter „Mehr“ hängt, hat statt eines Menüs einen Pfeil eine Ebene hinauf
+ *  (vorher klappte dort die Liste aller Einstellungen auf). null = kein Pfeil: Drucker, Modelle, Filament, Drucken */
+function naBackTo(r) {
+  if (!naPhone()) return null;
+  if (NA.sheet) return NA.sheet.startsWith('set:') ? 'set' : NA.sheet === 'set' || NA.sheet === 'helpm' ? 'more' : null;
+  const a = naArea(r), p = naSetCur(r), g = a === 'settings' && p && naSetList().find(x => x[1].includes(p));
+  return a === 'settings' ? (g ? 'set:' + g[0] : p ? 'set' : 'more') : a === 'help' && r.v !== 'agent' ? 'helpm' : a === 'help' || a === 'workshop' && !(naNoSp() && r.sub === 'jobs') || (r.v === 'printers' && !r.one && ['pqueue', 'cams', 'maint'].includes(r.sub)) ? 'more' : null;
+}
+/** Handy (ganzer Bildschirm) und Tablet (Fläche neben der Leiste): Menü des Bereichs, „Mehr“, Einstellungen, Hilfe */
 function naSheet(what) {
   const el = document.getElementById('naSheet'); if (!el || NA.sheet === what) return;
   NA.sheet = what; el.hidden = !what; document.documentElement.classList.toggle('na-open', !!what);
@@ -19815,15 +20058,13 @@ function naSheet(what) {
 }
 function naSheetDraw() {
   const el = document.getElementById('naSheet'); if (!el || !NA.sheet) return;
-  const back = NA.sheet.startsWith('set:');
-  el.innerHTML = (back ? `<button type="button" class="na-back">${naI('right', 16)}<span>${esc(t('amp_more'))}</span></button>` : '') + naGroups((naHk() ? hkSheetOf : naMenuOf)(NA.sheet, naRoute()), naSheetDraw, true);
-  if (back) el.querySelector('.na-back').onclick = () => naSheet('more');
+  el.innerHTML = naGroups((naHk() ? hkSheetOf : naMenuOf)(NA.sheet, naRoute()), naSheetDraw, true);
 }
 /** Name der offenen Seite (Handy-Kopf) */
 function naTitle(r) {
-  if (NA.sheet) return naAreaT(NA.sheet.startsWith('set:') ? 'settings' : NA.sheet);
+  if (NA.sheet) return NA.sheet.startsWith('set:') ? naTa('na_sg_' + NA.sheet.slice(4)) : naAreaT({ set: 'settings', helpm: 'help' }[NA.sheet] || NA.sheet);
   if (r.one) { const x = naAllP().find(y => String(y.p.id) === r.one); if (x) return x.p.name; }
-  const on = naMenuOf(NA.area, r).flatMap(g => g.items).find(x => x.on);
+  const up = naBackTo(r), on = naMenuOf(up === 'more' ? 'more' : up === 'helpm' ? 'helpm' : NA.area, r).flatMap(g => g.items).find(x => x.on);   // Handy: Seiten unter „Mehr“ heißen wie ihre Zeile dort
   return NA.area === 'printers' && (r.sub || 'overview') === 'overview' ? (naSolo() ? naSolo().p.name : naAreaT('printers')) : NA.area === 'settings' && !naSetCur(r) ? naAreaT('settings') : NA.area === 'print' && r.v === 'print' ? naAreaT('print') : on ? on.l : naAreaT(NA.area);
 }
 function naSync() {
@@ -19836,9 +20077,10 @@ function naSync() {
   document.querySelectorAll('#naRail [data-nan]').forEach(b => { const n = b.dataset.nan === 'spools' ? low : b.dataset.nan === 'workshop' ? nO : 0; b.hidden = !n; const s = n > 99 ? '99+' : String(n || ''); if (b.textContent !== s) b.textContent = s; });
   naMenuDraw(r); if (naHk()) hkSync(r);
   const ti = document.querySelector('#naTitle'), tx = naTitle(r), sp = ti.querySelector('span'); if (sp.textContent !== tx) sp.textContent = tx;
-  ti.setAttribute('aria-expanded', String(!!NA.sheet)); ti.setAttribute('aria-label', tx + ', ' + t('na_pages'));
+  const bk = naBackTo(r); ti.classList.toggle('na-tback', !!bk); ti.classList.toggle('na-tone', NA.sheet === 'more');
+  if (bk) ti.removeAttribute('aria-expanded'); else ti.setAttribute('aria-expanded', String(!!NA.sheet)); ti.setAttribute('aria-label', bk ? t('amp_ms_back') + ', ' + tx : tx + ', ' + t('na_pages'));
   const items = [['printers', naHome.printers], ['models', naHome.models], ['print', naHome.print], naNoSp() ? ['jobs', '#jobs'] : ['spools', naHome.spools], ['more', '#']];
-  const act = NA.sheet === 'more' || NA.sheet.startsWith('set:') ? 'more' : naNoSp() && r.sub === 'jobs' ? 'jobs' : ['workshop', 'settings', 'help'].includes(NA.area) ? 'more' : NA.area;
+  const act = ['more', 'set', 'helpm'].includes(NA.sheet) || NA.sheet.startsWith('set:') || (naPhone() && naBackTo(r)) ? 'more' : naNoSp() && r.sub === 'jobs' ? 'jobs' : ['workshop', 'settings', 'help'].includes(NA.area) ? 'more' : NA.area;
   const hkB = naHk(), bL = k => k === 'jobs' ? t('tab_history') : naAreaT(k), bI = k => k === 'jobs' ? 'workshop' : k === 'print' && hkB ? 'plus' : k;
   const bh = items.map(([k, href]) => `<a href="${href}" data-nabar="${k}" class="${k === 'print' ? 'na-go' : ''}${k === act ? ' on' : ''}"${k === act ? ' aria-current="page"' : ''}${k === 'more' ? ' role="button"' : ''}>${naI(bI(k), k === 'print' && hkB ? 28 : hkB ? 25 : 23)}<span>${esc(bL(k))}</span>${k === 'spools' && low && !hkB ? `<b>${low}</b>` : k === 'more' && nO ? `<b>${nO}</b>` : ''}</a>`).join('');
   if (bh !== NA.bar) { NA.bar = bh; document.getElementById('naBar').innerHTML = bh; }
@@ -20013,7 +20255,7 @@ function naRow(prov, p) {
   const txt = j ? [naState(p), j.title || j.name, !j.paused && j.remain_min > 0 ? naDone(j.remain_min) : ''].filter(Boolean).join(', ') : [naState(p), p.last ? t(p.last.status === 3 ? 'pr_last_fail' : 'pr_last_done', { n: p.last.title, t: ago(p.last.end) }) : ''].filter(Boolean).join(', ');
   const dots = (p.slots || []).filter(sl => sl.material && sl.color && !sl.locked).slice(0, 8).map(sl => { const s = naSp(sl); return `<i style="background:${esc((s && s.color) || sl.color)}"></i>`; }).join('');
   return `<section class="na-row${p.online ? '' : ' na-off'}" data-nap="${esc(p.id)}"><a class="na-rl" href="${naPUrl(p)}"><span class="na-rp">${printerPic(p) || printerArt(p.model || p.name, {})}</span><span class="na-rt"><b>${esc(p.name)}</b><small>${esc(txt)}</small>${j ? `<span class="na-pb"><i style="width:${pct}%"></i></span>` : ''}</span></a>
-    ${j ? `<b class="na-rpct">${pct} %</b>` : dots ? `<span class="na-dots" aria-hidden="true">${dots}</span>` : ''}${!j && p.online && !p.busy && ps_ok() && PS_PROVS.includes(prov) ? `<a class="btn sm" href="#print" data-pkey="${k}">${esc(t('tab_print'))}</a>` : ''}${!p.online && !p.locked && !p.ro && p.host && p.amp_err === 'unreach' ? `<button type="button" class="btn sm" data-ampdoc="${esc(p.id)}">${esc(t('amp_doc_btn'))}</button>` : ''}</section>`;
+    ${j ? `<b class="na-rpct">${pct} %</b>` : dots ? `<span class="na-dots" aria-hidden="true">${dots}</span>` : ''}${!j && p.online && !p.busy && ps_ok() && PS_PROVS.includes(prov) ? `<a class="btn sm" href="#print" data-pkey="${k}">${esc(t('tab_print'))}</a>` : ''}${!p.online && !p.locked && !p.ro && p.host && p.amp_err === 'unreach' ? `<button type="button" class="btn sm" data-ampdoc="${esc(p.id)}">${esc(t(ampDocKey()))}</button>` : ''}</section>`;
 }
 /** Ersetzt die Kartenliste in drawPrinters (build_web.py). all = sortiert wie eingestellt */
 function naCards(all) {
@@ -20131,7 +20373,7 @@ function naMore(card, p, hide, only) {
   const bs = [...card.querySelectorAll('.amp-pmenu .smenu-l > button')].filter(b => only ? only.some(k => k !== 'amppf' && k in b.dataset) : !hide.some(k => k in b.dataset));
   if (!only) { const ph = card.querySelector('.pc-pic[data-act="photo"]'); if (ph) { const b = document.createElement('button'); b.type = 'button'; Object.assign(b.dataset, ph.dataset); b.textContent = t('pr_photo'); bs.unshift(b); } }
   if (!bs.length) return '';
-  return `<div class="na-more">${bs.map(b => { const bad = b.classList.contains('bad'); b.className = 'na-mr' + (bad ? ' bad' : ''); b.innerHTML = `<span>${esc(b.textContent)}</span>${naI('right', 16)}`; return b.outerHTML; }).join('')}</div>`;
+  return `<div class="na-more">${bs.map(b => { const bad = b.classList.contains('bad'); b.className = 'na-mr' + (bad ? ' bad' : ''); const pc = b.querySelector('.amp-prochip'), pro = pc ? ' ' + pc.outerHTML : ''; if (pc) pc.remove(); b.innerHTML = `<span>${esc(b.textContent)}${pro}</span>${naI('right', 16)}`; return b.outerHTML; }).join('')}</div>`;
 }
 /** Seite „Fächer“: eine Zeile je Fach mit Spule, Rest und Knöpfen (gleiche Aktionen wie die Fachkarte) */
 function naSlotRow(prov, p, sl) {
@@ -20334,8 +20576,9 @@ function naSettings(group) {
   for (const [, ps_] of NA_SET) for (const k of ps_) { const d = document.createElement('div'); d.dataset.nas = k; d.hidden = k !== page; (P[k] || []).forEach(e => { e.hidden = false; d.append(e); }); wrap.append(d); }
   if (!page) {   // alle Einstellungen auf einen Blick
     const box = document.createElement('div');
-    box.innerHTML = naHead(t('tab_settings')) + `<div class="na-sh">${naSetList().map(([g, ps_]) => `<section class="na-shg"><h2>${naI(NA_GI[g], 22)}${esc(naTa('na_sg_' + g))}</h2><div class="na-sht">${ps_.map(p => `<a href="#settings/${p}"><span class="na-shi">${naI(NA_PI[p], 22)}</span><span><b>${esc(naTa('na_s_' + p))}</b><small>${esc(naTa('na_d_' + p))}</small></span></a>`).join('')}</div></section>`).join('')}</div>`;
-    wrap.hidden = true; view.replaceChildren(...box.childNodes, wrap); window.scrollTo(0, 0); return;
+    if (naPhone()) box.innerHTML = naHead(t('tab_settings')) + `<div class="na-sh na-shl"><div class="na-lns">${naSetList().map(([g, ps_]) => naLine({ l: naTa('na_sg_' + g), ic: NA_GI[g], d: naGrpTxt(g, ps_) }, g)).join('')}</div></div>`;   // Handy: dieselben sechs Zeilen wie im Menü
+    else box.innerHTML = naHead(t('tab_settings')) + `<div class="na-sh">${naSetList().map(([g, ps_]) => `<section class="na-shg"><h2>${naI(NA_GI[g], 22)}${esc(naTa('na_sg_' + g))}</h2><div class="na-sht">${ps_.map(p => `<a href="#settings/${p}"><span class="na-shi">${naI(NA_PI[p], 22)}</span><span><b>${esc(naTa('na_s_' + p))}</b><small>${esc(naTa('na_d_' + p))}</small></span></a>`).join('')}</div></section>`).join('')}</div>`;
+    wrap.hidden = true; view.replaceChildren(...box.childNodes, wrap); view.querySelectorAll('.na-shl [data-nami]').forEach(b => { b.onclick = () => naSheet('set:' + b.dataset.nami); }); window.scrollTo(0, 0); return;
   }
   for (const d of wrap.children) {   // Name der Seite über ihren Karten (nur, wenn mehrere nebeneinander stehen); gleiche Kartenüberschrift weglassen
     const n = t('na_s_' + d.dataset.nas); d.querySelectorAll(':scope > .card > h2').forEach(h => { if (h.textContent.trim() === n.trim()) h.classList.add('na-sr'); });
@@ -20362,5 +20605,290 @@ if (naHas()) {
   api('settings_get').then(r => naNoSpSet(!!((r && r.settings) || {}).amp_spools_off)).catch(() => {});
 }
 if (naOn()) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', naBuild); else naBuild(); }
+
+// ── AllMyPrinters Pro in der Handy-App (26.12.2026, User: Kaufseite A, „bau das für Android als erstes“) ─────────────────────────
+// iPhone (Apple, info.store 'apple'; NICHT info.billing, sonst zeigten Agenten 0.40.0 dort Google-Texte): gleiche Seiten, Kauf im App Store.
+// Kaufen geht nur, wo das Handy es kann (native info.billing, Android ab 0.29.0) und der Server den Verkauf freigibt (Plan-Feld shop:'buy',
+// Admin → Bezahlen → App-Käufe). Sonst ist von all dem nichts zu sehen. Preise kommen immer vom Store, nie aus dieser Datei.
+// Ob Pro gilt, entscheidet der Server: Kauf-Token → api/app-pro.php → neuer signierter Plan (AMP.plan.adopt). Ein Pro gilt in App und Agent:
+//   App ohne Agent  → Plan der App (AMP.plan)
+//   App gekoppelt   → diese Datei kommt vom Agenten, das Handy ist über window.AMPApp da; Kauf hängt den Agenten gleich mit an (plan_token)
+//   Agent hat Pro   → die App bekommt es über den signierten Plan des Agenten 30 Tage lang mit (op 'agent')
+const PK = { can: false, apple: false, id: '', v: '', p: null, st: null, stAt: 0, agents: [], busy: null, from: '', fail: '', key: 'yearly', dbl: false };
+const pkPhone = () => !!window.AMPNative && (agApp() || !!(AMP.inApp && window.AMPApp));
+const pkNat = (m, a = {}) => agApp() ? AMP.native(m, a) : window.AMPApp.call(m, a);
+const pkUrl = () => { try { return localStorage.getItem('amp_pro_url') || 'https://allmyprinters.com/api/app-pro.php'; } catch (e) { return 'https://allmyprinters.com/api/app-pro.php'; } };
+const pkLs = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; };
+/** Plan der App: ohne Agent der geprüfte, gekoppelt der zuletzt vom Server geholte (nur für die Anzeige; was gilt, prüft der Agent selbst) */
+const pkPlan = () => agApp() ? AMP.plan.status() : PK.p;
+const pkShop = () => { const s = PK.can && pkPlan(); return !!(s && s.shop === 'buy' && !(AMP.agent && (ampPlanS() || {}).plan === 'pro')); };
+const pkS = () => PK.apple ? 'App Store' : 'Google Play';   // Store dieses Handys; Texte mit eigener Beugung fürs iPhone in amp-i18n.js AMP_I18N_IOS
+const pkStore = () => ({ apple: 'App Store', google: 'Google Play' })[(pkPlan() || {}).src] || pkS();
+const pkOwn = s => !!s && s.src === (PK.apple ? 'apple' : 'google');   // im Store dieses Handys gekauft
+const pkT = (k, o) => t('amp_kp_' + k, Object.assign({ s: pkS() }, o));
+/** Fehlerkürzel aus dem Store → Satz */
+const pkErr = c => { const k = 'amp_kp_e_' + c, m = t(k, { s: pkS() }); return m === k ? pkT('e_error') : m; };
+const pkDay = d => { const x = new Date(String(d).slice(0, 10) + 'T12:00:00'); return isNaN(x) ? '' : x.toLocaleDateString(LANG, { day: 'numeric', month: 'long', year: 'numeric' }); };
+const pkPay = tok => { try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(tok).split('.')[0].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))); } catch (e) { return null; } };
+const PK_I = { slice: 'M12 3l8 4-8 4-8-4zM4 12l8 4 8-4M4 17l8 4 8-4', euro: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.5 8.8a4 4 0 1 0 0 6.4M7 11h6M7 13.2h5', plug: 'M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',
+  cam: 'M3 7h12v10H3zM15 11l6-3v8l-6-3', ok: 'M5 12.5l4.5 4.5L19 7.500', x: 'M6 6l12 12M18 6L6 18', back: 'M15 5l-7 7 7 7', pc: 'M3 5h18v11H3zM8 20h8M12 16v4', phone: 'M7 3h10v18H7zM11 18h2',
+  star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9L12 16.9l-5.3 2.8 1.1-5.9L3.5 9.7l5.9-.8z' };
+const pkI = k => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${PK_I[k]}"/></svg>`;
+
+/** Aufruf an den Server; wirft Error(code) */
+async function pkPost(b) {
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+  try {
+    const r = await fetch(pkUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store', signal: ac.signal, body: JSON.stringify(Object.assign({ id: PK.id, v: PK.v, p: PK.apple ? 'ios' : 'android' }, b)) });
+    const j = await r.json().catch(() => null);
+    if (!j || !j.ok) throw new Error((j && j.error) || 'http_' + r.status);
+    PK.agents = j.agents || PK.agents;
+    if (agApp()) await AMP.plan.adopt(j.token); else { const p = pkPay(j.token); if (p) PK.p = p; }
+    return j;
+  } catch (e) { throw e && e.name === 'AbortError' ? new Error('net') : e instanceof TypeError ? new Error('net') : e; }
+  finally { clearTimeout(tm); }
+}
+/** Signierter Plan des Agenten (Beweis, dass dieses Handy zu ihm gehört); '' ohne Agent */
+const pkAgentTok = async () => { if (agApp() || !AMP.remote) return ''; try { return String((await AMP.remote('plan_token')).token || ''); } catch (e) { return ''; } };
+async function pkState(force) {
+  if (!force && PK.st && Date.now() - PK.stAt < 60000) return PK.st;
+  const s = await pkNat('billing', { op: 'state' }); PK.st = s; PK.stAt = Date.now(); return s;
+}
+/** Vorhandene Käufe an den Server geben (neu installiert, zweites Handy, Agent neu gekoppelt, Server war beim Kauf nicht erreichbar).
+ *  → 'ok' | 'none' | 'pending' | 'wait' (Server nicht erreichbar, Kauf ist aber da) */
+function pkSync(force) {
+  if (PK.busy) return PK.busy;
+  return (PK.busy = (async () => {
+    const s = await pkState(force), own = (s.owned || []).filter(o => !o.suspended), o = own.find(x => x.state === 'purchased');
+    if (!o) { if (!s.ownedErr) pkLs('amp_pk_wait', null); return own.some(x => x.state === 'pending') ? 'pending' : 'none'; }
+    try {
+      const at = await pkAgentTok(), j = await pkPost({ op: PK.apple ? 'apple' : 'google', token: o.token, product: o.product, ...(at ? { agent: at } : {}) });
+      pkLs('amp_pk_wait', null); PK.dbl = !!(j.agent && !j.agent.ok && j.agent.err === 'has'); PK.fail = j.agent && !j.agent.ok ? j.agent.err || '' : '';
+      if (PK.apple) pkNat('billing', { op: 'done', ids: own.map(x => x.id).filter(Boolean) }).catch(() => {});   // erst jetzt gilt der Kauf bei Apple als ausgeliefert
+      if (j.agent && j.agent.ok) { try { await AMP.remote('plan_refresh'); } catch (e) {} ampFeatC = null; await ampFeat('agent'); }
+      return j.plan === 'pro' ? 'ok' : 'none';
+    } catch (e) {
+      if (e.message === 'pending') return 'pending';
+      if (['bad', 'not_paid', 'mismatch'].includes(e.message)) { pkLs('amp_pk_wait', null); return 'none'; }
+      pkLs('amp_pk_wait', '1'); return 'wait';
+    }
+  })().finally(() => { PK.busy = null; }));
+}
+
+// ── Fenster über der ganzen Seite: die Druckseite darunter bleibt stehen, nach dem Kauf geht es dort weiter ──
+function pkDlg() {
+  let d = document.getElementById('ampKp');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'ampKp'; d.className = 'amp-kp'; d.tabIndex = -1; d.setAttribute('aria-label', 'AllMyPrinters Pro'); document.body.appendChild(d);
+    d.addEventListener('close', () => { if (!d.open) d.innerHTML = ''; });   // kommt verspätet: inzwischen wieder geöffnet → stehen lassen
+    d.addEventListener('click', e => {
+      const b = e.target.closest('[data-kp]'); if (!b) return;
+      const a = b.dataset.kp;
+      if (a === 'x') d.close();
+      else if (a === 'key') { PK.key = b.dataset.k; pkBuyDraw(); const n = d.querySelector(`[data-k="${PK.key}"]`); if (n) n.focus(); }
+      else if (a === 'go') pkBuy();
+      else if (a === 'retry') pkOpen(PK.from, true);
+      else if (a === 'restore') pkRestore(b);
+      else if (a === 'manage') pkNat('billing', { op: 'manage' }).catch(() => {});
+      else if (a === 'agent') { d.close(); location.hash = 'settings/agent'; }
+      else if (a === 'on') { d.close(); if (typeof PK.go === 'function') { const g = PK.go; PK.go = null; g(); } }
+    });
+  }
+  return d;
+}
+const pkClose = () => { const d = document.getElementById('ampKp'); if (d && d.open) { d.close(); return true; } const l = document.getElementById('ampKl'); if (l && l.open) { l.close(); return true; } return false; };
+const pkShow = h => { const d = pkDlg(); d.innerHTML = `<div class="kp">${h}</div>`; if (!d.open) d.showModal(); d.focus({ preventScroll: true }); d.scrollTop = 0; };
+const pkHead = x => `<div class="kp-t"><button type="button" class="kp-b" data-kp="x" aria-label="${esc(t('close'))}">${pkI('back')}</button><span>AllMyPrinters Pro</span></div>`;
+const pkRow = (i, b, s) => `<div class="kp-r"><span class="kp-i">${pkI(i)}</span><span><b>${esc(b)}</b><small>${esc(s)}</small></span></div>`;
+const pkL = () => ['de', 'en', 'fr', 'es', 'it', 'nl'].includes(LANG) ? LANG : 'en';
+const pkWeb = p => `https://allmyprinters.com/${pkL()}/${p}/?app=1`;   // ?app=1: Ansicht ohne Wege zum Kauf auf der Website (Store-Regeln)
+const pkLinks = () => {
+  return `<div class="kp-f"><button type="button" data-kp="restore">${esc(pkT('re'))}</button><a href="${pkWeb('pro/terms')}" target="_blank" rel="noopener">${esc(pkT('terms'))}</a><a href="${pkWeb('app-privacy')}" target="_blank" rel="noopener">${esc(pkT('priv'))}</a></div>`; };
+
+/** Kaufseite öffnen (aus der Grenze, einer gesperrten Funktion oder den Einstellungen) */
+async function pkOpen(from, force) {
+  PK.from = from || '';
+  const s = pkPlan();
+  if ((s && s.plan === 'pro') || (AMP.agent && (ampPlanS() || {}).plan === 'pro')) { pkActive(); return; }
+  if (!pkShop()) return;
+  pkShow(`<div class="kp-hero"><button type="button" class="kp-x" data-kp="x" aria-label="${esc(t('close'))}">${pkI('x')}</button></div>
+    <div class="kp-buy" id="kpBuy"><h1>${esc(pkT('h'))}</h1><p>${esc(pkT('p'))}</p><div id="kpOffer"><p class="kp-n">${esc(pkT('load'))}</p></div></div>
+    <div class="kp-m"><h2>${esc(pkT('in'))}</h2>${pkRow('slice', pkT('1h'), pkFree() ? pkT('1p', { n: pkFree() }) : pkT('1q'))}${pkRow('euro', pkT('2h'), pkT('2p'))}${pkRow('plug', pkT('3h'), pkT('3p'))}${pkRow('cam', pkT('4h'), pkT('4p'))}
+      <section class="kp-g"><h2>${esc(pkT('ah'))}</h2><p>${esc(pkT(agApp() ? 'ap' : 'ap2'))}</p><ul>${pkT('al').split('|').map(x => `<li>${pkI('ok')}<span>${esc(x)}</span></li>`).join('')}</ul></section>
+      ${agApp() ? `<div class="kp-s"><span><b>${esc(pkT('hah'))}</b><small>${esc(pkT('hap'))}</small></span><button type="button" class="btn" data-kp="agent">${esc(pkT('hab'))}</button></div>` : ''}${pkLinks()}</div>`);
+  let st = null; try { st = await pkState(force); } catch (e) { st = { ok: false, err: 'error', products: {}, owned: [] }; }
+  if (!document.getElementById('kpOffer')) return;
+  if ((st.owned || []).some(o => !o.suspended)) { pkAfter(await pkSync(), true); return; }   // schon gekauft (anderes Handy, neu installiert): nie ein zweites Mal verkaufen
+  pkBuyDraw();
+}
+const pkFree = () => { const sl = (pkPlan() || {}).sl || {}; return +(agApp() ? sl.free : sl.agent) || 0; };
+/** Preis je Monat beim Jahresabo und Ersparnis, aus den Preisen von Google gerechnet */
+function pkCalc(P) {
+  const y = P.yearly, m = P.monthly; if (!y || !m || y.cur !== m.cur || !(m.micros > 0)) return null;
+  const v = Math.round(y.micros / 12e4) / 100, n = /\d(?:[\d.,'’\s\u00a0\u202f]*\d)?/.exec(y.price || ''), c = n && /([.,])\d\d$/.exec(n[0]);
+  let per = '';   // gleiche Schreibweise wie der Preis vom Store („€ 24,99“ → „€ 2,08“, Testkauf 26.12.2026), sonst die der Sprache
+  if (c && v < 1000) per = y.price.replace(n[0], v.toFixed(2).replace('.', c[1]));
+  else try { per = new Intl.NumberFormat(LANG, { style: 'currency', currency: y.cur }).format(v); } catch (e) { return null; }
+  return { per, off: Math.floor((1 - y.micros / (12 * m.micros)) * 100) };
+}
+function pkBuyDraw(err) {
+  const box = document.getElementById('kpOffer'); if (!box) return;
+  const P = (PK.st || {}).products || {}, ks = ['yearly', 'monthly'].filter(k => P[k]);
+  if (!ks.length) {
+    const c = (PK.st || {}).err || 'error';
+    box.innerHTML = `<p class="kp-e" role="alert">${esc(pkErr(c))}</p>${c === 'unavailable' ? '' : `<button type="button" class="kp-go" data-kp="retry">${esc(pkT('retry'))}</button>`}`; return;
+  }
+  if (!ks.includes(PK.key)) PK.key = ks[0];
+  const c = pkCalc(P), y = PK.key === 'yearly', pr = P[PK.key].price;
+  const card = k => `<button type="button" role="radio" aria-checked="${PK.key === k}" class="${PK.key === k ? 'on' : ''}" data-kp="key" data-k="${k}"><b>${esc(pkT(k === 'yearly' ? 'y' : 'm'))}</b><strong>${esc(P[k].price)}</strong><small>${k === 'yearly'
+    ? (c ? esc(pkT('y1', { p: c.per })) + (c.off > 0 ? '<br>' + esc(pkT('y2', { n: c.off })) : '') : '') : esc(pkT('m1'))}</small></button>`;
+  box.innerHTML = `<div class="kp-w" role="radiogroup" aria-label="${esc(pkT('plan'))}">${ks.map(card).join('')}</div>${err ? `<p class="kp-e" role="alert">${esc(err)}</p>` : ''}
+    <button type="button" class="kp-go" data-kp="go"${PK.wait ? ' disabled' : ''}>${esc(pkT(y ? 'goy' : 'gom', { p: pr }))}</button><p class="kp-n">${esc(pkT(y ? 'finey' : 'finem', { p: pr }))}${P[PK.key].cur === 'EUR' ? ' ' + esc(pkT('vat')) : ''} ${esc(pkT('finew'))}</p>`;
+}
+async function pkBuy() {
+  if (PK.wait) return;
+  PK.wait = true; pkBuyDraw();
+  let r; try { const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('amp-app|' + PK.id))); r = await pkNat('billing', { op: 'buy', key: PK.key, h: [...d].map(x => x.toString(16).padStart(2, '0')).join('') }); }
+  catch (e) { r = { state: 'error', err: 'error' }; }
+  PK.wait = false;
+  if (r.state === 'purchased' || r.state === 'owned') { PK.stAt = 0; pkLs('amp_pk_wait', '1'); pkShow(`${pkHead()}<div class="kp-m"><p class="kp-n">${esc(pkT('check'))}</p></div>`); pkAfter(await pkSync(true)); return; }
+  if (r.state === 'pending') { pkAfter('pending'); return; }
+  if (r.state === 'cancel') { pkBuyDraw(); return; }
+  pkBuyDraw(pkErr(r.err));
+}
+/** Seite nach dem Kauf bzw. nach dem Wiederherstellen */
+function pkAfter(res, had) {
+  if (res === 'ok') {
+    const lim = PK.from === 'slice';
+    pkShow(`<div class="kp-m kp-top"><div class="kp-ok">${pkI('ok')}</div><h1>${esc(pkT('okh'))}</h1><p>${esc(pkT('okp'))}</p>${pkNote()}<button type="button" class="btn pri kp-wd" data-kp="on">${esc(pkT(lim ? 'okbs' : 'okb'))}</button>
+      ${agApp() ? `<section class="kp-g"><h2>${esc(pkT('rh'))}</h2><p>${esc(pkT('rp'))}</p><button type="button" class="btn kp-wd" data-kp="agent">${esc(pkT('rb'))}</button></section>` : ''}</div>`);
+    pkRefresh(); return;
+  }
+  if (res === 'pending' || res === 'wait') { const w = res === 'wait';
+    pkShow(`${pkHead()}<div class="kp-m"><h1>${esc(pkT(w ? 'wait_h' : 'pend_h'))}</h1><p>${esc(pkT(w ? 'wait_p' : 'pend_p'))}</p><button type="button" class="btn kp-wd" data-kp="retry">${esc(pkT('retry'))}</button></div>`); return; }
+  if (had) { if (document.getElementById('kpOffer')) pkBuyDraw(pkT('e_error')); } else pkShow(`${pkHead()}<div class="kp-m"><p class="kp-e" role="alert">${esc(pkT('e_error'))}</p></div>`);
+}
+const pkNote = () => PK.dbl ? `<p class="kp-hint">${esc(pkT('dbl'))}</p>` : PK.fail === 'max' ? `<p class="kp-hint">${esc(pkT('max'))}</p>` : !agApp() ? `<p class="kp-hint">${esc(pkT('aok'))}</p>` : '';
+async function pkRestore(b) {
+  b.disabled = true; if (PK.apple) await pkNat('billing', { op: 'restore' }).catch(() => {});   // Apple gleicht Käufe nur auf Wunsch ab (fragt evtl. nach dem Passwort)
+  const r = await pkSync(true).catch(() => 'wait'); if (b.isConnected) b.disabled = false;
+  if (r === 'ok') { pkAfter('ok'); return; }
+  if (r === 'none') toast(pkT('reno')); else pkAfter(r);
+}
+/** Pro ist da: Abo ansehen, verwalten, Agenten – oder „kommt von deinem Agenten“ */
+async function pkActive() {
+  const s = pkPlan() || {}, ag = ampPlanS(), viaAg = agApp() ? s.src === 'agent' : !(s.plan === 'pro' && s.src !== 'agent');
+  if (viaAg) {
+    const until = agApp() ? s.until : ag && ag.until;
+    pkShow(`${pkHead()}<div class="kp-m"><h1>${esc(pkT('agh'))}</h1><p>${esc(pkT(agApp() ? 'agp' : 'agp2'))}</p>${until ? `<div class="kp-st"><dl><dt>${esc(pkT(agApp() ? 'here' : 'until'))}</dt><dd>${esc(pkDay(until))}</dd></dl></div>` : ''}
+      ${agApp() ? `<p class="kp-hint">${esc(pkT('agn'))}</p>` : ''}<button type="button" class="btn pri kp-wd" data-kp="x">${esc(pkT('okb'))}</button></div>`);
+    return;
+  }
+  const draw = () => pkShow(`${pkHead()}<div class="kp-m"><h1>${esc(pkT('onh'))}</h1><div class="kp-st"><dl><dt>${esc(pkT('plan'))}</dt><dd>${esc(s.key ? pkT(s.key === 'monthly' ? 'm' : 'y') : 'Pro')}</dd>${s.src === 'grant' ? '' : `<dt>${esc(pkT('from'))}</dt><dd>${esc(pkStore())}</dd>`}
+      ${s.until ? `<dt>${esc(pkT(s.renew ? 'renew' : 'until'))}</dt><dd>${esc(pkDay(s.until))}</dd>` : ''}</dl></div>${pkOwn(s) ? `<button type="button" class="btn kp-wd" data-kp="manage">${esc(pkT('manage'))}</button><div class="kp-f"><a href="${pkWeb('pro/withdraw')}" target="_blank" rel="noopener">${esc(pkT('wd'))}</a><a href="${pkWeb('pro/terms')}" target="_blank" rel="noopener">${esc(pkT('terms'))}</a></div>` : ''}${s.src === 'grant' ? `<p class="kp-hint">${esc(pkT('gift'))}</p>` : ''}
+      ${PK.dbl ? `<p class="kp-hint">${esc(pkT('dbl'))}</p>` : ''}<h2 class="kp-h2">${esc(pkT('for'))}</h2>${pkRow('phone', pkT('phone'), pkT('phone_p'))}${PK.agents.map(a => pkRow('pc', pkT('agent', { c: a.code }), pkT('agent_p'))).join('')}
+      ${agApp() && s.src !== 'grant' ? `<button type="button" class="btn kp-wd" data-kp="agent">${esc(pkT(PK.agents.length ? 'more' : 'rb'))}</button>` : ''}</div>`);
+  draw();
+  try { await pkPost({ op: 'info' }); const d = document.getElementById('ampKp'); if (d && d.open && d.querySelector('.kp-st')) { Object.assign(s, pkPlan()); const y = d.scrollTop; draw(); d.scrollTop = y; } } catch (e) {}
+}
+window.ampBuy = f => { pkOpen(f || ''); };
+
+// ── Grenze „Slices für heute aufgebraucht“ (aus amp-views ampSliceMany, wenn gekauft werden kann) ──
+function pkLimit(r) {
+  let d = document.getElementById('ampKl'); if (d && d.open) return;
+  if (!d) { d = document.createElement('dialog'); d.id = 'ampKl'; d.className = 'hk-ask amp-kl'; document.body.appendChild(d);
+    d.addEventListener('click', e => { const b = e.target.closest('[data-kl]'); if (e.target === d || (b && b.dataset.kl === 'no')) { d.close(); return; } if (!b) return; d.close(); if (b.dataset.kl === 'buy') pkOpen('slice'); else location.hash = 'agent'; }); }
+  const ag = agApp() && +r.agent > +r.limit;
+  d.innerHTML = `<h2>${esc(pkT('lh', { n: r.limit }))}</h2><p>${esc(pkT('lp', { n: r.limit }))}</p><div class="kl-b"><button type="button" class="btn pri" data-kl="buy">${esc(pkT('lb'))}</button><small id="klPr"></small>
+    ${ag ? `<button type="button" class="btn" data-kl="agent">${esc(pkT('la', { n: r.agent }))}</button>` : ''}<button type="button" class="btn ghost" data-kl="no">${esc(pkT('ll'))}</button></div>`;
+  d.showModal();
+  PK.go = () => { const g = document.getElementById('hkGo') || document.getElementById('pgo'); if (g) g.scrollIntoView({ block: 'center' }); };
+  pkState().then(s => { const P = s.products || {}, x = document.getElementById('klPr'); if (x && P.monthly && P.yearly) x.textContent = pkT('lpr', { m: P.monthly.price, y: P.yearly.price }); }).catch(() => {});
+}
+window.ampLimit = r => { if (!pkShop() || !r || r.error !== 'too_many' || !(+r.limit > 0)) return false; setTimeout(() => pkLimit(r), 0); return true; };
+
+// ── Einstellungen: Eintrag „Pro“ ganz oben (Übersicht der neuen Ansicht) bzw. als Karte (bisherige Ansicht) ──
+function pkEntry() {
+  const s = PK.can && pkPlan(), pro = s && s.plan === 'pro', agp = AMP.agent && (ampPlanS() || {}).plan === 'pro';
+  if (!(pro || pkShop() || (agp && PK.can))) return null;
+  const on = !!(pro || agp), sub = pro && s.src === 'agent' || (agp && !pro) ? pkT('seta') : pro && s.until ? pkT(s.renew ? 'setr' : 'setu', { d: pkDay(s.until) }) : on ? '' : pkT('set');
+  return { on, sub, l: on ? pkT('seton') : 'AllMyPrinters Pro' };
+}
+/** Handy: „Mehr“ zeigt die Einstellungen direkt, die Übersicht mit dem Eintrag oben gibt es dort nicht (Testkauf 26.12.2026) → eigene Zeile, amp-na.js */
+window.ampKpMenu = () => { const e = pkEntry(); return e ? { l: e.l, d: e.sub, ic: 'star', act: () => pkOpen('set') } : null; };
+function pkSet() {
+  document.querySelectorAll('[data-pkcode]').forEach(e => { if (PK.code && e.hidden) { e.textContent = pkT('code', { c: PK.code }); e.hidden = false; } });   // Einstellungen → Version: für Support und Testverkauf (Admin → App-Käufe)
+  const E = pkEntry(), old = document.getElementById('ampKpSet');
+  const h = (location.hash.slice(1) || '').split('/'), here = h[0] === 'settings';
+  if (!here || !E) { if (old) old.remove(); return; }
+  const { on, sub } = E, sig = (on ? 1 : 0) + sub, sh = view.querySelector('.na-sh');
+  if (old && old.dataset.s === sig && old.isConnected) return;
+  if (old) old.remove();
+  const row = `<a href="#settings" role="button" class="kp-set" data-ampbuy="set"><span class="na-shi">${pkI(on ? 'ok' : 'slice')}</span><span><b>${esc(E.l)}</b><small>${esc(sub)}</small></span></a>`;
+  const e = document.createElement('section'); e.id = 'ampKpSet'; e.dataset.s = sig;
+  if (sh && !h[1] && sh.classList.contains('na-shl')) { e.className = 'na-lns'; e.innerHTML = naLine({ l: E.l, d: sub, ic: 'star' }, 'pro').replace('data-nami="pro"', 'data-ampbuy="set"'); sh.prepend(e); }   // Handy: Zeile wie im Menü
+  else if (sh && !h[1]) { e.className = 'na-shg'; e.innerHTML = `<h2>${pkI('star')}Pro</h2><div class="na-sht">${row}</div>`; sh.prepend(e); }
+  else { const c = view.querySelector('.amp-set'); if (!c || naOn()) return; e.className = 'card amp-card'; e.innerHTML = row; c.before(e); }
+}
+/** iPhone in der gekoppelten Ansicht: Kann man hier kaufen, dürfen die Sperr-Hinweise „Pro“ sagen (sonst bleiben sie neutral, agent-i18n.js IOS) */
+function pkIosTx() {
+  const T = window.AMP_AGENT_TX, S = window.FM && window.FM.S; if (!PK.apple || !T || !S || !pkShop()) return;
+  ['amp_pro_h', 'amp_pro_p'].forEach(k => { const v = (T[LANG] || {})[k] || (T.en || {})[k]; if (v) S[k] = v; });
+}
+function pkRefresh() {
+  // Seite darunter neu: sie zeigte nach dem Kauf noch „Kostenlos“ bzw. das Schloss, bis man „Jetzt prüfen“ tippte (Testkauf 26.12.2026)
+  try { if (document.getElementById('splan')) ampPlanDraw(); if ((ampPlanS() || {}).plan === 'pro' && view.querySelector('.amp-pro-note, .amp-pro-page')) render(); if (typeof NA !== 'undefined' && NA.sheet) naSheetDraw(); } catch (e) {}
+  pkIosTx(); pkSet(); if (agApp() || AMP.agent) { try { ampXNav(true); } catch (e) {} } document.dispatchEvent(new CustomEvent('amp-pro')); }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-ampbuy]'); if (!b) return; e.preventDefault(); const dl = b.closest('dialog'); if (dl && dl.open) dl.close(); pkOpen(b.dataset.ampbuy); });
+
+/** Kurzform der App-Kennung (die ersten 8 Zeichen ihres Prüfwerts, wie der Agent-Code) */
+const pkCode = async () => { const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('amp-app|' + PK.id))); PK.code = [...d.subarray(0, 4)].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase(); pkSet(); };
+/** Start: Kann dieses Handy kaufen? Dann Kennung abgleichen, Stand holen und vorhandene Käufe still übernehmen */
+async function pkInit() {
+  if (!pkPhone()) return;
+  let i; try { i = await pkNat('info'); } catch (e) { return; }
+  if (!i || !(i.billing || i.store === 'apple')) return;
+  PK.apple = i.store === 'apple';
+  PK.v = /^\d{1,3}\.\d{1,3}\.\d{1,4}/.test(i.version || '') ? i.version : '0.0.0';
+  let nid = ''; try { nid = (await pkNat('billing', { op: 'pid' })).id || ''; } catch (e) {}
+  if (agApp()) {
+    await AMP.plan.ready();
+    if (nid && nid !== AMP.plan.id()) AMP.plan.id(nid);   // gekoppelt war schon eine Kennung vergeben → dieselbe nehmen, sonst ginge das Pro vom Agenten beim Trennen verloren
+    PK.id = AMP.plan.id(); if (nid !== PK.id) pkNat('billing', { op: 'pid', id: PK.id }).catch(() => {});
+    PK.can = true; await pkCode();
+  } else {
+    if (!nid) { nid = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); await pkNat('billing', { op: 'pid', id: nid }).catch(() => {}); }
+    PK.id = nid; await pkCode(); await ampFeat('agent');
+    try { await pkPost({ op: 'info' }); } catch (e) { return; }   // Server kennt den Verkauf noch nicht oder ist nicht erreichbar → nichts zeigen
+    PK.can = true;
+    const s = ampPlanS() || {};
+    // Agent hat Pro (nicht über dieses Handy): der App mitgeben, damit es auch ohne Kopplung weiter gilt. Höchstens einmal am Tag
+    if (s.plan === 'pro' && (PK.p || {}).plan !== 'pro' || (PK.p || {}).src === 'agent') { const day = new Date().toDateString(); if (pkLs('amp_pk_ag') !== day) { const at = await pkAgentTok(); if (at) await pkPost({ op: 'agent', agent: at }).then(() => pkLs('amp_pk_ag', day)).catch(() => {}); } }
+  }
+  await pkQuiet(); pkRefresh(); pkRemind();
+}
+/** Jahresabo: ab 30 Tage vor der Verlängerung einmal erinnern (steht so in den Bedingungen; eine E-Mail-Adresse haben wir bei Käufen in der App nicht) */
+function pkRemind() {
+  const s = pkPlan() || {}, d = s.until ? (Date.parse(s.until + 'T12:00:00Z') - Date.now()) / 864e5 : -1;
+  if (!pkOwn(s) || s.key !== 'yearly' || !s.renew || d < 0 || d > 30 || pkLs('amp_pk_rem') === s.until || document.querySelector('dialog[open]')) return;
+  pkLs('amp_pk_rem', s.until);
+  pkShow(`${pkHead()}<div class="kp-m"><h1>${esc(pkT('remh', { d: pkDay(s.until) }))}</h1><p>${esc(pkT('remp'))}</p><button type="button" class="btn pri kp-wd" data-kp="x">${esc(pkT('okb'))}</button><button type="button" class="btn kp-wd" data-kp="manage">${esc(pkT('manage'))}</button></div>`);
+}
+/** Käufe still abgleichen: nach einem offenen Kauf immer, sonst höchstens einmal am Tag und nur, wo Pro noch fehlt (App oder gekoppelter Agent) */
+async function pkQuiet() {
+  if (!PK.can) return;
+  const s = pkPlan() || {}, agMiss = AMP.agent && (ampPlanS() || {}).plan !== 'pro', wait = pkLs('amp_pk_wait'), day = new Date().toDateString();
+  if (!wait && !(s.shop === 'buy' || (pkOwn(s) && agMiss))) return;
+  if (!wait && !agMiss && pkLs('amp_pk_day') === day) return;
+  if (await pkSync().catch(() => 'wait') !== 'wait') pkLs('amp_pk_day', day);
+}
+if (window.AMPNative) {
+  setTimeout(() => pkInit().catch(e => console.error('pro', e)), 2500);
+  AMP.on('plan', () => { if (!PK.can) return; pkSet(); if (agApp()) pkQuiet().then(() => { pkSet(); pkRemind(); }).catch(() => {}); });   // neu installiert: der Plan (Verkauf an) kommt erst nach dem Start
+  AMP.on('billing', () => { PK.stAt = 0; pkLs('amp_pk_wait', '1'); pkQuiet().then(pkRefresh).catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible' || !PK.can || !pkLs('amp_pk_wait')) return; PK.stAt = 0; pkQuiet().then(pkRefresh).catch(() => {}); });
+  setInterval(() => { if (PK.can && pkLs('amp_pk_wait') && document.visibilityState === 'visible') pkQuiet().then(pkRefresh).catch(() => {}); }, 60000);
+  let sq = 0; new MutationObserver(() => { if (!PK.code || sq) return; sq = setTimeout(() => { sq = 0; pkSet(); }, 60); }).observe(view, { childList: true });
+}
 
 })();

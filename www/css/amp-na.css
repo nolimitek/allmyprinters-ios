@@ -73,7 +73,9 @@ html.amp-na body.cm-fm .na-lbfind { display: inline-flex; align-items: center; g
 .na-tl em { position: absolute; top: 8px; left: calc(50% + 9px); min-width: 19px; height: 19px; line-height: 19px; box-sizing: border-box; padding: 0 4px; border-radius: 10px; background: #ffd98a; color: #4a3000; font-size: 12px; font-style: normal; font-weight: 800; }
 .na-tl.na-tq { background: none; box-shadow: inset 0 0 0 1px var(--line-2); } .na-tl.na-tq svg { color: var(--muted); } .na-tl.on { box-shadow: inset 0 0 0 2px var(--accent); }
 .na-tl > i { display: none; } html.amp-news .na-tl.nx-news > i, .na-tl.nx-news.on > i { display: block; position: absolute; top: 9px; left: calc(50% + 11px); width: 10px; height: 10px; border-radius: 50%; background: #e0952a; }
-.na-lns { background: var(--bg); border-radius: 16px; overflow: hidden; }
+.na-lns { background: var(--bg); border-radius: 16px; overflow: hidden; } .na-shl .na-lns { background: var(--panel-2); }
+.na-lnn { flex: none; min-width: 26px; box-sizing: border-box; padding: 2px 8px; border-radius: 13px; background: var(--accent-sub); color: var(--text); font-size: 14px; font-weight: 650; text-align: center; text-decoration: none; }
+.na-ln > i { display: none; } .na-ln.nx-news > i { position: static; box-shadow: none; } :is(html.amp-news, body.amp-news-new) .na-ln.nx-news > i { display: block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #e0952a; }
 .na-ln { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; box-sizing: border-box; min-height: 50px; padding: 5px 14px; border: 0; background: none; color: var(--text); text-align: left; }
 .na-ln + .na-ln::before { content: ''; position: absolute; top: 0; left: 52px; right: 0; border-top: 1px solid var(--line); }
 .na-ln > span { flex: 1; min-width: 0; } .na-ln b, .na-ln small { display: block; line-height: 1.3; } .na-ln b { font-size: 16px; font-weight: 650; } .na-ln small { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -87,6 +89,8 @@ html.amp-na body.cm-fm .na-lbfind { display: inline-flex; align-items: center; g
 .na-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .na-title svg { flex: none; }
 .na-title[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* Handy, unter „Mehr“ (26.12.2026): Pfeil zurück statt Aufklappen */
+.na-title.na-tback { flex-direction: row-reverse; gap: 6px; margin-left: -6px; } .na-title.na-tback svg { width: 22px; height: 22px; transform: rotate(90deg); } .na-title.na-tone svg { display: none; }
 .na-search { flex: 0 1 407px; min-width: 0; display: flex; align-items: center; gap: 10px; height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--line-2) !important; border-radius: 12px; background: var(--bg); color: var(--muted) !important; font-size: 15px !important; text-align: left; }
 .na-search span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .na-search kbd { font: inherit; font-size: 13px; border: 0; background: none; padding: 0; color: var(--muted); }
@@ -114,10 +118,7 @@ html[data-theme="dark"] .na-tools .nx-sun { display: block; } html[data-theme="d
 .na-sheet[hidden] { display: none; }
 .na-sheet .na-mi { min-height: 46px; font-size: 16px; }
 .na-sheet .na-mh { font-size: 14px; margin: 0 4px 6px; padding: 0; } .na-sheet .na-mg + .na-mg { margin-top: 13px; }
-.na-sheet .na-mhb { display: flex; align-items: center; gap: 12px; margin: 6px 4px 14px; font-size: 21px; font-weight: 800; color: var(--text); } .na-mhb svg { color: var(--accent); }
 .na-sheet .na-mi.na-mbig { min-height: 72px; font-size: 18px; } .na-sheet .na-find .na-mi:not(.na-mbig) { padding-left: 16px; gap: 14px; }
-.na-back { display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 8px 6px; margin-bottom: 8px; font-weight: 700 !important; min-height: 44px; }
-.na-back svg { transform: rotate(180deg); }
 
 /* ── Seite ── */
 html.amp-na #view { max-width: 2240px; margin: 0; padding: 24px 36px 64px; box-sizing: border-box; }
@@ -465,7 +466,8 @@ html.amp-na #view .amp-lbrec { margin-bottom: 20px; } html.amp-na #view .amp-lbr
   .na-top { position: sticky; top: 0; z-index: 44; background: var(--panel-2); padding: calc(11px + env(safe-area-inset-top, 0px)) 10px 11px 14px; max-width: none; gap: 4px; }
   .na-title { display: inline-flex; flex: 0 1 auto; min-height: 44px; } .na-search { display: none; } .na-only-s { display: grid !important; } .na-not-p { display: none !important; } .na-tools { gap: 2px; }
   .na-tools > * { width: 46px; }
-  .na-sheet { inset: calc(66px + env(safe-area-inset-top, 0px)) 0 calc(74px + env(safe-area-inset-bottom, 0px)) 0; padding: 6px 14px 14px; }
+  .na-sheet { inset: calc(66px + env(safe-area-inset-top, 0px)) 0 calc(74px + env(safe-area-inset-bottom, 0px)) 0; padding: 16px 14px 18px; }
+  .na-ln { min-height: 58px; padding: 8px 16px; } .na-ln b { font-size: 17px; } .na-ln small { font-size: 14px; white-space: normal; text-wrap: balance; } .na-ln + .na-ln::before { left: 54px; } .na-sheet .na-mg + .na-mg { margin-top: 16px; }
   .na-shg { padding: 14px; border-radius: 18px; } .na-sh { gap: 14px; } .na-3d { aspect-ratio: 5 / 4; }
   html.na-open body { overflow: hidden; }
   html.amp-na body.cm-fm main#view { padding: 18px 18px calc(104px + env(safe-area-inset-bottom, 0px)); max-width: none; }

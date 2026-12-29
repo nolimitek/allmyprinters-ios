@@ -2,9 +2,9 @@
  * Digest-Anmeldung, SDP mit sprop-parameter-sets, SETUP nur TCP-interleaved, danach H.264 (ffmpeg-Testbild 640×360, 10 Bilder/s)
  * als RTP nach RFC 6184 — kleine NAL-Einheiten einzeln, große als FU-A. Einblick: stats(). */
 'use strict';
-const tls = require('tls'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFileSync } = require('child_process');
+const tls = require('tls'), net = require('net'), fs = require('fs'), path = require('path'), crypto = require('crypto'), { execFileSync } = require('child_process');
 
-function rtsp(o) {   // o: { port, code, tmp }
+function rtsp(o) {   // o: { port, code, tmp, user (sonst bblp), plain: true = rtsp:// ohne TLS (Tapo & Co., 26.12.2026) }; Pfad mit „h265“ = Kamera sendet H.265
   const dir = fs.mkdtempSync(path.join(o.tmp, 'rtsp-'));
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=rtsp-test', '-keyout', dir + '/k.pem', '-out', dir + '/c.pem'], { stdio: 'ignore' });
   // iOS-Simulator-Lauf: fertiges Testbild aus ci/fixtures (kein ffmpeg auf dem Runner nötig), sonst wie im Android-Test erzeugen
@@ -25,7 +25,8 @@ function rtsp(o) {   // o: { port, code, tmp }
   const ST = { conns: 0, authOk: 0, authFail: 0, playing: 0, packets: 0, teardown: 0 };
   const realm = 'LIVE555 Streaming Media', nonce = crypto.randomBytes(8).toString('hex');
   const md5 = s => crypto.createHash('md5').update(s).digest('hex');
-  const srv = tls.createServer({ key: fs.readFileSync(dir + '/k.pem'), cert: fs.readFileSync(dir + '/c.pem') }, sock => {
+  const user = o.user || 'bblp', mk = f => o.plain ? net.createServer(f) : tls.createServer({ key: fs.readFileSync(dir + '/k.pem'), cert: fs.readFileSync(dir + '/c.pem') }, f);
+  const srv = mk(sock => {
     ST.conns++;
     let buf = '', timer = null, seq = 0, ts = 0, fi = 0;
     const ssrc = crypto.randomBytes(4);
@@ -63,11 +64,11 @@ function rtsp(o) {   // o: { port, code, tmp }
         const cseq = H.cseq || '0';
         // Digest prüfen (wie live555 bei Bambu): ohne/mit falscher Antwort → 401
         const a = H.authorization || '', g = n => (new RegExp(n + '="([^"]*)"').exec(a) || [])[1];
-        const okAuth = /^Digest /.test(a) && g('username') === 'bblp' && g('response') === md5(`${md5(`bblp:${realm}:${o.code}`)}:${nonce}:${md5(`${method}:${g('uri')}`)}`);
+        const okAuth = /^Digest /.test(a) && g('username') === user && g('response') === md5(`${md5(`${user}:${realm}:${o.code}`)}:${nonce}:${md5(`${method}:${g('uri')}`)}`);
         if (method !== 'OPTIONS' && !okAuth) { ST.authFail++; reply(cseq, 401, 'Unauthorized', { 'WWW-Authenticate': `Digest realm="${realm}", nonce="${nonce}"` }); continue; }
         if (method === 'DESCRIBE') {
           ST.authOk++;
-          const sdp = ['v=0', 'o=- 0 0 IN IP4 127.0.0.1', 's=Bambu', 't=0 0', 'm=video 0 RTP/AVP 96', 'a=rtpmap:96 H264/90000',
+          const sdp = ['v=0', 'o=- 0 0 IN IP4 127.0.0.1', 's=Bambu', 't=0 0', 'm=video 0 RTP/AVP 96', 'a=rtpmap:96 ' + (/h265/.test(url) ? 'H265' : 'H264') + '/90000',
             `a=fmtp:96 packetization-mode=1;profile-level-id=42c01e;sprop-parameter-sets=${sps.toString('base64')},${pps.toString('base64')}`, 'a=control:track1', ''].join('\r\n');
           reply(cseq, 200, 'OK', { 'Content-Base': url.replace(/\/?$/, '/'), 'Content-Type': 'application/sdp' }, sdp);
         } else if (method === 'SETUP') {

@@ -21,6 +21,7 @@ final class Net: NSObject, URLSessionDataDelegate {
         var onResp: ((HTTPURLResponse) -> Bool)?
         var onChunk: ((Data) -> Bool)?
         var onDone: ((Error?) -> Void)?
+        fileprivate var full = false   // max erreicht: Rest nicht mehr holen (ein Kamerastrom endet nie), kein Fehler
         var noRedirect = false   // WebDAV: Weiterleitungen nicht folgen (wie instanceFollowRedirects=false auf Android)
         let done = DispatchSemaphore(value: 0)
     }
@@ -64,8 +65,10 @@ final class Net: NSObject, URLSessionDataDelegate {
 
     func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         if let j = job(dataTask) {
-            j.resp = response as? HTTPURLResponse; j.expected = response.expectedContentLength
-            if let cb = j.onResp, let r = j.resp, !cb(r) { completionHandler(.cancel); return }
+            // Kamerastrom (multipart): URLSession meldet jeden Teil als eigene Antwort; der Aufrufer braucht die erste
+            if j.resp?.mimeType?.hasPrefix("multipart/") != true { j.resp = response as? HTTPURLResponse }
+            j.expected = response.expectedContentLength
+            if let cb = j.onResp, let r = response as? HTTPURLResponse, !cb(r) { completionHandler(.cancel); return }
         }
         completionHandler(.allow)
     }
@@ -75,7 +78,10 @@ final class Net: NSObject, URLSessionDataDelegate {
         if let cb = j.onChunk { if !cb(data) { dataTask.cancel() }; return }
         j.got += Int64(data.count)
         if let fh = j.out { fh.write(data) }
-        else if j.data.count < j.max { j.data.append(data.prefix(j.max - j.data.count)) }
+        else if j.data.count < j.max {
+            j.data.append(data.prefix(j.max - j.data.count))
+            if j.data.count >= j.max { j.full = true; dataTask.cancel() }
+        }
         j.onRecv?(j.got, j.expected)
     }
 
@@ -91,8 +97,8 @@ final class Net: NSObject, URLSessionDataDelegate {
         lock.lock(); let j = jobs.removeValue(forKey: task.taskIdentifier); lock.unlock()
         guard let j else { return }
         if j.resp == nil { j.resp = task.response as? HTTPURLResponse }
-        j.err = error
-        j.onDone?(error)
+        j.err = j.full ? nil : error
+        j.onDone?(j.err)
         j.done.signal()
     }
 
@@ -112,8 +118,14 @@ final class Net: NSObject, URLSessionDataDelegate {
         return o
     }
 
-    /// HTTP-Digest (PrusaLink, WebDAV) wie Bridge.kt digest()
+    /// HTTP-Digest (PrusaLink, WebDAV, Kameras) wie Bridge.kt digest() und CamHttp.kt; MD5 oder SHA-256, je nachdem, was das Gerät verlangt
     static func digest(_ challenge: String, method: String, url: URL, user: String, pass: String) -> String {
+        // wie in der Anfragezeile (%-kodiert) — Apache/nginx vergleichen uri mit ihr (WebDAV-Dateinamen mit Umlauten/Leerzeichen)
+        let pe = url.path(percentEncoded: true)
+        return digest(challenge, method: method, uri: (pe.isEmpty ? "/" : pe) + (url.query(percentEncoded: true).map { "?" + $0 } ?? ""), user: user, pass: pass)
+    }
+    /// nc: laufende Nummer, wenn dieselbe Aufforderung für mehrere Anfragen gilt (Rtsp.swift)
+    static func digest(_ challenge: String, method: String, uri: String, user: String, pass: String, nc: Int = 1) -> String {
         let body = challenge.range(of: "Digest ", options: .caseInsensitive).map { String(challenge[$0.upperBound...]) } ?? challenge
         var p: [String: String] = [:]
         let re = try! NSRegularExpression(pattern: "(\\w+)=(?:\"([^\"]*)\"|([^,\\s]*))")
@@ -121,16 +133,16 @@ final class Net: NSObject, URLSessionDataDelegate {
             let g = { (i: Int) -> String in m.range(at: i).location == NSNotFound ? "" : String(body[Range(m.range(at: i), in: body)!]) }
             p[g(1).lowercased()] = g(2).isEmpty ? g(3) : g(2)
         }
-        let md5 = { (s: String) in Insecure.MD5.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined() }
-        // wie in der Anfragezeile (%-kodiert) — Apache/nginx vergleichen uri mit ihr (WebDAV-Dateinamen mit Umlauten/Leerzeichen)
-        let pe = url.path(percentEncoded: true), uri = (pe.isEmpty ? "/" : pe) + (url.query(percentEncoded: true).map { "?" + $0 } ?? "")
+        let hex = { (b: [UInt8]) in b.map { String(format: "%02x", $0) }.joined() }
+        let sha = (p["algorithm"] ?? "").uppercased().contains("SHA-256")
+        let h = { (s: String) in sha ? hex(Array(SHA256.hash(data: Data(s.utf8)))) : hex(Array(Insecure.MD5.hash(data: Data(s.utf8)))) }
         let realm = p["realm"] ?? "", nonce = p["nonce"] ?? ""
         let qop = p["qop"]?.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.first { $0 == "auth" }
-        let ha1 = md5("\(user):\(realm):\(pass)"), ha2 = md5("\(method):\(uri)")
+        let ha1 = h("\(user):\(realm):\(pass)"), ha2 = h("\(method):\(uri)"), n = String(format: "%08x", nc)
         let cn = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16))
-        let resp = qop != nil ? md5("\(ha1):\(nonce):00000001:\(cn):auth:\(ha2)") : md5("\(ha1):\(nonce):\(ha2)")
+        let resp = qop != nil ? h("\(ha1):\(nonce):\(n):\(cn):auth:\(ha2)") : h("\(ha1):\(nonce):\(ha2)")
         var s = "Digest username=\"\(user)\", realm=\"\(realm)\", nonce=\"\(nonce)\", uri=\"\(uri)\", response=\"\(resp)\""
-        if qop != nil { s += ", qop=auth, nc=00000001, cnonce=\"\(cn)\"" }
+        if qop != nil { s += ", qop=auth, nc=\(n), cnonce=\"\(cn)\"" }
         if let o = p["opaque"] { s += ", opaque=\"\(o)\"" }
         if let al = p["algorithm"] { s += ", algorithm=\(al)" }
         return s
@@ -165,6 +177,12 @@ struct BErr: Error, CustomStringConvertible {
     let error: String, msg: String
     init(_ error: String, _ msg: String = "") { self.error = error; self.msg = msg }
     var description: String { msg.isEmpty ? error : msg }
+}
+
+/// Fehlertext fürs Protokoll: ohne die Adresse, die URLSession anhängt (darin stehen teils Passwörter, z. B. bei Tasmota-Steckdosen)
+func errText(_ e: Error) -> String {
+    guard let u = e as? URLError else { return String(describing: e) }
+    return "Error Domain=\(NSURLErrorDomain) Code=\(u.code.rawValue) \"\(u.localizedDescription)\""
 }
 
 func errName(_ e: Error) -> String {

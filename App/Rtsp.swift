@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 
 /// RTSP(S) → FLV für den Livestream-Spieler (flv.js), wie Rtsp.kt auf Android (24.11.2026). Bambu X1/H2/P2S senden ihr Kamerabild als
 /// H.264 über rtsps://bblp:<Access Code>@IP:322/streaming/live/1 (am Drucker „LAN Only Liveview“ einschalten). RTP läuft verschachtelt
@@ -28,8 +27,9 @@ final class Rtsp {
 
     /// Aushandeln (DESCRIBE/SETUP/PLAY) sofort — Fehler kommen als Ausnahme, bevor die Seite ein Byte sieht
     init(_ url: String) throws {
-        guard let c = URLComponents(string: url), let host = c.host, let sc = c.scheme?.lowercased(), sc == "rtsp" || sc == "rtsps" else { throw BErr("IllegalArgumentException", "bad_url") }
-        user = c.user ?? ""; pass = c.password ?? ""
+        let a = CamHttp.split(url)   // „+“, „%“, „@“ im Passwort: eigene Kameras (26.12.2026)
+        guard let c = CamHttp.parse(a.bare).flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }), let host = c.host, let sc = c.scheme?.lowercased(), sc == "rtsp" || sc == "rtsps" else { throw BErr("IllegalArgumentException", "bad_url") }
+        user = a.user ?? ""; pass = a.pass
         let tls = sc == "rtsps", port = c.port ?? (tls ? 322 : 554)
         base = sc + "://" + host + ":\(port)" + (c.percentEncodedPath.isEmpty ? "/" : c.percentEncodedPath) + (c.percentEncodedQuery.map { "?" + $0 } ?? "")
         aggregate = base
@@ -82,19 +82,11 @@ final class Rtsp {
         if r.code != 200 { throw BErr("IllegalStateException", "play \(r.code)") }
     }
 
-    private static func md5(_ s: String) -> String { Insecure.MD5.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined() }
-    private func field(_ h: String, _ k: String) -> String {
-        guard let r = h.range(of: k + "=\"") else { return "" }
-        return String(h[r.upperBound...].prefix { $0 != "\"" })
-    }
     private func authFor(_ h: String) -> (String, String) -> String {
-        if h.lowercased().hasPrefix("basic") {
-            let v = "Basic " + Data("\(user):\(pass)".utf8).base64EncodedString()
-            return { _, _ in v }
-        }
-        let realm = field(h, "realm"), nonce = field(h, "nonce"), u = user
-        let ha1 = Self.md5("\(user):\(realm):\(pass)")
-        return { m, uri in "Digest username=\"\(u)\", realm=\"\(realm)\", nonce=\"\(nonce)\", uri=\"\(uri)\", response=\"\(Self.md5("\(ha1):\(nonce):" + Self.md5("\(m):\(uri)")))\"" }
+        let ask = CamHttp.pick(h), u = user, p = pass
+        if !CamHttp.isDigest(ask) { let v = CamHttp.basic(u, p); return { _, _ in v } }
+        var n = 0
+        return { m, uri in n += 1; return Net.digest(ask, method: m, uri: uri, user: u, pass: p, nc: n) }
     }
 
     private func send(_ method: String, _ u: String, _ extra: [String: String] = [:]) throws {
@@ -137,8 +129,7 @@ final class Rtsp {
             let l = try readLine(); if l.isEmpty { break }
             guard let i = l.firstIndex(of: ":") else { continue }
             let k = l[..<i].trimmingCharacters(in: .whitespaces).lowercased(), v = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces)
-            if k == "www-authenticate", h[k]?.lowercased().hasPrefix("digest") == true { continue }   // Digest vor Basic
-            h[k] = v
+            if k == "www-authenticate", let w = h[k] { h[k] = w + ", " + v } else { h[k] = v }   // je Verfahren eine Zeile, CamHttp.pick wählt
         }
         let n = min(1 << 20, max(0, Int(h["content-length"] ?? "") ?? 0))
         let body = n > 0 ? try sock.read(n) : Data()

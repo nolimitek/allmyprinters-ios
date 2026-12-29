@@ -104,6 +104,21 @@ enum Diag {
                 const j = JSON.parse(ctl.text); return [r.ok, r.remote, j.reuseOk, j.reuseFails, j.uploads]; });
               await t('cam_bambu', async () => { await AMP.native('cam', { key: 'dbb', urls: ['bambu6000://127.0.0.1:16000?code=12345678'] }); await new Promise(r => setTimeout(r, 3000));
                 const s = await AMP.native('cam_status', { key: 'dbb' }); await AMP.native('cam_stop', { key: 'dbb' }); return s; });
+              // ── 26.12.2026: eigene Kamera mit Anmeldung (Digest SHA-256/Basic, Sonderzeichen im Passwort), endloser Strom bei der Prüfung ──
+              await t('cam_login', async () => {
+                const o = {}, e = encodeURIComponent('p+%@:w'), one = async (k, u) => { await AMP.native('cam', { key: k, urls: [u] }); await new Promise(r => setTimeout(r, 2500));
+                  const s = await AMP.native('cam_status', { key: k }); await AMP.native('cam_stop', { key: k }); return [s.frames, s.err]; };
+                const L = [['roh', 'amp:p+%@:w', 'digest/stream'], ['falsch', 'amp:falsch', 'digest/stream']];
+                for (const a of ['basic', 'digest']) for (const k of ['stream', 'snap']) L.push([a + '_' + k, 'amp:' + e, a + '/' + k + '?ch=1']);
+                await Promise.all(L.map(async ([n, w, p]) => { o[n] = await one('dl' + n, 'http://' + w + '@127.0.0.1:8768/' + p); }));
+                const r = await fetch('/cam/live?u=' + encodeURIComponent('http://amp:' + e + '@127.0.0.1:8768/digest/snap')); o.live = [r.status, (await r.arrayBuffer()).byteLength];
+                return o; });
+              await t('cam_probe', async () => { const t0 = Date.now(), r = await Promise.race([AMP.native('http', { url: 'http://127.0.0.1:8765/stream', timeout: 2500, max: 64, binary: true }), new Promise(z => setTimeout(() => z({ status: 'hängt' }), 10000))]);
+                return [r.status, r.type, atob(r.b64 || '').length, Date.now() - t0]; });
+              await t('cam_rtsp_login', async () => { const ac = new AbortController(), o = [];
+                for (const p of [encodeURIComponent('g+e%h@im'), 'g+e%h@im', 'falsch']) { const r = await fetch('/cam/live?u=' + encodeURIComponent('rtsp://amp:' + p + '@127.0.0.1:18554/s'), { signal: ac.signal });
+                  if (r.status !== 200) { o.push(r.status); continue; } const v = (await r.body.getReader().read()).value; o.push(String.fromCharCode(...v.slice(0, 3))); }
+                ac.abort(); return o; });
               // ── 24.11.2026: NAS (WebDAV), eigener Ordner, Neuigkeiten im Hintergrund, H.264-Kamera (FLV über ManagedMediaSource) ──
               await t('dav', async () => {
                 const c = { user: 'amp', pass: 'geheim' }, B = 'http://127.0.0.1:18990/dav/', D = 'http://127.0.0.1:18990/ddav/', o = {};
