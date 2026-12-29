@@ -1,0 +1,5 @@
+{"group": "22776580", "groupName": "AllMyPrinters Pro",
+ "desc": {"de-DE": "Zusatzfunktionen für deine 3D-Drucker", "en-US": "Extra features for your 3D printers", "fr-FR": "Fonctions en plus pour tes imprimantes 3D", "es-ES": "Más funciones para tus impresoras 3D", "it": "Più funzioni per le tue stampanti 3D", "nl-NL": "Extra functies voor je 3D-printers"},
+ "subs": {
+  "amp_pro_monthly": {"de-DE": "Pro monatlich", "en-US": "Pro Monthly", "fr-FR": "Pro mensuel", "es-ES": "Pro mensual", "it": "Pro mensile", "nl-NL": "Pro maandelijks"},
+  "amp_pro_yearly": {"de-DE": "Pro jährlich", "en-US": "Pro Yearly", "fr-FR": "Pro annuel", "es-ES": "Pro anual", "it": "Pro annuale", "nl-NL": "Pro jaarlijks"}}}
