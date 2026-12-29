@@ -22,16 +22,14 @@ teste() {   # $1 Version, $2 Simulator
   ablegen laeuft; bis 120 xcrun simctl shutdown "$2"; echo "$1" >> /tmp/fertig; ablegen laeuft
   [ $R = 0 ]
 }
-X=$(ls -d /Applications/Xcode_27.1*.app | sort -V | tail -1); sudo xcode-select -s "$X/Contents/Developer"
+X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); sudo xcode-select -s "$X/Contents/Developer"
 sag Start; { ls -d /Applications/Xcode*.app; bis 120 xcrun simctl list runtimes; } > "$O/laufzeiten.txt" 2>&1; ablegen laeuft
 bis 400 brew install xcodegen > /tmp/brew.txt 2>&1; xcodegen generate > /dev/null || { tail -5 /tmp/brew.txt > "$O/brew.txt"; ablegen failure; exit 1; }
 sag Bau
 bis 1200 xcodebuild build-for-testing -project AllMyPrinters.xcodeproj -scheme Kauf -configuration Debug -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath build CODE_SIGNING_ALLOWED=NO > /tmp/bau.log 2>&1 || { grep error: /tmp/bau.log | sort -u | head > "$O/bau.txt"; tail -5 /tmp/bau.log >> "$O/bau.txt"; ablegen failure; exit 1; }
 sag "Bau fertig"; python3 ci/kauf_sims.py > "$O/sims.txt" 2>&1; ablegen laeuft; : > /tmp/fertig; GUT=
-# 27.0 + 27.2 bekommen die echten Preise statt des Testkatalogs (Lauf 52537412272) → gezielt 26.2
-sag "Laden 26.2"; bis 900 xcodebuild -downloadPlatform iOS -buildVersion 26.2 > /tmp/laden.txt 2>&1; echo "Ende $?" >> /tmp/laden.txt; tail -c 300 /tmp/laden.txt > "$O/laden.txt"
-sag "Laden fertig"; python3 ci/kauf_sims.py > "$O/sims.txt" 2>&1; ablegen laeuft
+# 27.0 + 27.2 bekommen die echten Preise statt des Testkatalogs (Lauf 52537412272) → alle vorhandenen 26er
 while read -r V U; do case "$V" in 26.*) teste "$V" "$U" && { GUT=$V; break; };; esac; done < "$O/sims.txt"
 sag "Ende, geht auf: ${GUT:-keiner}"; ablegen "$([ -n "$GUT" ] && echo success || echo failure)"
 [ -n "$GUT" ]
