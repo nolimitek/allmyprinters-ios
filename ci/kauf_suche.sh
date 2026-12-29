@@ -12,9 +12,13 @@ ablegen() {   # $1 Status
 teste() {   # $1 Version, $2 Simulator
   sag "Test iOS $1"
   bis 300 xcrun simctl boot "$2"; bis 900 xcrun simctl bootstatus "$2" -b > /dev/null; sag "Simulator bereit"
-  bis 900 xcodebuild test-without-building -project AllMyPrinters.xcodeproj -scheme Kauf -configuration Debug \
-    -destination "platform=iOS Simulator,id=$2" -derivedDataPath build -parallel-testing-enabled NO < /dev/null > "$O/kauf-$1.log" 2>&1
-  R=$?; pkill -f 'xcodebuild test-without' ; { echo "== iOS $1 Ende $R"; grep -E "^Test [Cc]ase|error:|TEST .*(SUCC|FAIL)" "$O/kauf-$1.log" | sort -u | cut -c1-300 | head -40; } | tee -a "$O/ergebnis.txt"
+  for K in 1 2 3 4; do   # Ende 70 = xcodebuild sieht den Simulator (noch) nicht
+    bis 900 xcodebuild test-without-building -project AllMyPrinters.xcodeproj -scheme Kauf -configuration Debug \
+      -destination "platform=iOS Simulator,id=$2" -destination-timeout 180 -derivedDataPath build -parallel-testing-enabled NO < /dev/null > "$O/kauf-$1.log" 2>&1
+    R=$?; [ $R = 70 ] || break
+    sag "Versuch $K: Simulator nicht gefunden"; xcrun simctl list devices | grep -B1 -A3 "$2" >> "$O/verlauf.txt"; ablegen laeuft; sleep 45
+  done
+  pkill -f 'xcodebuild test-without' ; { echo "== iOS $1 Ende $R"; grep -E "^Test [Cc]ase|error:|TEST .*(SUCC|FAIL)" "$O/kauf-$1.log" | sort -u | cut -c1-300 | head -40; } | tee -a "$O/ergebnis.txt"
   ablegen laeuft; bis 120 xcrun simctl shutdown "$2"; echo "$1" >> /tmp/fertig; ablegen laeuft
   [ $R = 0 ]
 }
