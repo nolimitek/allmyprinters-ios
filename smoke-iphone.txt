@@ -1,0 +1,65 @@
+Test-Kamera: Bild     8477 B, /snap     8477 B, /stream   111033 B
+node 127.0.0.1:11880
+node 127.0.0.1:11883
+node 127.0.0.1:13030
+node 127.0.0.1:13031
+node 127.0.0.1:16000
+node 127.0.0.1:18086
+node 127.0.0.1:18088
+node 127.0.0.1:18095
+node 127.0.0.1:18322
+node 127.0.0.1:18323
+node 127.0.0.1:18554
+node 127.0.0.1:18883
+node 127.0.0.1:18890
+node 127.0.0.1:18911
+node 127.0.0.1:18990
+node 127.0.0.1:19883
+node 127.0.0.1:19990
+node 127.0.0.1:19999
+node 127.0.0.1:8765
+node 127.0.0.1:8766
+iPhone 18 Pro Max com.apple.CoreSimulator.SimRuntime.iOS-27-2
+[16:51:11] Simulator startet
+[16:56:35] Simulator bereit
+läuft: 01-start (17:00:20)
+läuft: 02-drucker (17:01:13)
+läuft: 03-spulen (17:01:41)
+läuft: 04-bibliothek (17:02:12)
+läuft: 04b-modelle (17:02:41)
+läuft: 05-einstellungen (17:03:17)
+läuft: 05b-agent (17:04:09)
+läuft: 05c-teilen (17:04:29)
+Teilen-Menü offen: 05c-teilen
+läuft: 06-drucker-dunkel (17:05:01)
+[17:05:20] Systemprotokoll
+Größe amp.log: 18 KB
+Größe system.log: 2207 KB
+Kauf HIER NICHT geprüft (getrennt: Zweig kauf-test)
+total 16608
+drwxr-xr-x  25 runner  staff      800 Dec 29 17:05 .
+drwxr-xr-x  17 runner  staff      544 Dec 29 16:50 ..
+-rw-r--r--@  1 runner  staff   262706 Dec 29 17:00 01-start.png
+-rw-r--r--@  1 runner  staff   262458 Dec 29 17:01 02-drucker.png
+-rw-r--r--@  1 runner  staff   239010 Dec 29 17:01 03-spulen.png
+-rw-r--r--@  1 runner  staff  1179097 Dec 29 17:02 04-bibliothek.png
+-rw-r--r--@  1 runner  staff  1213363 Dec 29 17:02 04b-modelle.png
+-rw-r--r--@  1 runner  staff   252460 Dec 29 17:03 05-einstellungen.png
+-rw-r--r--@  1 runner  staff   369739 Dec 29 17:04 05b-agent.png
+-rw-r--r--@  1 runner  staff   792048 Dec 29 17:04 05c-teilen.png
+-rw-r--r--@  1 runner  staff   307747 Dec 29 17:05 06-drucker-dunkel.png
+-rw-r--r--@  1 runner  staff   321994 Dec 29 17:05 07-agent.png
+-rw-r--r--   1 runner  staff    19180 Dec 29 17:05 amp.log
+-rw-r--r--   1 runner  staff      646 Dec 29 17:05 diag-agent.json
+-rw-r--r--   1 runner  staff     1815 Dec 29 17:05 diag-library.json
+-rw-r--r--   1 runner  staff     2011 Dec 29 17:05 diag-models.json
+-rw-r--r--   1 runner  staff     1723 Dec 29 17:05 diag-printers.json
+-rw-r--r--   1 runner  staff      212 Dec 29 17:05 diag-push.json
+-rw-r--r--   1 runner  staff     1710 Dec 29 17:05 diag-settings.json
+-rw-r--r--   1 runner  staff     1656 Dec 29 17:05 diag-spools.json
+-rw-r--r--   1 runner  staff    64264 Dec 29 17:05 diag-start.json
+-rw-r--r--   1 runner  staff       18 Dec 29 16:51 mocks-iphone.log
+-rw-r--r--   1 runner  staff       62 Dec 29 16:51 simulator-iphone.txt
+-rw-r--r--   1 runner  staff     1049 Dec 29 17:05 smoke-iphone.txt
+-rw-r--r--   1 runner  staff  2260559 Dec 29 17:05 system.log
+[17:05:29] TEIL OK: iphone
