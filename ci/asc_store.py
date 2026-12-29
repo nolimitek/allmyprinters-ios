@@ -134,6 +134,17 @@ def inspect():
     st, j = req('GET', f'/apps/{APP_ID}/betaGroups')
     R['betaGroups'] = [{'name': g['attributes'].get('name'), 'internal': g['attributes'].get('isInternalGroup'), 'publicLink': g['attributes'].get('publicLinkEnabled')}
                        for g in j.get('data', [])] if st == 200 else [st, etext(j)]
+    # Lässt sich in TestFlight nichts installieren (29.12.2026)? Nur Zustände und Zahlen, NIE Namen/Adressen der Tester (öffentliches Repo)
+    R['tf'] = []
+    for g in j.get('data', []) if st == 200 else []:
+        t = {'gruppe': g['attributes'].get('name'), 'alleBuilds': g['attributes'].get('hasAccessToAllBuilds')}
+        s1, b1 = req('GET', f"/betaGroups/{g['id']}/builds?limit=5"); t['builds'] = [b['attributes'].get('version') for b in b1.get('data', [])] if s1 == 200 else [s1, etext(b1)]
+        s2, b2 = req('GET', f"/betaGroups/{g['id']}/betaTesters?limit=50"); t['tester'] = [{k: x['attributes'].get(k) for k in ('state', 'inviteType')} for x in b2.get('data', [])] if s2 == 200 else [s2]
+        R['tf'].append(t)
+    if isinstance(R['builds'], list) and R['builds'] and isinstance(R['builds'][0], dict):
+        s3, b3 = req('GET', f"/builds/{R['builds'][0]['id']}"); at = (b3.get('data') or {}).get('attributes', {}) if s3 == 200 else {}
+        R['tfBuild'] = {k: at.get(k) for k in ('version', 'minOsVersion', 'computedMinMacOsVersion', 'buildAudienceType', 'expirationDate', 'processingState')}
+        s4, b4 = req('GET', f"/builds/{R['builds'][0]['id']}/buildBundles"); R['tfBundle'] = s4
     # Einreichungen mit Status (11.12.2026): zeigt, ob eine Prüfung noch „ungelöste Probleme“ hat (nur lesen)
     st, j = req('GET', f'/reviewSubmissions?filter[app]={APP_ID}&limit=20&include=items')
     R['reviewSubmissions'] = [{'id': s['id'], 'state': s['attributes'].get('state'), 'platform': s['attributes'].get('platform'),
