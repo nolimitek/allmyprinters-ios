@@ -145,6 +145,9 @@ def inspect():
         s3, b3 = req('GET', f"/builds/{R['builds'][0]['id']}"); at = (b3.get('data') or {}).get('attributes', {}) if s3 == 200 else {}
         R['tfBuild'] = {k: at.get(k) for k in ('version', 'minOsVersion', 'computedMinMacOsVersion', 'buildAudienceType', 'expirationDate', 'processingState')}
         s4, b4 = req('GET', f"/builds/{R['builds'][0]['id']}/buildBundles"); R['tfBundle'] = s4
+    # Fassungen der Abos (29.12.2026): genau eine offene je Abo und Gruppe muss da sein, sonst geht das gemeinsame Einreichen nicht
+    from asc_release import sub_versions
+    R['aboFassungen'] = [[n, t, z] for n, _, t, _, z in sub_versions() or []]
     # Einreichungen mit Status (11.12.2026): zeigt, ob eine Prüfung noch „ungelöste Probleme“ hat (nur lesen)
     st, j = req('GET', f'/reviewSubmissions?filter[app]={APP_ID}&limit=20&include=items')
     R['reviewSubmissions'] = [{'id': s['id'], 'state': s['attributes'].get('state'), 'platform': s['attributes'].get('platform'),

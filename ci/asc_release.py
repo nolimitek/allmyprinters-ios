@@ -68,6 +68,35 @@ def update(c):
         else: errors.append('Prüfer-Hinweise: keine Angaben zur Prüfung an der Version')
     attach_build({'version': c['version'], 'build': c['build']}, v)
 
+def sub_versions():
+    """Fassungen der Abo-Gruppe und beider Abos, die eingereicht werden (29.12.2026): [(Name, Feld, Typ, id, Zustand)]; None = nicht lesbar"""
+    c = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'store', 'subs.json'), encoding='utf-8')); out = []
+    subs, e = get_all(f"/subscriptionGroups/{c['group']}/subscriptions?limit=50")
+    if subs is None or {x['attributes']['productId'] for x in subs} != set(c['subs']): print('FEHL Abos nicht wie erwartet', e, flush=True); return None
+    src = [('Gruppe', 'subscriptionGroupVersion', f"/subscriptionGroups/{c['group']}/versions")] + [(x['attributes']['productId'], 'subscriptionVersion', f"/subscriptions/{x['id']}/versions") for x in subs]
+    for name, field, path in src:
+        l, e = get_all(path + '?limit=50')
+        if l is None: print(f'FEHL Fassungen {name}: {e}', flush=True); return None
+        print(f'     {name}:', [x['attributes'].get('state') for x in l], flush=True)
+        l = [x for x in l if x['attributes'].get('state') in ('PREPARE_FOR_SUBMISSION', 'READY_FOR_REVIEW')]
+        if len(l) != 1: print(f'FEHL {name}: {len(l)} offene Fassungen statt einer', flush=True); return None
+        out.append((name, field, field + 's', l[0]['id'], l[0]['attributes'].get('state')))
+    return out
+
+def add_subs(sid):
+    """Erstes Abo muss zusammen mit der App-Version eingereicht werden. True nur, wenn danach alle vier Einträge in der Einreichung stehen."""
+    want = sub_versions()
+    if not want: return False
+    for name, field, typ, vid, stt in want:
+        st, j = req('POST', '/reviewSubmissionItems', {'data': {'type': 'reviewSubmissionItems', 'relationships': {'reviewSubmission': rel('reviewSubmissions', sid), field: rel(typ, vid)}}})
+        print(f'     {name} in die Einreichung: {st} {etext(j) if st >= 300 else ""}', flush=True)   # 409 = evtl. schon drin → unten zählt der Bestand
+    st, j = req('GET', f'/reviewSubmissions/{sid}/items?include=appStoreVersion,subscriptionVersion,subscriptionGroupVersion&limit=50')
+    if st != 200: print('FEHL Einträge nicht lesbar', st, etext(j), flush=True); return False
+    have = {(((r or {}).get('data')) or {}).get('id') for x in j.get('data', []) for r in (x.get('relationships') or {}).values()}
+    miss = [n for n, _, _, vid, _ in want if vid not in have]
+    print(f"     Einträge in der Einreichung: {len(j.get('data', []))}, fehlt: {miss or 'nichts'}", flush=True)
+    return not miss and len(j.get('data', [])) == len(want) + 1
+
 def submit(c):
     v = find(c['version'])
     if not v or state(v) not in EDITABLE: errors.append('keine einreichbare Version'); print('FEHL', v and state(v)); return
@@ -90,6 +119,8 @@ def submit(c):
     if not ok(f"Version {c['version']} in die Einreichung", st, j, (200, 201, 409)) or st == 409: 
         if st == 409: print('     409:', etext(j)); errors.append('Einreichen: ' + etext(j))
         return
+    if c.get('withSubs') and not add_subs(sub['id']):
+        errors.append('Abos nicht vollständig in der Einreichung – NICHT abgeschickt, Entwurf bleibt liegen'); return
     st, j = req('PATCH', f"/reviewSubmissions/{sub['id']}", {'data': {'type': 'reviewSubmissions', 'id': sub['id'], 'attributes': {'submitted': True}}})
     ok(f"Version {c['version']} zur Prüfung eingereicht", st, j); time.sleep(10); print('     Zustand', state(find(c['version'])), flush=True)
 
