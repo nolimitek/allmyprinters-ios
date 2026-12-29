@@ -94,7 +94,7 @@ final class KaufTests: XCTestCase {
         o = await open(); XCTAssertFalse(o.contains(id))
         let n = try await owned(); XCTAssertEqual(n.count, 1, "abgeschlossen heißt nicht weg")
         // Kündigung in der Abo-Verwaltung
-        try session.disableAutoRenewForTransaction(identifier: try XCTUnwrap(Int(id)))
+        try session.disableAutoRenewForTransaction(identifier: try XCTUnwrap(UInt(id)))
         var renew = true
         for _ in 0..<20 where renew { renew = try await owned().first?["renew"] as? Bool ?? true; if renew { try await Task.sleep(nanoseconds: 500_000_000) } }
         XCTAssertFalse(renew)
@@ -129,7 +129,7 @@ final class KaufTests: XCTestCase {
         let l = try await owned(); XCTAssertEqual(l.count, 1); XCTAssertEqual(l.first?["id"] as? String, b)
         _ = try await billing(["op": "done", "ids": [b]])   // schließt auch den ersten Kauf ab
         let o = await open(); XCTAssertFalse(o.contains(a) || o.contains(b), "\(o)")
-        try session.refundTransaction(identifier: try XCTUnwrap(Int(b)))
+        try session.refundTransaction(identifier: try XCTUnwrap(UInt(b)))
         _ = try await event { $0["state"] as? String == "revoked" }
         let n = try await owned(); XCTAssertEqual(n.count, 0)
     }
