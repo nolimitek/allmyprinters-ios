@@ -9,6 +9,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         Push.shared.launched()   // Meldungs-Empfänger setzen, bevor iOS ein angetipptes Push beim Kaltstart zustellt
         News.register()   // Neuigkeiten im Hintergrund (App/News.swift) — muss vor dem Ende des Starts angemeldet sein
         News.schedule()
+        Billing.listen()   // Käufe außerhalb des Kauffensters (App/Billing.swift): Apple liefert offene gleich nach dem Start
         Log.write("start \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "?") iOS \(UIDevice.current.systemVersion)")
         return true
     }

@@ -45,6 +45,11 @@ final class Bridge: NSObject, WKScriptMessageHandler, UIDocumentPickerDelegate {
         case "print":
             vc?.printView(String((a["title"] as? String ?? "AllMyPrinters").prefix(60)))
             reply(id, true, [String: Any]()); return
+        case "billing":   // Pro über den App Store (App/Billing.swift): Antworten kommen erst nach Apples Fenster, deshalb ohne Hintergrundfaden
+            Task { @MainActor in
+                if let r = await Billing.run(a, self) { self.reply(id, true, r) } else { self.reply(id, false, ["error": "op"]) }
+            }
+            return
         case "ws_send":
             wsq.async {
                 guard let w = NativeWS.get(self.s(a, "sid")) else { return }
@@ -65,7 +70,8 @@ final class Bridge: NSObject, WKScriptMessageHandler, UIDocumentPickerDelegate {
 
     private func run(_ id: String, _ m: String, _ a: [String: Any]) throws -> [String: Any] {
         switch m {
-        case "info": return ["version": version, "ios": iosVersion, "model": model, "platform": "ios", "bbtunnel": true]
+        case "info": return ["version": version, "ios": iosVersion, "model": model, "platform": "ios", "bbtunnel": true,
+                             "store": "apple"]   // Kauf über Apple; bewusst nicht „billing“: Agenten 0.40.0 zeigten hier sonst die Texte für Google Play
         case "load": return ["text": store.load(s(a, "key", "data")) as Any? ?? NSNull()]
         case "save": let text = try req(a, "text"); try store.save(s(a, "key", "data"), text); return ["ok": true]
         case "net": return net()

@@ -65,6 +65,17 @@ teilen() {   # $1 Simulator, $2 Name
   if [ "$(anz "getippt gtsend")" -gt "$V" ] && grep "getippt gtsend" "$L" | tail -1 | grep -q "UIActivityViewController"; then echo "Teilen-Menü offen: $2"
   else echo "TEILEN-MENÜ FEHLT: $2 ($(grep "getippt" "$L" | tail -1))"; FAIL=1; fi
 }
+# Kauf im App Store (26.12.2026, ci/kauf): Preise, Kauf, Fehler, Freigabe der Eltern, Verlängerung, Erstattung gegen ci/AllMyPrinters.storekit
+kauf() {   # $1 Simulator
+  xcrun simctl terminate "$1" "$BID" 2>/dev/null || true
+  zeit "Kauf-Prüfung"
+  # macOS hat kein timeout: nach 15 Min. beendet alarm den Lauf
+  perl -e 'alarm 900; exec @ARGV' xcodebuild test -project AllMyPrinters.xcodeproj -scheme Kauf -configuration Debug -destination "platform=iOS Simulator,id=$1" \
+    -derivedDataPath build -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 CODE_SIGNING_ALLOWED=NO > "$OUT/kauf.log" 2>&1
+  R=$?
+  grep -E "^Test [Cc]ase|error:" "$OUT/kauf.log" | sort -u | cut -c1-300 | head -40
+  if [ "$R" = 0 ] && grep -q "TEST SUCCEEDED" "$OUT/kauf.log"; then echo "Kauf ok"; else echo "KAUF FEHLER (Ende $R)"; tail -15 "$OUT/kauf.log"; FAIL=1; fi
+}
 schluss() {   # Protokoll der App: Seite darf nicht abgestürzt sein, kein Dauerfeuer; die häufigsten Zeilen zeigen die Ursache
   N=$(anz "WebContent beendet"); [ "$N" = 0 ] || { echo "SEITE ABGESTÜRZT: ${N}× „WebContent beendet“"; FAIL=1; }
   for f in "$@"; do
@@ -106,6 +117,7 @@ if [ "$TEIL" = iphone ]; then
   schluss "$OUT/amp.log" "$OUT/system.log"
   grep -q "^.*start " "$OUT/amp.log" 2>/dev/null || { echo "kein Startprotokoll (amp.log)"; FAIL=1; }
   [ -s "$OUT/diag-start.json" ] || { echo "keine Diagnose (diag-start.json)"; FAIL=1; }
+  kauf "$U"   # zuletzt: installiert die App neu
 else
   # iPad (25.11.2026, App Store: die App ist auch fürs iPad freigeschaltet, Apple prüft dort ebenfalls) — Drucker, Modellsuche, Einstellungen
   P=$(xcrun simctl list devices available -j | python3 -c "

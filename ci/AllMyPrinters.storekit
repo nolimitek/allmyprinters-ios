@@ -1,0 +1,84 @@
+{
+  "appPolicies" : {
+    "eula" : "",
+    "policies" : [
+      {
+        "locale" : "en_US",
+        "policyText" : "",
+        "policyURL" : ""
+      }
+    ]
+  },
+  "identifier" : "A3E10000",
+  "nonRenewingSubscriptions" : [],
+  "products" : [],
+  "settings" : {
+    "_askToBuyEnabled" : false,
+    "_billingGracePeriodEnabled" : false,
+    "_billingIssuesEnabled" : false,
+    "_disableDialogs" : false,
+    "_failTransactionsEnabled" : false,
+    "_locale" : "de_DE",
+    "_renewalBillingIssuesEnabled" : false,
+    "_storefront" : "DEU",
+    "_storeKitErrors" : [],
+    "_timeRate" : 0
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "A3E10001",
+      "localizations" : [],
+      "name" : "AllMyPrinters Pro",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "1.11",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "A3E10002",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Test",
+              "displayName" : "AllMyPrinters Pro (Test, monthly)",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "amp_pro_monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "AllMyPrinters Pro (Test, monthly)",
+          "subscriptionGroupID" : "A3E10001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        },
+        {
+          "adHocOffers" : [],
+          "codeOffers" : [],
+          "displayPrice" : "11.11",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "A3E10003",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Test",
+              "displayName" : "AllMyPrinters Pro (Test, yearly)",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "amp_pro_yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "AllMyPrinters Pro (Test, yearly)",
+          "subscriptionGroupID" : "A3E10001",
+          "type" : "RecurringSubscription",
+          "winbackOffers" : []
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

@@ -9,7 +9,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.30.0"
+    MARKETING_VERSION: "0.31.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1,2"
     ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -107,3 +107,28 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Notify/Notify.entitlements
         PROVISIONING_PROFILE_SPECIFIER: $(AMP_PROFILE_NSE)
         SKIP_INSTALL: YES
+  # Kauf im Simulator durchspielen (26.12.2026): läuft in der App, wird nie mit ausgeliefert — das Schema AllMyPrinters (Bau, TestFlight) kennt es nicht
+  AllMyPrintersKauf:
+    type: bundle.unit-test
+    platform: iOS
+    dependencies:
+      - target: AllMyPrinters
+    sources:
+      - path: ci/kauf
+      - path: ci/AllMyPrinters.storekit
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.allmyprinters.app.kauf
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/AllMyPrinters.app/AllMyPrinters"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  Kauf:
+    build:
+      targets:
+        AllMyPrinters: [test]
+        AllMyPrintersKauf: [test]
+    test:
+      config: Debug
+      targets: [AllMyPrintersKauf]

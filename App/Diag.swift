@@ -104,7 +104,7 @@ enum Diag {
                 const j = JSON.parse(ctl.text); return [r.ok, r.remote, j.reuseOk, j.reuseFails, j.uploads]; });
               await t('cam_bambu', async () => { await AMP.native('cam', { key: 'dbb', urls: ['bambu6000://127.0.0.1:16000?code=12345678'] }); await new Promise(r => setTimeout(r, 3000));
                 const s = await AMP.native('cam_status', { key: 'dbb' }); await AMP.native('cam_stop', { key: 'dbb' }); return s; });
-              // ── 26.12.2026: eigene Kamera mit Anmeldung (Digest SHA-256/Basic, Sonderzeichen im Passwort), endloser Strom bei der Prüfung ──
+              // ── 26.12.2026: eigene Kamera mit Anmeldung (Digest SHA-256/Basic, Sonderzeichen im Passwort), endloser Strom bei der Prüfung, Kauf ──
               await t('cam_login', async () => {
                 const o = {}, e = encodeURIComponent('p+%@:w'), one = async (k, u) => { await AMP.native('cam', { key: k, urls: [u] }); await new Promise(r => setTimeout(r, 2500));
                   const s = await AMP.native('cam_status', { key: k }); await AMP.native('cam_stop', { key: k }); return [s.frames, s.err]; };
@@ -119,6 +119,9 @@ enum Diag {
                 for (const p of [encodeURIComponent('g+e%h@im'), 'g+e%h@im', 'falsch']) { const r = await fetch('/cam/live?u=' + encodeURIComponent('rtsp://amp:' + p + '@127.0.0.1:18554/s'), { signal: ac.signal });
                   if (r.status !== 200) { o.push(r.status); continue; } const v = (await r.body.getReader().read()).value; o.push(String.fromCharCode(...v.slice(0, 3))); }
                 ac.abort(); return o; });
+              await t('billing', async () => { const t0 = Date.now(), s = await AMP.native('billing', { op: 'state' }), ms = Date.now() - t0;   // ohne Produktdatei: kein Preis, aber eine Antwort (ci/kauf prüft den Kauf)
+                let u = ''; try { await AMP.native('billing', { op: 'xyz' }); } catch (e) { u = e.message; }
+                return [s.store, s.ok, s.err, s.ownedErr || '', Object.keys(s.products).length, s.owned.length, ms, (await AMP.native('billing', { op: 'done', ids: ['1'] })).ok, u]; });
               // ── 24.11.2026: NAS (WebDAV), eigener Ordner, Neuigkeiten im Hintergrund, H.264-Kamera (FLV über ManagedMediaSource) ──
               await t('dav', async () => {
                 const c = { user: 'amp', pass: 'geheim' }, B = 'http://127.0.0.1:18990/dav/', D = 'http://127.0.0.1:18990/ddav/', o = {};
