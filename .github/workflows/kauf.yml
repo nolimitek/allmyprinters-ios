@@ -11,37 +11,11 @@ concurrency:
 jobs:
   kauf:
     runs-on: xcode-27
-    timeout-minutes: 75
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       - name: Prüfen
         timeout-minutes: 65
-        run: |
-          mkdir -p ci-out; set +e
-          X=$(ls -d /Applications/Xcode_27.1*.app | sort -V | tail -1); sudo xcode-select -s "$X/Contents/Developer"
-          { ls -d /Applications/Xcode*.app; xcrun simctl list runtimes; } > ci-out/laufzeiten.txt 2>&1
-          brew install xcodegen > /dev/null 2>&1; xcodegen generate
-          xcodebuild build-for-testing -project AllMyPrinters.xcodeproj -scheme Kauf -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO > ci-out/bau.log 2>&1 || { grep error: ci-out/bau.log | sort -u | head; exit 1; }
-          python3 ci/kauf_sims.py > sims.txt
-          if ! grep -qE '^(18|26\.[0-2])' sims.txt; then
-            xcodebuild -downloadPlatform iOS -buildVersion 26.2 > ci-out/laden.txt 2>&1; tail -c 2000 ci-out/laden.txt > l && mv l ci-out/laden.txt
-            python3 ci/kauf_sims.py > sims.txt
-          fi
-          cp sims.txt ci-out/; cat sims.txt
-          while read -r V U; do
-            xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null
-            perl -e 'alarm 420; exec @ARGV' xcodebuild test-without-building -project AllMyPrinters.xcodeproj -scheme Kauf -configuration Debug \
-              -destination "platform=iOS Simulator,id=$U" -derivedDataPath build -parallel-testing-enabled NO < /dev/null > "ci-out/kauf-$V.log" 2>&1
-            R=$?; { echo "== iOS $V Ende $R"; grep -E "^Test [Cc]ase|error:|TEST .*(SUCC|FAIL)" "ci-out/kauf-$V.log" | sort -u | cut -c1-300 | head -40; } | tee -a ci-out/ergebnis.txt
-            xcrun simctl shutdown "$U"
-          done < sims.txt
-          true
-      - name: Ergebnis → Zweig ci-kauf
-        if: always()
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          printf '%s\n' "commit ${GITHUB_SHA}" "lauf ${GITHUB_RUN_ID}" "status ${{ job.status }}" > ci-out/LAUF.txt
-          cd ci-out && git init -q -b ci-kauf && git add -A && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "kauf ${GITHUB_SHA}"
-          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-kauf > /tmp/p.txt 2>&1 || { echo "Push fehlgeschlagen"; exit 1; }
+        run: bash ci/kauf_suche.sh
