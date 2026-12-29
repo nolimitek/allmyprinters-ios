@@ -11,11 +11,11 @@ ablegen() {   # $1 Status
 }
 teste() {   # $1 Version, $2 Simulator
   sag "Test iOS $1"
-  xcrun simctl boot "$2"; bis 240 xcrun simctl bootstatus "$2" -b > /dev/null
-  bis 420 xcodebuild test-without-building -project AllMyPrinters.xcodeproj -scheme Kauf -configuration Debug \
+  bis 300 xcrun simctl boot "$2"; bis 900 xcrun simctl bootstatus "$2" -b > /dev/null; sag "Simulator bereit"
+  bis 900 xcodebuild test-without-building -project AllMyPrinters.xcodeproj -scheme Kauf -configuration Debug \
     -destination "platform=iOS Simulator,id=$2" -derivedDataPath build -parallel-testing-enabled NO < /dev/null > "$O/kauf-$1.log" 2>&1
   R=$?; pkill -f 'xcodebuild test-without' ; { echo "== iOS $1 Ende $R"; grep -E "^Test [Cc]ase|error:|TEST .*(SUCC|FAIL)" "$O/kauf-$1.log" | sort -u | cut -c1-300 | head -40; } | tee -a "$O/ergebnis.txt"
-  xcrun simctl shutdown "$2"; echo "$1" >> /tmp/fertig; ablegen laeuft
+  ablegen laeuft; bis 120 xcrun simctl shutdown "$2"; echo "$1" >> /tmp/fertig; ablegen laeuft
   [ $R = 0 ]
 }
 X=$(ls -d /Applications/Xcode_27.1*.app | sort -V | tail -1); sudo xcode-select -s "$X/Contents/Developer"
@@ -25,11 +25,9 @@ sag Bau
 bis 1200 xcodebuild build-for-testing -project AllMyPrinters.xcodeproj -scheme Kauf -configuration Debug -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath build CODE_SIGNING_ALLOWED=NO > /tmp/bau.log 2>&1 || { grep error: /tmp/bau.log | sort -u | head > "$O/bau.txt"; tail -5 /tmp/bau.log >> "$O/bau.txt"; ablegen failure; exit 1; }
 sag "Bau fertig"; python3 ci/kauf_sims.py > "$O/sims.txt" 2>&1; ablegen laeuft; : > /tmp/fertig; GUT=
-while read -r V U; do teste "$V" "$U" && { GUT=$V; break; }; done < "$O/sims.txt"
-if [ -z "$GUT" ] && ! grep -qE '^(18|26\.[0-2])' "$O/sims.txt"; then
-  sag "Laden 26.2"; bis 1200 xcodebuild -downloadPlatform iOS -buildVersion 26.2 > /tmp/laden.txt 2>&1; echo "Ende $?" >> /tmp/laden.txt; tail -c 1500 /tmp/laden.txt > "$O/laden.txt"
-  sag "Laden fertig"; python3 ci/kauf_sims.py > "$O/sims.txt" 2>&1; ablegen laeuft
-  while read -r V U; do grep -qx "$V" /tmp/fertig || { teste "$V" "$U" && { GUT=$V; break; }; }; done < "$O/sims.txt"
-fi
+# 27.0 + 27.2 bekommen die echten Preise statt des Testkatalogs (Lauf 52537412272) → gezielt 26.2
+sag "Laden 26.2"; bis 900 xcodebuild -downloadPlatform iOS -buildVersion 26.2 > /tmp/laden.txt 2>&1; echo "Ende $?" >> /tmp/laden.txt; tail -c 300 /tmp/laden.txt > "$O/laden.txt"
+sag "Laden fertig"; python3 ci/kauf_sims.py > "$O/sims.txt" 2>&1; ablegen laeuft
+while read -r V U; do case "$V" in 26.*) teste "$V" "$U" && { GUT=$V; break; };; esac; done < "$O/sims.txt"
 sag "Ende, geht auf: ${GUT:-keiner}"; ablegen "$([ -n "$GUT" ] && echo success || echo failure)"
 [ -n "$GUT" ]
