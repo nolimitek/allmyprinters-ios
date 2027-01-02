@@ -1,0 +1,192 @@
+Modus: inspect
+     Gruppe: ['WAITING_FOR_REVIEW']
+FEHL Gruppe: 0 offene Fassungen statt einer
+{
+ "zeit": "2027-01-02T12:53:16Z",
+ "app": {
+  "accessibilityUrl": null,
+  "name": "AllMyPrinters",
+  "bundleId": "com.allmyprinters.app",
+  "sku": "allmyprinters-ios",
+  "primaryLocale": "en-US",
+  "isOrEverWasMadeForKids": false,
+  "subscriptionStatusUrl": null,
+  "subscriptionStatusUrlVersion": null,
+  "subscriptionStatusUrlForSandbox": null,
+  "subscriptionStatusUrlVersionForSandbox": null,
+  "contentRightsDeclaration": "USES_THIRD_PARTY_CONTENT",
+  "streamlinedPurchasingEnabled": true,
+  "groupPurchaseInvitationMode": "APPLE_HOSTED"
+ },
+ "appInfos": [
+  {
+   "id": "6ce662b4-e4eb-411c-a4bb-0a3bcead3276",
+   "attributes": {
+    "appStoreState": "READY_FOR_SALE",
+    "state": "READY_FOR_DISTRIBUTION",
+    "appStoreAgeRating": "FOUR_PLUS",
+    "australiaAgeRating": null,
+    "brazilAgeRating": "L",
+    "brazilAgeRatingV2": "SELF_RATED_L",
+    "franceAgeRating": null,
+    "koreaAgeRating": null
+   },
+   "localizations": [
+    {
+     "id": "a95375f5-7eed-4ca4-95f7-9df0ba8d4599",
+     "locale": "es-ES",
+     "name": "AllMyPrinters",
+     "subtitle": "Impresoras 3D y filamento",
+     "privacyPolicyUrl": "https://allmyprinters.com/es/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "4c0520a0-d76e-4bc7-a181-7c77469813d6",
+     "locale": "it",
+     "name": "AllMyPrinters",
+     "subtitle": "Stampanti 3D e filamento",
+     "privacyPolicyUrl": "https://allmyprinters.com/it/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "47b65471-fd1b-4b4b-9d35-26d5c83a4b87",
+     "locale": "nl-NL",
+     "name": "AllMyPrinters",
+     "subtitle": "3D-printers en filament",
+     "privacyPolicyUrl": "https://allmyprinters.com/nl/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "dc066a3d-bee7-42d8-85ab-47b93a018fab",
+     "locale": "en-US",
+     "name": "AllMyPrinters",
+     "subtitle": "3D printer & filament manager",
+     "privacyPolicyUrl": "https://allmyprinters.com/en/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "3b5e0005-c340-4679-945e-343498b012d5",
+     "locale": "fr-FR",
+     "name": "AllMyPrinters",
+     "subtitle": "Imprimantes 3D et filament",
+     "privacyPolicyUrl": "https://allmyprinters.com/fr/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "818f8369-a0fb-4c12-a368-1a181e6163ed",
+     "locale": "de-DE",
+     "name": "AllMyPrinters",
+     "subtitle": "3D-Drucker & Filament im Griff",
+     "privacyPolicyUrl": "https://allmyprinters.com/de/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    }
+   ],
+   "ageRating": {
+    "id": "6ce662b4-e4eb-411c-a4bb-0a3bcead3276",
+    "advertising": false,
+    "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+    "contests": "NONE",
+    "datingAndRelationships": false,
+    "gambling": false,
+    "gamblingSimulated": "NONE",
+    "gunsOrOtherWeapons": "NONE",
+    "healthOrWellnessTopics": false,
+    "kidsAgeBand": null,
+    "lootBox": false,
+    "medicalOrTreatmentInformation": "NONE",
+    "messagingAndChat": false,
+    "parentalControls": false,
+    "profanityOrCrudeHumor": "NONE",
+    "ageAssurance": false,
+    "sexualContentGraphicAndNudity": "NONE",
+    "sexualContentOrNudity": "NONE",
+    "sharedLocation": false,
+    "socialMedia": false,
+    "socialMediaAgeRestricted": false,
+    "horrorOrFearThemes": "NONE",
+    "matureOrSuggestiveThemes": "NONE",
+    "unrestrictedWebAccess": false,
+    "userGeneratedContent": false,
+    "violenceCartoonOrFantasy": "NONE",
+    "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+    "violenceRealistic": "NONE",
+    "ageRatingOverride": "NONE",
+    "ageRatingOverrideV2": "NONE",
+    "koreaAgeRatingOverride": "NONE",
+    "gracRatingClassificationNumber": null,
+    "developerAgeRatingInfoUrl": null
+   },
+   "primaryCategory": "UTILITIES",
+   "secondaryCategory": "PRODUCTIVITY"
+  },
+  {
+   "id": "40e739be-699d-49ca-8622-54a90c7e5ab2",
+   "attributes": {
+    "appStoreState": "WAITING_FOR_REVIEW",
+    "state": "WAITING_FOR_REVIEW",
+    "appStoreAgeRating": "FOUR_PLUS",
+    "australiaAgeRating": null,
+    "brazilAgeRating": "L",
+    "brazilAgeRatingV2": "SELF_RATED_L",
+    "franceAgeRating": null,
+    "koreaAgeRating": null
+   },
+   "localizations": [
+    {
+     "id": "af27a57c-97ce-4353-a1cf-6b9e2c2454f0",
+     "locale": "fr-FR",
+     "name": "AllMyPrinters",
+     "subtitle": "Imprimantes 3D et filament",
+     "privacyPolicyUrl": "https://allmyprinters.com/fr/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "ccc25b76-0e5d-4c04-90b7-8a48098dae9b",
+     "locale": "en-US",
+     "name": "AllMyPrinters",
+     "subtitle": "3D printer & filament manager",
+     "privacyPolicyUrl": "https://allmyprinters.com/en/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "a969a900-c3ca-40e7-9438-250cb6db39c3",
+     "locale": "de-DE",
+     "name": "AllMyPrinters",
+     "subtitle": "3D-Drucker & Filament im Griff",
+     "privacyPolicyUrl": "https://allmyprinters.com/de/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "b914cacc-d9fb-496e-bc84-ff9b6fabc218",
+     "locale": "it",
+     "name": "AllMyPrinters",
+     "subtitle": "Stampanti 3D e filamento",
+     "privacyPolicyUrl": "https://allmyprinters.com/it/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "43a45f3d-7df1-4553-9247-29e3de3dc25f",
+     "locale": "es-ES",
+     "name": "AllMyPrinters",
+     "subtitle": "Impresoras 3D y filamento",
+     "privacyPolicyUrl": "https://allmyprinters.com/es/app-privacy/",
+     "privacyChoicesUrl": null,
+     "privacyPolicyText": null
+    },
+    {
+     "id": "015dc621-38fa-4a6f-ae13-ccbbaeac5e85",
+     "locale": "nl-NL",
+     "name": "AllMyPrinters",
+     "subtitle": "3D-
+
+ALLES OK
